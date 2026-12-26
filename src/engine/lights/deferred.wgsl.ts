@@ -17,7 +17,7 @@ const LOWER = 0.45;
 const HOT = 2;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
-const CATCH = 6;
+const CATCH = 1.6;
 /** Radius of that light, seen from the middle of the ball: a twelfth of the iris' width. */
 const POINT = 0.085;
 /** Pixels as wide as this on the eyeball, in radians, show no light in it, and all of it: faces 50 and 95 pixels high. */

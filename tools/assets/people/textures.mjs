@@ -552,7 +552,7 @@ export function bakeShared(out, folds) {
         const row = y * SIZE * 3 + x;
         flat[row] = byte(0.5 - (at(x + 2, y) - at(x - 2, y)) * gain);
         flat[row + SIZE] = byte(0.5 + (at(x, y + 2) - at(x, y - 2)) * gain);
-        flat[row + SIZE * 2] = byte(tone(at(x, y)));
+        flat[row + SIZE * 2] = byte(tone(at(x, y), x / SIZE, y / SIZE));
       }
     for (const [file, quality, scale] of [[`${name}.n`, 48, 1], [`${name}.n.s`, 55, SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, file), { quality, scale, gray: true });
   };
@@ -579,9 +579,10 @@ export function bakeShared(out, folds) {
     }
   for (const [end, quality, scale] of [['', 55, SIZE / FOLDS], ['.s', 60, SMALL / FOLDS]]) avif(flat, FOLDS * 3, FOLDS, join(out, `folds.n${end}`), { quality, scale, gray: true });
 
-  // Pits at the corners of tiny plates.
+  // Pits at the corners of tiny plates, on skin that is uneven itself, and shines in patches.
   const CELLS = 56;
-  save('pores', 1.5, (h) => h, (u, v) => {
+  const uneven = (u, v) => [[7, 0.55], [15, 0.35], [31, 0.2]].reduce((s, [n, w]) => s + w * noise(u * n, v * n, n, n, n), 0);
+  save('pores', 1.5, (h, u, v) => h - uneven(u, v) + (uneven(u + 0.5, v) - 0.55) * 0.7, (u, v) => {
     const [x, y] = [u * CELLS + noise(u * 9, v * 9, 9, 9, 3), v * CELLS + noise(u * 9, v * 9, 9, 9, 4)];
     const near = [9, 9];
     for (let j = -1; j <= 1; j++)
@@ -592,6 +593,6 @@ export function bakeShared(out, folds) {
         else if (d < near[1]) near[1] = d;
       }
     const depth = 0.4 + 0.6 * noise(u * CELLS, v * CELLS, CELLS, CELLS, 5);
-    return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2)));
+    return 0.9 - depth * (0.6 * Math.exp(-((near[0] / 0.24) ** 2)) + 0.3 * Math.exp(-(((near[1] - near[0]) / 0.12) ** 2))) + uneven(u, v);
   });
 }

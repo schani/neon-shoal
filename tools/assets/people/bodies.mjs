@@ -28,8 +28,8 @@ const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 
 /** How far above solid hair stray strands lie, in metres, per level: skins that are mostly holes. */
 const FUZZ = [[0.003, 0.0065], [0.003, 0.0065], [0.005]];
-/** Single hairs that stand off the head, per level, and the number of their shell. */
-const WISPS = [140, 110, 40];
+/** Single hairs per level: those that stand off the head, and short ones along the hairline; and the number of their shell. */
+const WISPS = [[240, 220], [150, 130]];
 const WISP = 3;
 /** Who has the lashes of a doll, and nothing else that is cut out. */
 const DOLL = 'Female_Adult_10';
@@ -164,7 +164,11 @@ export async function bakeBody(dir, name) {
     return [Uint32Array.from(s.tris, (v) => v + base), cards];
   });
   mesh.shell = new Array(mesh.part.length).fill(0);
-  if (!tex.capped) for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1)), ...wisps(mesh, tris, WISPS[l], crown)]);
+  air(mesh, lods);
+  if (!tex.capped) {
+    for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1))]);
+    wisps(mesh, tris, crown).forEach((own, l) => (lods[l][1] = Uint32Array.from([...lods[l][1], ...own])));
+  }
 
   // Bind pose of the shared skeleton.
   const p = new THREE.Vector3();
@@ -297,6 +301,23 @@ export function girth({ mesh, lods, bind }, coat) {
   return [most(mesh, own, 0, low, high, 1), most(mesh, own, 0, high - 0.03, high + 0.09, 1), most(mesh, own, 1, neck[1] - 0.27, neck[1] - 0.13, 0.18) - neck[2], coat ? most(coat, coat.lods[1], 0, low, high, 1) + 0.02 : 0, most(mesh, own, -1, spine[1] - 0.17, spine[1] + 0.03, 0.1) + spine[2]].map((v) => +v.toFixed(4));
 }
 
+/** No corner of cloth is much darker than those around it, or it would blacken whole triangles. */
+export function air({ region, ao }, lods) {
+  const near = new Map();
+  for (const [solid] of lods)
+    for (let i = 0; i < solid.length; i++) {
+      const v = solid[i];
+      if (region[v] < Region.upper || region[v] > Region.shoe) continue;
+      if (!near.has(v)) near.set(v, new Set());
+      for (const k of [1, 2]) near.get(v).add(solid[i - (i % 3) + ((i + k) % 3)]);
+    }
+  const was = ao.slice();
+  for (const [v, set] of near) {
+    const around = [...set].map((w) => was[w]).sort((a, b) => a - b);
+    ao[v] = Math.max(was[v], around[around.length >> 1] * 0.5);
+  }
+}
+
 /** A copy of the hair among some triangles, `off` above it. */
 function fuzz(mesh, tris, off, shell) {
   const { pos, nrm, region, part } = mesh;
@@ -324,52 +345,67 @@ function fuzz(mesh, tris, off, shell) {
   });
 }
 
-/** Hairs that got loose: thin bent blades that start on the hair, lie along it and curl away. */
-function wisps(mesh, [solid, cards], count, crown) {
+/** Hairs that got loose: thin bent blades that start on the hair, lie along it and curl away, and short ones that blur its edge on the skin. Triangles per level, which share their corners. */
+export function wisps(mesh, [solid, cards], crown) {
   const { pos, nrm, region } = mesh;
   const r = random(5);
   const at = (v, k) => pos[v * 3 + k];
-  // Lashes are hair as well, but none of these start there.
+  // Lashes and brows are hair as well, but none of these start there, nor in a beard.
   const eyes = region.flatMap((v, i) => (v === Region.eye ? [i] : []));
   const lash = (v) => eyes.some((e) => Math.hypot(at(v, 0) - at(e, 0), at(v, 1) - at(e, 1), at(v, 2) - at(e, 2)) < 0.03);
-  const tris = [solid, cards].flatMap((list) => {
+  const brow = Math.max(...eyes.map((e) => at(e, 1))) + 0.035;
+  const hairy = (v) => region[v] === Region.scalp || region[v] === Region.hair;
+  const faces = (list, fits) => {
     const own = [];
-    for (let i = 0; i < list.length; i += 3) if ([0, 1, 2].every((k) => region[list[i + k]] === Region.scalp || region[list[i + k]] === Region.hair) && !lash(list[i])) own.push([list[i], list[i + 1], list[i + 2]]);
+    for (let i = 0; i < list.length; i += 3) {
+      const t = [list[i], list[i + 1], list[i + 2]];
+      if (fits(t.filter(hairy).length, t) && !lash(t[0])) own.push(t);
+    }
     return own;
-  });
-  if (!tris.length) return [];
-  const area = tris.map(([a, b, c]) => Math.hypot(...cross([0, 1, 2].map((k) => at(b, k) - at(a, k)), [0, 1, 2].map((k) => at(c, k) - at(a, k)))));
-  const all = area.reduce((s, v) => s + v, 0);
-  const out = [];
-  for (let n = 0; n < count; n++) {
-    let left = r() * all;
-    const t = tris[Math.max(0, area.findIndex((v) => (left -= v) < 0))];
-    const [u, v] = [r(), r()].sort((a, b) => a - b);
-    const w = [u, v - u, 1 - v];
-    const mean = (from, size, k) => w.reduce((s, x, j) => s + x * from[t[j] * size + k], 0);
-    let p = [0, 1, 2].map((k) => mean(pos, 3, k));
-    const up = unit(p.map((c, k) => c - crown[k]));
-    const fall = [up[0] * 0.5 + (r() - 0.5) * 1.6, -1, -0.45 + (r() - 0.5) * 1.6];
-    const lie = fall.reduce((s, c, k) => s + c * up[k], 0);
-    let way = unit(fall.map((c, k) => c - up[k] * (lie - 0.15 - 0.7 * r() ** 2)));
-    const bend = [0, 1, 2].map((k) => (r() - 0.5) * 0.9 - up[k] * 0.35 - (k === 1 ? 0.25 : 0));
-    const long = 0.014 + 0.036 * r() ** 2;
-    const [side, first] = [unit(cross(way, up)), mesh.part.length];
-    const STEPS = 3;
-    for (let s = 0; s <= STEPS; s++) {
-      for (const off of s < STEPS ? [-1, 1] : [0]) {
-        pos.push(...p.map((c, k) => c + side[k] * off * 0.00055 * (1 - s / (STEPS + 1))));
+  };
+  const edge = faces(solid, (n, t) => n > 0 && n < 3 && t.every((v) => hairy(v) || region[v] === Region.skin) && (at(t[0], 1) > brow || at(t[0], 2) < crown[2])).map((t) => t.sort((a, b) => hairy(a) - hairy(b)));
+  const strand = (t, w, up, way, bend, long, wide, steps) => {
+    let p = [0, 1, 2].map((k) => w.reduce((s, x, j) => s + x * at(t[j], k), 0));
+    const [side, first, out] = [unit(cross(way, up)), mesh.part.length, []];
+    for (let s = 0; s <= steps; s++) {
+      for (const off of s < steps ? [-1, 1] : [0]) {
+        pos.push(...p.map((c, k) => c + side[k] * off * wide * (1 - s / (steps + 1))));
         nrm.push(...unit(up.map((c, k) => c + side[k] * off * 0.3)));
-        for (const [k, size] of Object.entries({ uv: 2, bone: 4, weight: 4, part: 1, region: 1, ao: 1 })) mesh[k].push(...mesh[k].slice(t[0] * size, t[0] * size + size));
+        for (const [k, size] of Object.entries({ uv: 2, bone: 4, weight: 4, part: 1, region: 1, ao: 1 })) mesh[k].push(...mesh[k].slice(t[2] * size, t[2] * size + size));
         mesh.shell.push(WISP);
       }
-      p = p.map((c, k) => c + (way[k] * long) / STEPS);
-      way = unit(way.map((c, k) => c + bend[k] / STEPS));
+      p = p.map((c, k) => c + (way[k] * long) / steps);
+      way = unit(way.map((c, k) => c + bend[k] / steps));
     }
-    for (let s = 0; s < STEPS - 1; s++) out.push(first + s * 2, first + s * 2 + 1, first + s * 2 + 2, first + s * 2 + 1, first + s * 2 + 3, first + s * 2 + 2);
-    out.push(first + STEPS * 2 - 2, first + STEPS * 2 - 1, first + STEPS * 2);
-  }
-  return out;
+    for (let s = 0; s < steps - 1; s++) out.push(first + s * 2, first + s * 2 + 1, first + s * 2 + 2, first + s * 2 + 1, first + s * 2 + 3, first + s * 2 + 2);
+    return [...out, first + steps * 2 - 2, first + steps * 2 - 1, first + steps * 2];
+  };
+  const grow = (tris, count, make) => {
+    if (!tris.length) return [];
+    const area = tris.map(([a, b, c]) => Math.hypot(...cross([0, 1, 2].map((k) => at(b, k) - at(a, k)), [0, 1, 2].map((k) => at(c, k) - at(a, k)))) ** (tris === edge ? 0.5 : 1));
+    const all = area.reduce((s, v) => s + v, 0);
+    return Array.from({ length: count }, () => {
+      let left = r() * all;
+      const t = tris[Math.max(0, area.findIndex((v) => (left -= v) < 0))];
+      const [u, v] = [r(), r()].sort((a, b) => a - b);
+      return make(t, [u, v - u, 1 - v], unit([0, 1, 2].map((k) => (at(t[0], k) + at(t[1], k) + at(t[2], k)) / 3 - crown[k])));
+    });
+  };
+  const along = (way, up, lift) => {
+    const lie = way.reduce((s, c, k) => s + c * up[k], 0);
+    return unit(way.map((c, k) => c - up[k] * (lie - lift)));
+  };
+  const curl = (up, by) => [0, 1, 2].map((k) => (r() - 0.5) * by - up[k] * 0.35 - (k === 1 ? 0.25 : 0));
+  const loose = grow(faces([...solid, ...cards], (n) => n === 3), WISPS[0][0], (t, w, up) =>
+    strand(t, w, up, along([up[0] * 0.5 + (r() - 0.5) * 1.6, -1, -0.45 + (r() - 0.5) * 1.6], up, 0.15 + 0.7 * r() ** 2), curl(up, 0.9), 0.014 + 0.036 * r() ** 2, 0.00055, 3));
+  // Out over the skin, or along its edge.
+  const short = grow(edge, WISPS[0][1], (t, w, up) => {
+    const out = unit([0, 1, 2].map((k) => at(t[0], k) - at(t[2], k)));
+    const [aside, over] = [(r() - 0.5) * 2.4, r() * 0.9];
+    const round = cross(up, out);
+    return strand(t, w.map((v, j) => v * 0.4 + (j === 2 ? 0.6 : 0)), up, along(out.map((c, k) => c * over + round[k] * aside - (k === 1 ? 0.35 : 0)), up, 0.12 + 0.2 * r()), curl(up, 1.2), 0.004 + 0.014 * r() ** 2, 0.0004, 2);
+  });
+  return WISPS.map(([a, b]) => [...loose.slice(0, a), ...short.slice(0, b)].flat());
 }
 
 /** Metres that the whole picture stands for on jacket, trousers and shoes. */

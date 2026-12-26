@@ -35,6 +35,8 @@ export interface Avatar {
   hat: boolean;
   /** Whether hair would come through a hood. */
   loose: boolean;
+  /** Whether the raincoat has its hood up; otherwise it lies on the back. */
+  hood: boolean;
   /** Whether something hangs round their knees. */
   skirt: boolean;
   /** Whether there is a picture of cut-out hair. */
