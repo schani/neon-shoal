@@ -1,5 +1,5 @@
 /** How ill a double fits in. */
-export const DOUBLED = 40;
+export const DOUBLED = 60;
 /** Metres within which nobody has a double, and within which only a pair is dressed alike. */
 const DOUBLE = 30;
 const ALIKE = 20;
@@ -9,8 +9,11 @@ const BESIDE = 12;
 /** Nor do two of one body, whatever they wear, or in much the same colours. */
 const TOGETHER = 7;
 const SIBLINGS = 22;
-/** Nor, if it can be helped, is the same head seen twice within this. */
-const HEADS = 40;
+/** Nor, if it can be helped, is the same head seen twice within these, and how ill it fits in there. */
+const HEADS = [
+  [20, 4],
+  [40, 2],
+] as const;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 60;
 /** The same for those in view together. */
@@ -198,7 +201,7 @@ export class Lookalikes {
     if (body)
       for (let j = bodies.after(body); j >= 0 && ill < most; j = bodies.after(body, j))
         if (near(j, SIBLINGS) && (akin(tone[who]!, tone[j]!) || (seen && near(j, TOGETHER)))) ill += near(j, TOGETHER) ? 6 : 2;
-        else if (shown(j) && near(j, HEADS)) ill += 2;
+        else if (shown(j)) ill += HEADS.find(([far]) => near(j, far))?.[1] ?? 0;
     return ill;
   }
 }
