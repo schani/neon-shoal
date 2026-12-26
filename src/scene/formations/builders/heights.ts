@@ -451,7 +451,7 @@ export const monolith: Builder = (s) => {
     const y = foot + i * tall;
     const film = FILMS[(Math.floor(s.rnd(c, 73) * FILMS.length) + i * 17) % FILMS.length]!;
     w.stream('core').surface(Mat.screen, 0xffffff, { glow: 0.4, seed: screenSeed(film, s.rnd(c, i + 72)) }).rect(x0, y + 0.03, x1, y + tall - 0.03, z + 0.02, [0, 0, 1, 1]);
-    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
+    w.light('rect', l / 2, y + tall * 0.5, z + 0.1, { color: screenLight(film, Math.min(wide, tall)), power: nits(0.4) * 0.45, w: wide, h: tall - 0.06, shadow: 0.6 });
   }
   // Catwalks at foot and head, a ladder between them, feeds down the side.
   s.beat(0.3, ...w.point(l / 2, foot, z));

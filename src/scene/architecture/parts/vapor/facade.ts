@@ -638,7 +638,7 @@ function ledWall(w: MeshWriter, c: WallCtx, k: Look, o: Rung): void {
   if (!o.index) w.box(o.x0 - 0.06, y0 - 0.06, 0, o.x1 + 0.06, y0, deep + 0.012, 'k');
   if (o.index === o.count - 1) w.box(o.x0 - 0.06, y1, 0, o.x1 + 0.06, y1 + 0.06, deep + 0.012, 'k');
   w.surface(Mat.screen, 0xffffff, { glow: 0.3, seed: screenSeed(film, k.rnd(71)) }).rect(o.x0, y0, o.x1, y1, deep, [0, v(y0), 1, v(y1)]);
-  face(w, o.x0, y0, o.x1, y1, deep + 0.03, screenLight(film), 0.3, 0.25, { shadow: 0.4 });
+  face(w, o.x0, y0, o.x1, y1, deep + 0.03, screenLight(film, Math.min(o.x1 - o.x0, tall)), 0.3, 0.25, { shadow: 0.4 });
   // Cabinet seams, and a maintenance walk under the lowest row.
   w.stream('detail').surface(Mat.darkMetal, 0x0c0d0f, { wear: 0.5 }).box(o.x0 - 0.06, y1 - 0.012, deep, o.x1 + 0.06, y1 + 0.012, deep + 0.012, 'k');
   if (!o.index) w.surface(Mat.galvanised, 0x8f8c84, { wear: 0.9 }).box(o.x0 - 0.1, 0.1, 0, o.x1 + 0.1, 0.14, 0.62, 'k').tube([[o.x0 - 0.08, 0.14, 0.6], [o.x0 - 0.08, 1.0, 0.6], [o.x1 + 0.08, 1.0, 0.6], [o.x1 + 0.08, 0.14, 0.6]], 0.016, 5);

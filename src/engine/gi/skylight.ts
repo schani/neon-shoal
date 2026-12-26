@@ -13,6 +13,9 @@ const FILL: N = mix(vec3(2.9, 3.1, 3.4), vec3(1), G.night);
 const clouded = (open: N): N => mix(open.mul(FILL), open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
 /** Lights of the far city on the underside of low cloud: what still shows walls and ground where no lamp reaches. */
 const afterglow = (): N => vec3(0.074, 0.091, 0.115).mul(G.night.mul(G.night)).mul(SKY.cover.mul(0.6).add(0.4)).mul(SKY.dust.oneMinus());
+/** What low cloud and dust send back down of the lamps on both shores: slate, or amber. */
+const CLOUD = [0.25, 0.31, 0.38] as const;
+const AMBER = [0.72, 0.49, 0.26] as const;
 /** Dust colours the air in front of things far more than the light that falls on them. */
 const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));
 
@@ -23,6 +26,10 @@ export const skyRadiance = (dir: N): N => {
   const up: N = mix(G.skyZenith, G.skyHorizon, exp(y.mul(-3.6))).add(SKY.glow.mul(lobe));
   return settled(mix(G.skyHorizon.mul(SEA), clouded(up).add(afterglow()), dir.y.mul(8).add(0.5).saturate()));
 };
+
+/** Light from above on roofs, trees and fronts no lamp reaches at night. Not part of the sky, or sea and far shore would shine too. */
+export const returned = (dir: N): N =>
+  mix(vec3(...CLOUD).mul(SKY.cover.mul(0.6).add(0.4)), vec3(...AMBER), SKY.dust).mul(G.night.mul(G.night)).mul(dir.y.mul(8).add(0.5).saturate());
 
 /** Irradiance / π of the open sky on a surface facing `n`. */
 export const skyIrradiance = (n: N): N => settled(mix(G.skyHorizon.mul(SEA), clouded(mix(G.skyZenith, G.skyHorizon, 0.3)).add(afterglow()), n.y.mul(0.5).add(0.5)));
