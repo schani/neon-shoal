@@ -93,6 +93,7 @@ export class Frame {
   private readonly develop: DevelopPass;
   private readonly tracker = new ViewTracker();
   private index = 0;
+  private slices: Features['occlusionSlices'] = [1, 1];
   private outWidth = 1;
   private outHeight = 1;
   private occluded = false;
@@ -185,7 +186,7 @@ export class Frame {
   }
 
   setFeatures(f: Features): void {
-    this.occlusion.slices.value = f.occlusionSlices;
+    this.slices = f.occlusionSlices;
     this.reflections.reach = f.reflectionSteps;
     this.dof.taps.value = f.bokehTaps;
     this.glare.flares = f.streaks;
@@ -222,6 +223,7 @@ export class Frame {
   light(camera: PerspectiveCamera, reflect: boolean): boolean {
     const { renderer, scene } = this.ctx;
     noiseFrame.value = this.index++ % 1024;
+    this.occlusion.slices.value = this.slices[G.street.value > 0.5 ? 1 : 0];
     this.tracker.begin(camera, this.scene.width, this.scene.height, this.outWidth, this.outHeight);
     screenInputs.occlusion.value = this.occluded ? this.occlusion.target.texture : NO_OCCLUSION;
     V.turn.value.set(...TURNS[this.index % TURNS.length]!);
