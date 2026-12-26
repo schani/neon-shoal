@@ -13,6 +13,12 @@ export class Pad {
   rt = 0;
   private now = 0;
   private before = 0;
+  /** Asking for pads takes the browser a while, even if there is none. */
+  private plugged = false;
+
+  constructor() {
+    globalThis.addEventListener?.('gamepadconnected', () => (this.plugged = true));
+  }
 
   poll(): void {
     const p = this.device();
@@ -51,6 +57,7 @@ export class Pad {
   }
 
   private device(): Gamepad | null {
+    if (!this.plugged) return null;
     return navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? null;
   }
 }

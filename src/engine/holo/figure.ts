@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
@@ -97,8 +97,8 @@ export class Figure {
   private build(f: Film): void {
     this.bones = new Float32Array(f.bones * 12);
     this.cloth = new Float32Array(f.round * f.rows * 3);
-    const cloth = new BufferAttribute(this.cloth, 3).setUsage(DynamicDrawUsage) as BufferAttribute;
-    const folds = new BufferAttribute(new Float32Array(this.cloth.length), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
+    const cloth = new BufferAttribute(this.cloth, 3);
+    const folds = new BufferAttribute(new Float32Array(this.cloth.length), 3);
     this.live = { bones: new StorageBufferAttribute(this.bones, 4), cloth, folds };
     const body = this.body(f, this.live.bones);
     const dress = this.dress(f, cloth, folds);
