@@ -31,16 +31,16 @@ export const outfit = (l: Look, rainy: boolean): readonly Piece[] => (rainy ? [.
 type RGB = readonly [number, number, number];
 
 /** Cloth of a wet city: blacks, greys, navy, olive, brown, and a rare faded colour. */
-const DARK = [0x26282c, 0x34363b, 0x3d4045, 0x25304a, 0x2f3d58, 0x3b4230, 0x4a4d38, 0x4d3a2a, 0x45302a, 0x4b4e54, 0x2c3f40, 0x4e2c2c];
+const DARK = [0x3b3835, 0x37393e, 0x3d4045, 0x2b3856, 0x2f3d58, 0x3b4230, 0x4a4d38, 0x4d3a2a, 0x4a332d, 0x4b4e54, 0x2c3f40, 0x532f2f];
 const FADED = [0x6d7073, 0x7a7468, 0x7a5a42, 0x4f6684, 0x84483f, 0x66733f, 0x8a8478, 0x9a958c, 0x5b6f8c, 0x7f8a93, 0xa39a88, 0x6b5a6e, 0xb5afa2, 0xa9b1b5, 0xc4beb0, 0xd0cdc4, 0x8c9cac, 0x9c6d62, 0xbdb9ae];
-const LEGS = [0x2f3237, 0x3a3d44, 0x4a4f58, 0x565c68, 0x5a554c, 0x63666c, 0x45566c, 0x5f7088, 0x77705f];
+const LEGS = [0x35393e, 0x3a3d44, 0x4a4f58, 0x565c68, 0x5a554c, 0x63666c, 0x45566c, 0x5f7088, 0x77705f];
 /** Raincoats that are not clear: yellow, red, blue, green, smoke, frosted. */
 const PLASTIC = [0xb8964a, 0x94574c, 0x5c7891, 0x5f7f72, 0x2a2e34, 0xa9adab];
 /** Of builders. */
 const WORK = [0x34435a, 0x9c5a3c, 0x5d6358, 0xa38c45, 0x3a3d42, 0x8d9296];
 /** One in twelve stands out. */
 const LOUD = [0x8c423b, 0xa98a4c, 0xa86444, 0x3f557f, 0x66484f, 0x5d7048, 0xa0514a];
-const SUITS = [0x1c1e23, 0x23262c, 0x222a3a, 0x2c3444, 0x3a3d42, 0x4b4f55, 0x37302a, 0x62605a, 0x8d939b, 0x9a958b, 0xa39e93];
+const SUITS = [0x3b3835, 0x353942, 0x2b3a58, 0x3d4552, 0x3a3d42, 0x4b4f55, 0x3f3730, 0x62605a, 0x8d939b, 0x9a958b, 0xa39e93];
 const LEATHER = [0x0f0e0e, 0x1f1712, 0x2b1d14, 0x161a20, 0x4a3420, 0x33363b, 0x5a2a26, 0x6e5840, 0x2f3b2f];
 /** Bags for school and sport, and what the greengrocer has. */
 const NYLON = [0x2d4468, 0x6e2f2c, 0x4f5f35, 0x7a6432, 0x2f5a5a, 0x5a4a66, 0x8a4f35, 0x59626b];
@@ -55,14 +55,14 @@ const GREY = [0x544a41, 0x6f655a, 0x8a8177, 0xa0978c];
 /** So many of the first go with dark skin. */
 const BLACKEST = 4;
 /** Coats and padded jackets. */
-const COATS = [0x2f3136, 0x25304a, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8478, 0x3c3a37, 0x6d5a48];
+const COATS = [0x37393f, 0x2b3856, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8478, 0x3c3a37, 0x6d5a48];
 
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.05, guard: 0.05, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.03, guard: 0.03, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
 /** In rain nobody goes out in a T-shirt who has a coat. */
-const WET = { summer: 0.2, teen: 0.5, coat: 1.6, builder: 0.03, guard: 0.03 };
+const WET = { summer: 0.2, teen: 0.5, coat: 1.6 };
 
 export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {
