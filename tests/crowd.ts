@@ -49,8 +49,10 @@ function city(rain: number) {
   // Time goes by with every look, however busy the machine is.
   let ticks = 0;
   const clock = (): number => (ticks += 0.004);
+  // A lamp hangs over every fourth metre.
+  const lamp = (x: number, z: number) => ({ x: Math.round(x / 4) * 4, y: DECK_Y + 3, z: Math.round(z / 4) * 4, lux: 60 });
   const wardrobe = new Wardrobe(crowd as unknown as Crowd, clock);
-  const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, 1, clock));
+  const throng = (wardrobe.throng = new Throng(walkers, sight, wardrobe, 1, lamp, clock));
   throng.rebuild(world, street, PEOPLE, true);
   let time = 0;
   const run = (seconds: number, [x, z, yaw]: Place, falls = rain): void => {
