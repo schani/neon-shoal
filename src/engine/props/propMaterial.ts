@@ -118,7 +118,7 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   const noise: N = (interleavedGradientNoise as N)((screenCoordinate as N).xy.add((G.frame as N).toFloat().mod(64).mul(5.588238)));
   const seen = (dither: N): N => (cut ? (propView as N)(vUv, vB.w, dither) : vUv);
   // A far tree's picture is all fine leaves, which the smaller mips would smear; TAA settles them.
-  const [ux, uy] = [vUv.dFdx(), vUv.dFdy()].map((d: N) => (cut ? d.mul(vB.w.greaterThan(255).select(float(0.5), float(1))) : d)) as [N, N];
+  const [ux, uy] = [vUv.dFdx(), vUv.dFdy()].map((d: N) => d.mul(G.fine).mul(cut ? vB.w.greaterThan(255).select(float(0.5), float(1)) : 1)) as [N, N];
   const awake: N = varying(anim.wake(part, part.toFloat().mul(0.6180339887).fract()));
   const state = lens.state(part);
   const maps = (l: Maps): N[] => [l.color, l.normal, l.mask].map((t) => texture(t.map));
@@ -127,8 +127,8 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   m.colorNode = Fn(() => {
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
-    const px: N = toWorld((positionView as N).dFdx()).toVar();
-    const py: N = toWorld((positionView as N).dFdy()).toVar();
+    const px: N = toWorld((positionView as N).dFdx().mul(G.fine)).toVar();
+    const py: N = toWorld((positionView as N).dFdy().mul(G.fine)).toVar();
     const args = [
       positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), ux, uy, vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
       vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),

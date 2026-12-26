@@ -91,5 +91,5 @@ export function ledWall(w: MeshWriter, c: WallCtx, half: number): void {
   w.box(x0 - 0.07, y0, 0, x0, y1, z + 0.03, 'ktb').box(x1, y0, 0, x1 + 0.07, y1, z + 0.03, 'ktb');
   if (half) w.box(x0 - 0.07, y1, 0, x1 + 0.07, y1 + 0.07, z + 0.2, 'k');
   else w.box(x0 - 0.07, y0 - 0.07, 0, x1 + 0.07, y0, z + 0.03, 'k');
-  face(w, x0, y0, x1, y1, z + 0.02, screenLight(film), glow, 0.25, { shadow: 0.5 });
+  face(w, x0, y0, x1, y1, z + 0.02, screenLight(film, x1 - x0), glow, 0.25, { shadow: 0.5 });
 }

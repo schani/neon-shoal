@@ -52,10 +52,13 @@ interface Developing {
 export class DevelopPass {
   private readonly source: N;
   private readonly pass: ScreenPass;
+  /** 1 while it rains. */
+  readonly drops: N = uniform(0);
 
-  constructor(source: Texture, stages: Developing) {
+  /** `rain`: this frame's drops, at internal resolution and with its jitter. */
+  constructor(source: Texture, rain: Texture, stages: Developing) {
     this.source = input(source);
-    this.pass = new ScreenPass('Develop', this.node(stages));
+    this.pass = new ScreenPass('Develop', this.node(input(rain), stages));
   }
 
   render(renderer: WebGPURenderer, camera: PerspectiveCamera, target: RenderTarget | null, source: Texture): void {
@@ -67,7 +70,7 @@ export class DevelopPass {
     return [[this.pass, target]];
   }
 
-  private node({ dof, blur, glare, local, exposure, film }: Developing): N {
+  private node(rain: N, { dof, blur, glare, local, exposure, film }: Developing): N {
     const wide: N = input(glare.texture);
     const streak: N = input(glare.streakTexture);
     const half: N = input(glare.half);
@@ -95,6 +98,9 @@ export class DevelopPass {
       c.b.addAssign(tap(this.source, at.add(split)).b.sub(centre.b));
       c.assign(dof.compose(vec4(c.max(0), centre.a), at));
       c.assign(blur.over(c, at));
+      If(this.drops.greaterThan(0), () => {
+        c.addAssign(tap(rain, at.add(V.jitter.div(V.size))).rgb);
+      });
 
       const around: N = tap(half, at).toVar();
       c.assign(mix(c, around.rgb, smoothstep(0.75, 1.3, field).mul(0.35).max(water.mul(0.6))));

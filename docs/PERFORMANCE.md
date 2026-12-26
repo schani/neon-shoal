@@ -1,6 +1,6 @@
 # Performance
 
-Targets on an M2 Max, 'metropolis' (2 000 rooms) in the rain at night with full crowd and traffic:
+Targets on an M2 Max, 'metropolis' (1 900 rooms) in the rain at night with full crowd and traffic:
 
 | | High | Ultra | Performance |
 | --- | --- | --- | --- |

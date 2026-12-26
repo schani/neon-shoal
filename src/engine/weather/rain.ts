@@ -5,6 +5,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
 import { SKY } from '../sky/skyState';
+import { blown } from '../vehicles/wash';
 import { caught, FAINT, first, HIDDEN, inPicture, lightMaterial, perDrop, pixel, ribbon, seedOf, SHUTTER, swarm, tent, view } from './drops';
 import type { Roofs } from './roofs';
 
@@ -62,9 +63,11 @@ export class Rain {
       const drift: N = this.fallen.mul(vec3(1, speed, 1));
       const origin: N = vec3(centre.x.sub(half), low, centre.z.sub(half)).toVar();
       const p: N = r.mul(size).add(drift).sub(origin).mod(size).add(origin).toVar();
-      const v: N = vec3(G.wind.x.mul(0.75), speed.mul(-FALL), G.wind.y.mul(0.75)).normalize();
+      const gust: N = blown(p).toVar();
+      p.addAssign(gust.mul(vec3(2.2, 0.6, 2.2)));
+      const v: N = vec3(G.wind.x.mul(0.75), speed.mul(-FALL), G.wind.y.mul(0.75)).add(gust.mul(FALL * 1.2)).normalize();
       const dist: N = p.sub(cameraPosition).length().toVar();
-      const length: N = speed.mul(FALL * SHUTTER).max(dist.mul(pixel).mul(s.y.mul(5).add(5))).toVar();
+      const length: N = speed.mul(FALL * SHUTTER).max(dist.mul(pixel).mul(s.y.mul(14).add(12))).toVar();
       const { clip, thin } = ribbon(p, p.sub(v.mul(length)), float(0.0045), uv().y, uv().x.sub(0.5));
       const open: N = p.y.sub(length).greaterThan(this.roofs.at(p.xz).add(0.05));
       const fade: N = exp(dist.mul(G.fogDensity).mul(-1.4)).mul(smoothstep(1.2, 3.2, dist));
@@ -80,7 +83,7 @@ export class Rain {
       return shown.select(clip, HIDDEN);
     })();
     const along: N = uv().y;
-    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(0.85)), 2);
+    m.colorNode = vec4(tone.mul(smoothstep(0, 0.25, along).mul(smoothstep(1, 0.5, along)).mul(tent()).mul(far ? 0.55 : 0.85)), 0);
     return m;
   }
 

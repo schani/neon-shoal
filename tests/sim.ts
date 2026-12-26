@@ -3,7 +3,8 @@ import { Matrix4, PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
 import type { Engine } from '../src/engine';
 import { Walkers } from '../src/engine/actors/people/walkers';
-import { MeshWriter } from '../src/engine/geometry/meshWriter';
+import { type Drawing, MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
+import { matsOf } from '../src/engine/scene-gpu/cityGeometry';
 import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
 
 const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
@@ -44,6 +45,9 @@ export const room = packRoom(0, 1);
 /** Rooms of the title city no further than 55 m from its baths. */
 export const quarter = (): Uint8Array => demoTown(grid, 'title').map((v, k) => (Math.hypot(grid.centers[Math.floor(k / LEVELS) * 2]! - 44, grid.centers[Math.floor(k / LEVELS) * 2 + 1]! + 45) < 55 ? v : 0));
 
+/** Set-pieces are drawn under numbers from here on. */
+const PIECES = grid.cellCount * LEVELS;
+
 /** Vehicles without a picture, as many as there may be. */
 class Fleet {
   readonly slots: (object | null)[] = Array(72).fill(null);
@@ -69,6 +73,12 @@ export class Sim {
   readonly town = new Town(grid);
   readonly architecture;
   readonly life;
+  /** Boxes around what is drawn, by unit. */
+  private readonly drawn = new Map<number, Float32Array>();
+  private readonly geometry = {
+    set: (id: number, chunks: Drawing['chunks'] | null): boolean => (chunks ? !!this.drawn.set(id, matsOf(STREAMS.map((s) => chunks[s])).boxes) : this.drawn.delete(id)),
+    boxes: (each: (boxes: Float32Array) => void): void => this.drawn.forEach(each),
+  };
   private readonly writer = new MeshWriter();
 
   constructor(tier: number, demo?: Parameters<typeof demoTown>[1]) {
@@ -78,7 +88,7 @@ export class Sim {
     const nothing = () => {};
     const engine = {
       renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, stats: {},
-      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: { set: () => true },
+      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);
@@ -110,12 +120,13 @@ export class Sim {
     architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
-    const places = found.flatMap((f) => {
+    for (const id of this.drawn.keys()) if (id >= PIECES) this.drawn.delete(id);
+    const places = found.flatMap((f, i) => {
       const stage = new Stage(town, writer, f, sharing);
       stage.beat(0, f.x, f.y, f.z);
       const steps = BUILDERS[f.kind](stage);
       while (steps && !steps.next().done);
-      writer.finish();
+      this.geometry.set(PIECES + i, writer.finish().chunks);
       return stage.spots;
     });
     this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places, flat: (cell, level) => architecture.flat(cell, level) });

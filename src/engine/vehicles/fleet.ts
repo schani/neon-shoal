@@ -21,6 +21,7 @@ import { bodyMaterial, glassMaterial, Row, ROWS } from './material';
 import { COAT_SCANS } from './shade.wgsl';
 import { Sparks } from './sparks';
 import type { ModelAnswer } from './unpack.worker';
+import { Wash } from './wash';
 
 type RGB = readonly [number, number, number];
 
@@ -57,8 +58,15 @@ interface Kind {
   /** Pairs merged, and each by itself for whoever stands in front of them. */
   throws: readonly { lamp: Lamp; count: number }[];
   each: readonly { lamp: Lamp; count: number }[];
-  /** Body and windows, finest first; the fine ones arrive later. */
-  levels: { off: number; body: Mesh; glass: Mesh | null; who: Uint32Array; slots: InstancedBufferAttribute }[];
+  /** Finest first; the fine ones arrive later. `fading`: dissolving ones, `echo`: for shadows and the sea's mirror. */
+  levels: { off: number; firm: Drawn; fading: Drawn; echo: Drawn }[];
+}
+
+/** Body and windows of a level, and who is drawn with them. */
+interface Drawn {
+  meshes: Mesh[];
+  who: Uint32Array;
+  slots: InstancedBufferAttribute;
 }
 
 const MOST = 72;
@@ -67,6 +75,8 @@ const COPIES = 40;
 const AFLOAT: ReadonlySet<Model> = new Set(['sampan', 'tug', 'waterTaxi', 'ferry', 'barge']);
 /** Pixels of screen height a level's largest error may cover. */
 const TOLERANCE = 0.6;
+/** How much further off is good enough for shadows and for the sea's mirror. */
+const ECHO = 4;
 /** Metres within which a pair of lamps is two lights. */
 const APART = 16;
 const NOWHERE = [[1, 1, 1], [0, 0, 0]] as const;
@@ -79,12 +89,14 @@ export class Fleet {
   private readonly table = new StorageBufferAttribute(this.data, 4);
   private readonly kinds = new Map<Model, Kind>();
   private readonly body: NodeMaterial;
+  private readonly firm: NodeMaterial;
   private readonly glass: NodeMaterial;
   private readonly frustum = new Frustum();
   private readonly projection = new Matrix4();
   private readonly ball = new Sphere();
   private readonly sparks: Sparks;
   private readonly exhaust: Exhaust;
+  private readonly wash = new Wash();
   private readonly later: N = uniform(0);
 
   constructor(
@@ -97,6 +109,7 @@ export class Fleet {
     const art = new TextureArray(gi.renderer, { label: 'vehicle art', kind: 'color', size: 2048, layers: 2, flipY: true, bare: true });
     const inputs = { gi, fog, surfaces, art, film, table: this.table, later: this.later };
     this.body = bodyMaterial(inputs);
+    this.firm = bodyMaterial(inputs, true);
     this.glass = glassMaterial(inputs);
     this.sparks = new Sparks(fog, this.later);
     this.exhaust = new Exhaust(fog, this.later);
@@ -172,11 +185,12 @@ export class Fleet {
     const angle = Math.tan((camera.fov * Math.PI) / 360);
     const pixel = (2 * angle) / Math.max(1, height);
     const fine = TOLERANCE * loose * pixel;
-    const counts = new Map<Mesh, number>();
+    const counts = new Map<Drawn, number>();
     const time = G.time.value;
     const seen = { x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 };
     this.sparks.begin(pixel);
     this.exhaust.begin();
+    this.wash.begin();
     this.vehicles.forEach((v, slot) => {
       if (!v) return;
       const e = v.matrix.elements;
@@ -196,28 +210,37 @@ export class Fleet {
       if (!kind || v.presence <= 0.002) return;
       this.ball.center.set(e[12]!, e[13]!, e[14]!);
       const away = Math.max(0.5, this.ball.center.distanceTo(eye) - kind.radius * 0.6);
+      const lift = kind.throws.find(({ lamp }) => lamp.kind === 'lift');
+      if (lift) this.wash.add(place(v.matrix, lift.lamp.at, 1), v.thrust * v.presence, away);
+      this.ball.radius = kind.radius * 1.2;
+      const visible = frustum.intersectsSphere(this.ball);
       // Out of the picture it still throws shadows and stands in the water's mirror.
       this.ball.radius = kind.radius * (away < 60 ? 3 : 1.5);
       if (!frustum.intersectsSphere(this.ball)) return;
       const way = [3, 7, 11].map((i) => data[o + i]! - data[o + Row.before * 4 + i]!) as [number, number, number];
       if (away > 12) for (const l of kind.info.lamps) if (seenFrom(v, l, [eye.x, eye.y, eye.z], time, seen)) this.sparks.add(seen, l.r, way);
       if (away * angle < SHIMMER) for (const l of kind.info.lamps) if (l.kind === 'lift' || l.kind === 'jet') this.exhaust.add(place(v.matrix, l.at, 1), place(v.matrix, l.dir, 0), l.r, v.thrust * v.presence, v.glow, way);
-      let at = kind.levels[0]!;
-      for (const level of kind.levels) if (level.off < away * fine) at = level;
-      const n = counts.get(at.body) ?? 0;
-      if (n >= COPIES) return;
-      at.who[n] = slot;
-      counts.set(at.body, n + 1);
-      this.gi.lamps.shadows.stir(at.body, e[12]!, e[13]!, e[14]!, kind.radius);
+      const level = (most: number) => kind.levels.findLast((l) => l.off < most) ?? kind.levels[0]!;
+      const draw = (drawn: Drawn): void => {
+        const n = counts.get(drawn) ?? 0;
+        if (n >= COPIES) return;
+        drawn.who[n] = slot;
+        counts.set(drawn, n + 1);
+      };
+      if (visible) draw(level(away * fine)[v.presence < 0.998 ? 'fading' : 'firm']);
+      const { echo } = level(away * fine * ECHO);
+      draw(echo);
+      this.gi.lamps.shadows.stir(echo.meshes[0]!, e[12]!, e[13]!, e[14]!, kind.radius);
     });
     this.table.needsUpdate = true;
     this.sparks.end();
     this.exhaust.end();
+    this.wash.end();
     for (const { levels } of this.kinds.values())
-      for (const { body, glass, slots } of levels) {
-        const n = counts.get(body) ?? 0;
-        for (const mesh of [body, glass]) if (mesh) Object.assign(mesh, { count: n, visible: n > 0 });
-        if (n) slots.needsUpdate = true;
+      for (const drawn of levels.flatMap((l) => [l.firm, l.fading, l.echo])) {
+        const n = counts.get(drawn) ?? 0;
+        for (const mesh of drawn.meshes) Object.assign(mesh, { count: n, visible: n > 0 });
+        if (n) drawn.slots.needsUpdate = true;
       }
   }
 
@@ -247,7 +270,6 @@ export class Fleet {
     out.name = name;
     out.frustumCulled = false;
     out.visible = false;
-    out.layers.enable(LAYER_REFLECT);
     this.scene.add(out);
     return out;
   }
@@ -258,24 +280,30 @@ export class Fleet {
       position: new BufferAttribute(new Uint32Array(6), 2), normal: new BufferAttribute(new Uint32Array(6), 2),
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
-    for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
+    for (const m of [this.body, this.firm, this.glass]) {
+      const speck = Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
+      if (m !== this.firm) speck.layers.enable(LAYER_REFLECT);
+    }
   }
 
   private take(model: Model, { info, levels }: Parts): void {
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), levels: [] };
     info.levels.forEach(({ solid: [, solid], glass: [, glass], off }, i) => {
-      const { place, look, index } = levels[i]!;
+      const { place, look, index, firm } = levels[i]!;
       const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
       const triangles = new BufferAttribute(index, 1);
       for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
       const name = `${model}:${Math.round(off * 1000)}mm`;
-      const who = new Uint32Array(COPIES);
-      const slots = new InstancedBufferAttribute(who, 1);
-      const attributes = { ...shared, who: slots };
-      const body = this.mesh(attributes, triangles, [0, solid], this.body, `vehicle:${name}`);
-      body.castShadow = true;
-      body.userData.dynamic = true;
-      kind.levels.push({ off, body, glass: glass ? this.mesh(attributes, triangles, [solid, glass], this.glass, `vehicle glass:${name}`) : null, who, slots });
+      const drawn = (...parts: (readonly [first: number, count: number, NodeMaterial])[]): Drawn => {
+        const who = new Uint32Array(COPIES);
+        const slots = new InstancedBufferAttribute(who, 1);
+        return { meshes: parts.filter(([, n]) => n).map(([first, n, m]) => this.mesh({ ...shared, who: slots }, triangles, [first, n], m, `vehicle:${name}`)), who, slots };
+      };
+      const [all, panes] = [[0, solid, this.body], [solid, glass, this.glass]] as const;
+      const echo = drawn(all, panes);
+      Object.assign(echo.meshes[0]!, { castShadow: true, userData: { dynamic: true } });
+      for (const m of echo.meshes) m.layers.set(LAYER_REFLECT);
+      kind.levels.push({ off, firm: drawn([0, firm, this.firm], [firm, solid - firm, this.body], panes), fading: drawn(all, panes), echo });
     });
     kind.levels.sort((a, b) => a.off - b.off);
     this.kinds.set(model, kind);
