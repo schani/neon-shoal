@@ -6,6 +6,7 @@ import { AVATARS } from './avatars.mjs';
 import { Bvh, occlusion } from './bvh.mjs';
 import { hairOn } from './hair.mjs';
 import { locks } from './locks.mjs';
+import { OUTFITS, redress } from './outfits.mjs';
 import { pixels, sample, smooth, toLinear } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 import { cross, random, settle, unit } from './shell.mjs';
@@ -116,16 +117,23 @@ export async function bakeBody(dir, name) {
   });
   for (const k of [0, 1]) tris[k] = tris[k].filter((_, i, a) => { const t = i - (i % 3); return a[t] !== a[t + 1] && a[t + 1] !== a[t + 2] && a[t] !== a[t + 2]; });
 
+  const veiled = AVATARS.find(([n]) => n === name)[3] === 'veiled';
+  const region = classify({ name, pos: V.pos, uv: V.uv, V, tris, tex, count: V.part.length, veiled });
+  const kit = OUTFITS[name];
+  if (kit) {
+    const joint = (n) => bones.get(n).getWorldPosition(new THREE.Vector3()).multiplyScalar(0.01).toArray();
+    const made = redress({ name, raw: join(dir, '../..'), V, tris, of: Array.from(region.of), joint, skin: Region.skin, picture: tex.body });
+    Object.assign(tex, { body: made.files });
+    Object.assign(region, { of: Uint8Array.from(made.of) }, dyes([tex.body, tex.head].map((t) => pixels(t.color, 512)), { of: made.of, part: V.part, uv: V.uv, tris: tris[0] }));
+    region.hair.above = Float32Array.from(made.of, (_, i) => region.hair.above[i] ?? -9);
+  }
   const pos = Float32Array.from(V.pos);
   const nrm = Float32Array.from(V.nrm);
   const uv = Float32Array.from(V.uv);
   const count = V.part.length;
-
-  const veiled = AVATARS.find(([n]) => n === name)[3] === 'veiled';
-  const region = classify({ name, pos, uv, V, tris, tex, count, veiled });
   const bvh = new Bvh(pos, tris[0]);
   // Slow to find, so kept beside the original.
-  const kept = join(dir, 'openness.f32');
+  const kept = join(kit ? join(dir, '../../outfits', name) : dir, 'openness.f32');
   if (!existsSync(kept) || readFileSync(kept).length !== count * 4) writeFileSync(kept, occlusion(bvh, pos, nrm));
   const ao = new Float32Array(Uint8Array.from(readFileSync(kept)).buffer);
 
@@ -192,7 +200,7 @@ export async function bakeBody(dir, name) {
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
   tuck({ name, mesh, bvh, bind, tris: tris[0], region: region.of, lods });
   line({ name, mesh, bvh, bind, tris: tris[0], region: region.of, lods });
-  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: name === RINGED };
+  return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0 || !!kit?.hat, bald: name === RINGED };
 }
 
 const normal = (pos, corners) => {
@@ -204,7 +212,7 @@ const facing = (bvh, tris, t, way) => normal(bvh.pos, [0, 1, 2].map((k) => tris[
 /** Lines clothes round the hips: they lift and part as one moves, and one would look through to the street. */
 export function line({ name, mesh, bvh, bind, tris, region, lods }) {
   const hip = bind[INDEX.get('Pelvis')][1];
-  const all = LINED.test(name);
+  const all = LINED.test(name) && !OUTFITS[name];
   const arm = all ? /Hand|Finger/ : /arm|Clav|Hand|Finger/i;
   // A scarf belongs to the head.
   const worn = (v) => (mesh.part[v] === 0 || (all && mesh.part[v] === 1)) && (mesh.region[v] === Region.upper || mesh.region[v] === Region.lower) && !arm.test(BONES[mesh.bone[v * 4]][0]);
@@ -573,13 +581,17 @@ function classify({ name, pos, uv, V, tris, tex, count, veiled }) {
     if (dist(mean, shoe) < dist(mean, legs)) for (const i of ids) of[i] = Region.shoe;
   }
 
+  return { of, hair, ...dyes(pic, { of, part: V.part, uv, tris: tris[0] }), skin: skin.map((v) => +v.toFixed(4)) };
+}
+
+/** The main colours of jacket, trousers and shoes, and what the pictures show at a place. */
+function dyes(pic, { of, part, uv, tris }) {
   /** Commonest colour of a region, weighted by how much cloth shows it. */
   const tone = (r) => {
     const bins = new Map();
-    const list = tris[0];
-    for (let i = 0; i < list.length; i += 3) {
-      if (of[list[i]] !== r || V.part[list[i]] !== 0) continue;
-      const [a, b, c] = [list[i], list[i + 1], list[i + 2]];
+    for (let i = 0; i < tris.length; i += 3) {
+      if (of[tris[i]] !== r || part[tris[i]] !== 0) continue;
+      const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]];
       const area = Math.abs((uv[b * 2] - uv[a * 2]) * (uv[c * 2 + 1] - uv[a * 2 + 1]) - (uv[c * 2] - uv[a * 2]) * (uv[b * 2 + 1] - uv[a * 2 + 1]));
       const c4 = sample(pic[0], (uv[a * 2] + uv[b * 2] + uv[c * 2]) / 3, (uv[a * 2 + 1] + uv[b * 2 + 1] + uv[c * 2 + 1]) / 3);
       const key = c4.slice(0, 3).map((v) => Math.round(Math.cbrt(v) * 9)).join();
@@ -602,5 +614,5 @@ function classify({ name, pos, uv, V, tris, tex, count, veiled }) {
   const cloth = smeared(pic[0], 3);
   /** What the pictures show at a place, linear; of cloth the colour, not the weave. */
   const shows = (part, u, v) => (part ? (part < 2 ? sample(pic[1], u, v) : [0.2, 0.2, 0.2]) : cloth(u, v));
-  return { of, hair, shows, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)], skin: skin.map((v) => +v.toFixed(4)) };
+  return { shows, tones: [tone(Region.upper), tone(Region.lower), tone(Region.shoe)] };
 }

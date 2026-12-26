@@ -404,6 +404,8 @@ const DIM = 0.06;
 /** `mend`: see avatars.mjs. Returns the tones of cloth, skin and hair. */
 export function bakeTextures(body, out, mend) {
   const { tex } = body;
+  const modelled = mend === 'modelled';
+  const dark = modelled ? DIM / 3 : DIM;
   const tones = mend === 'grey' ? body.tones.map((t) => t.map(() => luma(t))) : body.tones;
   const write = (rgba, w, h, name, sizes, opts = {}) => {
     for (const [end, high, quality] of sizes) avif(rgba, w, h, join(out, `${name}${end}`), { quality, scale: high / h, ...opts });
@@ -476,7 +478,7 @@ export function bakeTextures(body, out, mend) {
         if (mend === 'grey') px.fill(encode(luma([toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]])), k, k + 3);
         const c = [toLinear[px[k]], toLinear[px[k + 1]], toLinear[px[k + 2]]];
         // In the folds of dark cloth the photograph is black.
-        const lost = r !== Region.shoe && luma(t0) < 0.12 ? smooth(0.004, 0.0015, luma(c)) : 0;
+        const lost = !modelled && r !== Region.shoe && luma(t0) < 0.12 ? smooth(0.004, 0.0015, luma(c)) : 0;
         if (lost) for (let a = 0; a < 3; a++) px[k + a] = encode((c[a] += (t0[a] * 0.25 - c[a]) * lost));
         const sc = c[0] + c[1] + c[2] + 0.004;
         const sm = t0[0] + t0[1] + t0[2] + 0.004;
@@ -488,15 +490,15 @@ export function bakeTextures(body, out, mend) {
           cloth = smooth(0.09, 0.04, hue) * smooth(0.6, 0.35, Math.abs(Math.log(sc / sm)));
           for (let a = 0; a < 3; a++) px[k + a] = Math.round(px[k + a] * cloth + encode(t0[a]) * (1 - cloth));
           cloth = 1;
-        } else if (r === Region.upper && cloth < 0.5) hush(px, k);
+        } else if (!modelled && r === Region.upper && cloth < 0.5) hush(px, k);
         const own = luma([0, 1, 2].map((a) => toLinear[px[k + a]]));
-        const dim = luma(t0) < DIM && own ? cloth : 0;
-        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * DIM * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i] ** 0.3);
+        const dim = luma(t0) < dark && own ? cloth : 0;
+        for (let a = 0; a < 3; a++) px[k + a] = encode((toLinear[px[k + a]] * (1 - dim) + ((t0[a] / luma(t0)) * dark * (own / luma(t0)) ** 0.65 || 0) * dim) * deep[i] ** 0.3);
       }
       // Never quite zero: some decoders drop the colour of clear pixels.
       px[k + 3] = Math.round(8 + (cloth || (hair ? hair[i] : 0)) * 247);
     }
-    for (const r of part ? [Region.upper] : [Region.upper, Region.lower]) {
+    for (const r of modelled ? [] : part ? [Region.upper] : [Region.upper, Region.lower]) {
       const weight = new Float32Array(size * size);
       for (let i = 0; i < weight.length; i++) if (map[i] === r) weight[i] = (px[i * 4 + 3] - 8) / 247;
       unlit(px, size, weight, mend === 'woven' && r === Region.upper);
@@ -522,7 +524,7 @@ export function bakeTextures(body, out, mend) {
     }
     write(px, SIZE, SIZE, `${n}.extra`, [['', SIZE, 46], ['.s', SMALL, 50]]);
   }
-  return { tones: tones.map((t) => t.map((v) => +(v * Math.max(1, DIM / luma(t))).toFixed(4))), skin: tone, tress: body.tress?.map((v) => +v.toFixed(4)) ?? null };
+  return { tones: tones.map((t) => t.map((v) => +(v * Math.max(1, dark / luma(t))).toFixed(4))), skin: tone, tress: body.tress?.map((v) => +v.toFixed(4)) ?? null };
 }
 
 /** Cloth as scanned: slopes, and how light each thread is beside its neighbours. */
@@ -551,6 +553,12 @@ export function bakeFabrics(raw, out) {
       }
     for (const [end, quality, scale] of [['', 48, 1], ['.s', 55, SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, `${name}.n${end}`), { quality, scale, gray: true });
   }
+}
+
+/** Prints for backs, as prints.mjs drew them. */
+export function bakePrints(file, out) {
+  const flat = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1 << 26 });
+  for (const [end, scale] of [['', 1], ['.s', SMALL / SIZE]]) avif(flat, SIZE * 3, SIZE, join(out, `prints.n${end}`), { quality: 55, scale, gray: true });
 }
 
 /** Squares that everybody shares: creases and pores of skin, which repeat, and `folds`, which lie as the chart of a coat does. */

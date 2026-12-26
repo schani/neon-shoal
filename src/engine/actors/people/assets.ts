@@ -61,6 +61,8 @@ export interface Avatar {
   /** Position and rotation of every bone at rest. */
   bind: readonly (readonly number[])[];
   lods: readonly { solid: Range; hair: Range }[];
+  /** Machines that do not go with what they have on. */
+  without?: readonly string[];
   /** Empty where it does not fit. */
   wear: Readonly<Record<(typeof FITTED)[number], Levels>>;
   /** What shows of the cut-out hair below a hat. */
@@ -184,7 +186,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
   const frames = new Uint8Array(rows * 8);
   MeshoptDecoder.decodeVertexBuffer(frames, rows, 8, new Uint8Array(motion));
   return {
-    avatars: (info.avatars as Avatar[]).map((a) => ({ ...a, wear: whole(FITTED, { ...a.wear, ...moved(wear[a.sex]) }) })),
+    avatars: (info.avatars as Avatar[]).map((a) => ({ ...a, wear: whole(FITTED, { ...a.wear, ...moved(wear[a.sex]), ...Object.fromEntries((a.without ?? []).map((k) => [k, NONE])) }) })),
     gear: whole(GEAR, { ...info.gear, ...moved(gear) }),
     clips: track.clips,
     parents: info.parents,

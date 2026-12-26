@@ -1,12 +1,14 @@
-import { cos, dot, float, If, mix, smoothstep, step, vec2, vec3 } from 'three/tsl';
+import { cos, dot, float, If, mix, smoothstep, step, uint, vec2, vec3 } from 'three/tsl';
 import type { SurfaceVars } from '../../materials/cityLighting';
 import type { N } from '../../nodes';
 import { climb, clouds, drops, luma, rand } from './noise';
 
 /** What cloth can be instead of what was photographed: of the colour of its dye, with nothing but the folds of the photograph. A raincoat with one stays on when it is dry. */
 export const Finish = { none: 0, patent: 1, waxed: 2, ripstop: 3, reflective: 4, quilted: 5, foil: 6, vinyl: 7 } as const;
-/** Bits: implants in the skin, and a shell in its place. */
-export const Mark = { templeL: 1, templeR: 2, jaw: 4, neck: 8, eye: 16, shell: 32 } as const;
+/** Bits: implants in the skin, a shell in its place, and seams of cloth that are lit. */
+export const Mark = { templeL: 1, templeR: 2, jaw: 4, neck: 8, eye: 16, shell: 32, piping: 64 } as const;
+/** How many prints there are for backs, in planes of two by two; tools/assets/people/prints.mjs draws them. */
+export const PRINTS = 12;
 /** Pieces that take the place of a limb, and those that are lit, by the bits of `Paint.worn`. */
 export const LIMBS = ['armL', 'armR', 'legL', 'legR'] as const;
 /** Forearms and calves in the order of `LIMBS`: what is left of a limb hangs from these. */
@@ -33,7 +35,7 @@ export interface Skin {
   down: N;
   seed: N;
   /** Pictures everybody shares, by name. */
-  shared: (name: 'cloth' | 'folds' | 'pores', q: N) => N;
+  shared: (name: 'cloth' | 'folds' | 'pores' | 'prints', q: N) => N;
 }
 
 /** What lit things give off, by the accent of who wears them. */
@@ -132,6 +134,54 @@ export function finished(kind: N, base: N, wet: N, { s, n, albedo, rough, glow, 
   n.assign(n.add(smooth.mul(smoothstep(0.15, -0.2, n.dot(smooth)))).normalize());
   rough.assign(mix(rough, rough.min(0.3), wet.mul(0.8)).sub(beads.z.mul(0.1)).max(0.09));
   albedo.mulAssign(mix(float(1), by(1, 0.75, 0.75, 0.75, 0.85, 1, 1), wet));
+}
+
+/** Shoulder, elbow and wrist, then armpit, hip, knee and ankle: seams follow them. Of men and of women. */
+const SEAMS = [
+  [[0.21, 1.428, -0.025], [0.416, 1.23, -0.019], [0.588, 1.046, 0.081], [1.36, -0.03], [0.93, -0.004], [0.497, 0.012], [0.1, -0.015]],
+  [[0.172, 1.38, -0.061], [0.359, 1.21, -0.063], [0.524, 1.063, 0.031], [1.31, -0.065], [0.95, -0.02], [0.499, -0.034], [0.1, -0.063]],
+] as const;
+/** A print across the back, `which` from 1 to `PRINTS`, lit if half more; and light along the seams of sleeves and legs. */
+export function trimmed(which: N, piped: N, female: N, accent: N, { albedo, rough, glow, at, flat, seed, shared }: Skin): void {
+  const by = (pick: (m: (typeof SEAMS)[number]) => number): N => female.select(float(pick(SEAMS[1])), float(pick(SEAMS[0])));
+  const lit: N = shine(accent).toVar();
+  const spot: N = vec2(float(0.5).sub(at.x.div(0.35)), by((m) => m[3][0]).add(0.07).sub(at.y).div(0.35)).toVar();
+  If(which.greaterThan(0.5).and(at.z.lessThan(by((m) => m[3][1]).sub(0.03))).and(spot.sub(0.5).abs().x.max(spot.sub(0.5).abs().y).lessThan(0.49)), () => {
+    const nth: N = uint(which).sub(1).toVar();
+    const plate: N = shared('prints', spot.add(vec2(nth.bitAnd(1), nth.shiftRight(1).bitAnd(1))).mul(0.5)).toVar();
+    const plane: N = nth.shiftRight(2);
+    const ink: N = plane.equal(0).select(plate.x, plane.equal(1).select(plate.y, plate.z)).toVar();
+    const tint: N = seed.fract().greaterThan(0.5).select(vec3(0.6, 0.59, 0.56), accent.rgb.mul(0.55).add(0.04));
+    // It has cracked where the cloth folds.
+    const wear: N = clouds(flat.mul(210)).mul(0.5).add(clouds(flat.mul(31)).mul(0.5)).smoothstep(0.25, 0.42);
+    const on: N = ink.smoothstep(0.3, 0.6).mul(wear.mul(0.85).add(0.15)).toVar();
+    const powered: N = which.fract().greaterThan(0.25);
+    albedo.assign(mix(albedo, powered.select(accent.rgb.mul(0.3).add(0.05), tint), on));
+    rough.assign(mix(rough, float(0.45), on));
+    glow.addAssign(lit.mul(on.mul(powered.select(float(0.3), float(0)))));
+  });
+  If(piped, () => {
+    const point: N = vec3(at.x.abs(), at.yz).toVar();
+    const joint = (k: 0 | 1 | 2): N => vec3(...([0, 1, 2].map((a) => by((m) => m[k][a]!)) as [N, N, N]));
+    const [shoulder, elbow, wrist] = [joint(0).toVar(), joint(1).toVar(), joint(2).toVar()];
+    const lower: N = point.sub(elbow).dot(wrist.sub(shoulder)).greaterThan(0).toVar();
+    const way: N = lower.select(wrist.sub(elbow), elbow.sub(shoulder)).normalize().toVar();
+    const from: N = point.sub(elbow).toVar();
+    const top: N = vec3(way.y.negate(), way.x, 0).normalize().toVar();
+    const arm: N = point.x.sub(0.17).greaterThan(float(1.43).sub(point.y).mul(0.45)).toVar();
+    const seam = ([y0, z0]: N[], [y1, z1]: N[]): N => mix(z1!, z0!, point.y.sub(y1!).div(y0!.sub(y1!)).clamp());
+    const [pit, hip, knee, ankle] = ([3, 4, 5, 6] as const).map((k) => [by((m) => m[k][0]), by((m) => m[k][1])]) as [N[], N[], N[], N[]];
+    const back: N = point.y.greaterThan(hip[0]!).select(seam(pit, hip), point.y.greaterThan(knee[0]!).select(seam(hip, knee), seam(knee, ankle)));
+    const off: N = arm.select(from.dot(top.cross(way)), point.z.sub(back)).toVar();
+    const outer: N = arm.select(from.dot(top).greaterThan(0), point.x.greaterThan(0.09).and(point.y.lessThan(pit[0]!)));
+    const pixel: N = off.fwidth().toVar();
+    // As wide as a pixel at least, and as much weaker for it.
+    const line: N = strip(off, 0.0022, pixel).mul(float(0.0022).div(pixel.mul(0.7).add(0.0022))).mul(flag(outer)).toVar();
+    albedo.assign(mix(albedo, accent.rgb.mul(0.4).add(0.04), line));
+    rough.assign(mix(rough, float(0.3), line));
+    // It lights the cloth beside it.
+    glow.addAssign(lit.mul(line.mul(1.3)).add(lit.mul(albedo).mul(smoothstep(0.03, 0, off.abs()).pow(2).mul(flag(outer)).mul(0.35))));
+  });
 }
 
 /** Parts of machines: painted `shell`, bare `alloy`, `rubber` and `lens`. `paint`: colour of shells, and how worn they are. */

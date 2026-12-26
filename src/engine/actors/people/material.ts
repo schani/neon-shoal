@@ -11,7 +11,7 @@ import type { TextureArray } from '../../textures/textureArray';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { aged, clouds, drops, frame, luma, rand, spots } from './noise';
 import { CHANNELS, EYE, HEAD, type Poser, Socket } from './poser';
-import { Finish, finished, implanted, LIMB_BONES, litBy, machined, Mark, shine, type Skin } from './techwear';
+import { Finish, finished, implanted, LIMB_BONES, litBy, machined, Mark, shine, type Skin, trimmed } from './techwear';
 
 /** What a vertex is made of; tools/assets/people/bodies.mjs writes these. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23, shell: 24, alloy: 25, rubber: 26, lens: 27 } as const;
@@ -28,7 +28,7 @@ export const FABRICS = {
 } as const;
 export type Fabric = keyof typeof FABRICS;
 /** Pictures shared by everybody, after the avatars' among the near reliefs. */
-export const SHARED = ['cloth', 'folds', 'pores', ...(Object.keys(FABRICS) as Fabric[])] as const;
+export const SHARED = ['cloth', 'folds', 'pores', 'prints', ...(Object.keys(FABRICS) as Fabric[])] as const;
 
 /** vec4 per person: dye for jacket, trousers (ratio to the photographed colour, share), hair (colour of what is as light as 1, how light it was photographed, 0 undyed); colour of the raincoat, how much it hides; accent, power, about 1; skin gain, length of the raincoat; bag, mask or umbrella, print;
  * what jacket, trousers and raincoat are made of now (Finish), print on the back; implants (Mark), make-up, 0; hair below its roots, metres below the crown where it
@@ -600,6 +600,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       If(paint.finish.z.greaterThan(0), () => {
         finished(paint.finish.z, paint.coat.rgb.mul(made.y.mul(0.5).add(1)).mul(made.w.mul(-0.6).add(1)), made.z, skin((uv() as N).mul(vec2(1.25, 2.2))));
       });
+      If(paint.finish.w.greaterThan(0), () => {
+        trimmed(paint.finish.w, bool(false), paint.worn.z.greaterThan(0.5), paint.accent, skin((uv() as N).mul(vec2(1.25, 2.2))));
+      });
     }).Else(() => {
       const { across, down } = frame(uv());
       const hat: N = is(Region.hard);
@@ -723,6 +726,10 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       });
       If(kind.greaterThan(0).and(c.a.greaterThan(0.5)), () => {
         finished(kind, dye.rgb.mul(detail.mul(0.3).add(0.7)), damp, skin((uv() as N).mul(sewn.y).mul(0.37)));
+      });
+      const piped: N = uint(paint.marks.x).bitAnd(Mark.piping).notEqual(0).toVar();
+      If(is(Region.upper, Region.lower).and(piped.or(paint.finish.w.greaterThan(0))), () => {
+        trimmed(is(Region.upper).select(paint.finish.w, float(0)), piped, paint.worn.z.greaterThan(0.5), paint.accent, skin((uv() as N).mul(sewn.y).mul(0.37)));
       });
       // Between the lips it is dark red.
       const mouth: N = is(Region.mouth);

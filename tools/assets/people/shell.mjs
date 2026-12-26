@@ -418,6 +418,25 @@ const LOOK = 1.6;
 /** Where to look inside a triangle. */
 const INSIDE = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((w) => w.map((v) => v / (w[0] + w[1] + w[2])));
 
+/** Triangles but for those of parts that hang by themselves and are no larger than a hand. */
+function large({ pos }, tris) {
+  const parent = new Map();
+  const key = (v) => pos.subarray(v * 3, v * 3 + 3).join();
+  const find = (k) => {
+    while (parent.get(k) !== k) k = parent.set(k, parent.get(parent.get(k))).get(k);
+    return k;
+  };
+  const keys = Array.from(tris, key);
+  for (const k of keys) if (!parent.has(k)) parent.set(k, k);
+  for (let i = 0; i < keys.length; i += 3) for (const j of [1, 2]) parent.set(find(keys[i + j]), find(keys[i]));
+  const size = new Map();
+  for (let i = 0; i < keys.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => pos.subarray(tris[i + k] * 3, tris[i + k] * 3 + 3));
+    size.set(find(keys[i]), (size.get(find(keys[i])) ?? 0) + Math.hypot(...cross(sub(b, a), sub(c, a))) / 2);
+  }
+  return Uint32Array.from(tris).filter((_, i) => size.get(find(keys[i - (i % 3)])) > 0.025);
+}
+
 /**
  * The mesh with `count` triangles, its corners moved to where the outline changes least. `weights`: what normals, charts and colours count beside
  * positions; `head`: heads get so many times more detail, and the hollows of the `eyes` even more. `kind`: what a triangle shows, the same at
@@ -454,8 +473,17 @@ export function settle({ pos, nrm, uv: chart, part, kind, open, shows, eyes = []
   swell(head);
   const more = new Float32Array(n * EACH);
   for (let i = 0; i < n; i++) more.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1], ...(part ? shows(part[i], chart[i * 2], chart[i * 2 + 1]).slice(0, 3).map(Math.cbrt) : [])], i * EACH);
-  const list = Uint32Array.from(tris);
-  const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, EACH, [bent, bent, bent, spread, spread, tint, tint, tint], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
+  let list = Uint32Array.from(tris);
+  const simpler = (...how) => MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, EACH, [bent, bent, bent, spread, spread, tint, tint, tint], null, Math.min(count * 3, list.length), 1, ['Permissive', ...how])[0];
+  const before = [list, at, more].map((a) => a.slice());
+  let kept = simpler('Prune');
+  if (kept < count) {
+    // Layers of clothes have been thrown away one by one: only small things may go.
+    list = large({ pos }, before[0]);
+    at.set(before[1]);
+    more.set(before[2]);
+    kept = simpler();
+  }
   swell(1 / head);
   bulge(false);
   // Round a hole a corner may fly off: then it goes back to where it was.

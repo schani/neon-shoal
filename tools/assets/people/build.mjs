@@ -3,7 +3,7 @@
  * Builds public/assets/people from the Rocketbox originals.
  *   node tools/assets/people/fetch.mjs <raw>            download into <raw>/av, <raw>/anim, <raw>/fabric and <raw>/beasts
  *   node tools/assets/people/build.mjs <raw> <out> motion | bodies | machines [names…] | textures [names…] | shared | beasts [shapes]
- * `machines` keeps every piece in <raw>/chrome and makes those named anew.
+ * What is `shared` needs <raw>/prints.png, which prints.mjs draws. `machines` keeps every piece in <raw>/chrome and makes those named anew.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,13 +16,14 @@ import { bakeBody, girth, Region, spans } from './bodies.mjs';
 import { arm, leg, machine, reach } from './chrome.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
 import { beam, HEADGEAR, headgear } from './gadgets.mjs';
+import { OUTFITS } from './outfits.mjs';
 import { ahead, bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, INDEX, MOVED, PARENT } from './rig.mjs';
-import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
+import { avif, bakeFabrics, bakePrints, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
 
 /** Whom no raincoat goes over, for what they do or for their bun; nor over anybody who comes later. */
-const COATLESS = ['veiled', 'coat', 'padded', 'builder', 'chef', 'guard', 'Female_Adult_04', 'Female_Adult_09', 'Business_Female_04', 'Female_Adult_12'];
+const COATLESS = ['kit', 'android', 'veiled', 'coat', 'padded', 'builder', 'chef', 'guard', 'Female_Adult_04', 'Female_Adult_09', 'Business_Female_04', 'Female_Adult_12'];
 /** Whose bones machines are built on. */
 const MODELS = { m: 'Business_Male_01', f: 'Female_Adult_04' };
 const [raw, out, what, ...names] = process.argv.slice(2);
@@ -100,9 +101,11 @@ if (what === 'motion') {
     const raincoat = coated ? wardrobe.raincoat(b, plain, cut) : null;
     // Only what src/scene/life/cast.ts may put on them.
     const [trade, covered] = [['chef', 'builder', 'guard'].includes(role), hat || ['hooded', 'veiled', 'suit'].includes(role)];
-    const may = { mask: role !== 'chef', straps: !trade && role !== 'veiled', phones: !covered && !b.bald, sling: !trade && role !== 'veiled', cap: b.bald || !covered, beanie: b.bald || !covered, glasses: !trade };
-    const worn = { raincoat, ...Object.fromEntries(Object.entries(may).map(([k, on]) => [k, on ? wardrobe[k](b, plain) : null])) };
-    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, hood: coated && !wardrobe.CUTS[cut].roll, skirt: knees > 9, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
+    const modelled = ['kit', 'android'].includes(role);
+    const may = { mask: role !== 'chef', straps: !trade && !modelled && role !== 'veiled', phones: !covered && !b.bald, sling: !trade && !modelled && role !== 'veiled', cap: b.bald || !covered, beanie: b.bald || !covered, glasses: !trade };
+    const without = role === 'android' ? [...Object.keys(may), ...Object.keys(HEADGEAR), 'armL', 'armR', 'legL', 'legR'] : (OUTFITS[name]?.without ?? []);
+    const worn = { raincoat, ...Object.fromEntries(Object.entries(may).map(([k, on]) => [k, on && !without.includes(k) ? wardrobe[k](b, plain) : null])) };
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, hood: coated && !wardrobe.CUTS[cut].roll, skirt: knees > 9, bald: b.bald, without, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
@@ -163,6 +166,7 @@ if (what === 'motion') {
 } else if (what === 'shared') {
   bakeShared(out, await sew());
   bakeFabrics(join(raw, 'fabric'), out);
+  bakePrints(join(raw, 'prints.png'), out);
 } else if (what === 'beasts') {
   const SCALE = 0.5;
   const indices = new Indices();
