@@ -38,7 +38,7 @@ const RECUT: readonly EventRule<Kind>[] = [
 const FILLS = new Set(EVENTS.map((e) => e.what));
 
 /** What one column of openings has become over several floors: a shaft, a stack of loggias, wash rooms. */
-const STACKS = [['loggia', 0.3], ['stair', 0.26], ['solid', 0.16], ['louvre', 0.12], ['frost', 0.08], ['unit', 0.08]] as const;
+const STACKS = [['loggia', 0.3], ['stair', 0.26], ['solid', 0.16], ['louvre', 0.12], ['frost', 0.08], ['panel', 0.08]] as const;
 
 export function fillOf(o: Opening<Kind>, usual: Fill): Fill {
   if (o.kind === 'door' || o.kind === 'blind') return o.kind;
