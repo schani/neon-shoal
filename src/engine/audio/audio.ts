@@ -124,7 +124,7 @@ export class AudioEngine {
   }
 
   /** A recorded take without a place in the world. */
-  play(id: TakeId | 'ping' | 'jump', strip: StripId, o: { gain: number; at?: number; pan?: number; tone?: number; rate?: number; glide?: number }): void {
+  play(id: TakeId | 'ping' | 'jump', strip: StripId, o: { gain: number; at?: number; pan?: number; tone?: number; rate?: number }): void {
     if (!this.rig) return;
     const take = this.find(id, o.rate);
     this.rig.player.play(take, { ...o, to: this.rig.mixer.in[strip] });

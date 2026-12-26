@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
@@ -245,6 +245,26 @@ export class Engine {
     this.pipeline.cut();
     this.fog.cut();
     this.jumped = true;
+  }
+
+  /** What the camera looks at, and how far it is down in the street, 0..1. */
+  aim(focus: Vector3, street: number): void {
+    G.focus.value.copy(focus);
+    G.street.value = street;
+  }
+
+  get lens(): Pipeline['lens'] {
+    return this.pipeline.lens;
+  }
+
+  /** Nobody plays, as behind the title: spend the whole frame on the picture. */
+  set showing(on: boolean) {
+    this.pipeline.showing = on;
+  }
+
+  /** What the crowd took to draw. */
+  tally(crowd: CrowdStats): void {
+    this.stats.crowd = crowd;
   }
 
   /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */

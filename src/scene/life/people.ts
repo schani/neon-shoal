@@ -787,7 +787,7 @@ export class People implements Streets {
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
     crowd.end();
-    engine.stats.crowd = crowd.stats;
+    engine.tally(crowd.stats);
   }
 
   /** Head indoors through the nearest door, or slip away if there is none. */
