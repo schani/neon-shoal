@@ -328,6 +328,7 @@ export function loosen(name, mesh, lods, tris, crown, eye, picture) {
   for (const v of new Set(lods.slice(0, 3).flatMap(([solid]) => [...solid]).filter(grows))) {
     const bare = Math.sqrt(skin.reduce((m, s) => Math.min(m, (pos[s * 3] - pos[v * 3]) ** 2 + (pos[s * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[s * 3 + 2] - pos[v * 3 + 2]) ** 2), 1));
     for (let k = 0; k < 3; k++) pos[v * 3 + k] -= nrm[v * 3 + k] * depth * smooth(0.002, 0.03, bare);
+    mesh.ao[v] *= 1 - 0.5 * smooth(0, 0.02, bare);
   }
   [[], [], fuzz(mesh, lods[2][0], FUZZ, 1)].forEach((some, l) => (lods[l][1] = Uint32Array.from([...lods[l][1], ...some, ...(own[l] ?? []), ...levels[l]])));
 }

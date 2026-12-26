@@ -121,7 +121,7 @@ export function locks(name, mesh, solid, cards, crown, eye, picture) {
     const wide = (0.0026 + 0.002 * r()) * (1 + long * 0.7);
     // Most lie in the outline, a few come loose.
     const lift = (r() < 0.15 ? 0.006 + 0.008 * r() : 0.0015 + (tied ? 0.0015 : 0.005) * r()) * (1 + long * 0.4);
-    const astray = (r() - 0.5) * (0.9 - 0.5 * long);
+    const astray = (r() - 0.5) * (0.6 - 0.3 * long);
     const seed = r();
     const first = mesh.part.length;
     let way = null;

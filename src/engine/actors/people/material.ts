@@ -313,7 +313,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const wide: N = lock.y.div(dice.mul(0.6).add(0.45)).oneMinus().max(0).sqrt().mul(other.mul(0.36).add(0.12)).toVar();
     const size: N = lock.x.fwidth().mul(STRANDS).toVar();
     const cover: N = mix(wide.sub(x.fract().sub(0.5).abs()).div(size.max(0.01)).add(0.5).clamp(), wide.mul(2), smoothstep(0.6, 1.4, size));
-    return vec2(cover.mul(smoothstep(0, 0.12, lock.y)), other.mul(0.7).add(0.65).mul(which.mul(0.37).fract().mul(0.45).add(0.78)).mul(lock.y.mul(0.6).add(0.55)));
+    return vec2(cover.mul(smoothstep(0, 0.12, lock.y)), other.mul(0.5).add(0.8).mul(which.mul(0.37).fract().mul(0.4).add(0.85)).mul(lock.y.mul(0.5).add(0.68)));
   };
   /** Stray strands above solid hair: more holes the higher they lie, and the wetter they are. The last shell are locks and single hairs. */
   const strays = (): N => {
