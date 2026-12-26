@@ -504,7 +504,7 @@ export class People implements Streets {
     for (const p of [...this.people]) if (p.helm && !free.delete(p.helm) && !p.ride) this.remove(p);
     const [helm] = free;
     if (!helm || this.people.length >= CAST) return;
-    if (helm.passage) this.enter(Object.assign(this.make(0, this.rng.next(), 'walker', undefined, helm), { helm, ride: helm.passage, node: -1, yaw: helm.yaw, doing: helm.doing ?? 'idle', settled: true, presence: 1 }));
+    if (helm.doing) this.enter(Object.assign(this.make(0, this.rng.next(), 'walker', undefined, helm), { helm, ride: helm.passage ?? null, node: -1, yaw: helm.yaw, doing: helm.doing, settled: true, presence: 1 }));
     else this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: helm.rides ? 'ride' : 'sit', settled: true, presence: 1 }));
   }
 

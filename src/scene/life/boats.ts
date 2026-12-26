@@ -7,6 +7,7 @@ import { call, type Course, type Passage } from './ferry';
 import { attitude, type Point, Spring, wrap } from './motion';
 import { Packet } from './packet';
 import { type Chart, loop, type Route } from './routes';
+import { Saloon } from './saloon';
 
 type Hull = Extract<Model, 'sampan' | 'tug' | 'waterTaxi' | 'ferry' | 'barge'>;
 
@@ -16,9 +17,9 @@ export interface Helm extends Point {
   seat: number;
   /** Hands on a handlebar. */
   rides?: boolean;
-  /** Of a passenger: how they get off, and what they do until then. */
-  passage?: Passage;
+  /** Of a passenger: what they do aboard, and how they get off, if they do. */
   doing?: Doing;
+  passage?: Passage;
 }
 
 interface Boat {
@@ -48,6 +49,8 @@ interface Boat {
   gone: boolean;
   /** Set when somebody is aboard. */
   helm: Helm | null;
+  /** Passengers behind windows. */
+  saloon: Saloon | null;
 }
 
 /** What the shore offers to boats, and where they had better not lie. */
@@ -92,6 +95,8 @@ const SAMPANS: readonly (readonly [Model, readonly number[]])[] = [
   ['sampan', [0x3a4436, 0x5a5648, 0x2c3a44, 0x6a5540]], ['tourSampan', [0xa8301c, 0x1f5f86, 0x2f6b3c]], ['freightSampan', [0x2a4a78, 0x7a4a24, 0x3d5a3a]], ['kitchenSampan', [0x2a7a72, 0x9a5a1c, 0x7a2c28]],
 ];
 const MOORED = 20;
+/** Metres from which one makes out who sits in a saloon. */
+const FACES = 70;
 
 /** Everything that floats: river boats, tugs, the ferry, and what is tied up at the quays. */
 export class Boats {
@@ -129,6 +134,7 @@ export class Boats {
     const boat: Boat = {
       craft, hull, route, berth: null, s: 0, speed: 0, cruise: HULLS[hull].cruise * r.range(0.9, 1.1), x: 0, z: 0, yaw: 0, dx: 0, dz: 0, heave: new Spring(), pitch: new Spring(), roll: new Spring(), wake: 0, turn: 0, linger: 0, gone: false,
       helm: manned ? { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat } : null,
+      saloon: hull === 'ferry' ? new Saloon(seed) : null,
     };
     this.boats.push(boat);
     return boat;
@@ -282,7 +288,8 @@ export class Boats {
     const { water } = this.engine;
     for (const b of this.boats) if (b.route) this.sail(b, dt);
     for (const c of [...this.callers]) this.serve(c, dt);
-    this.packet?.update(dt, this.town, this.engine.camera.position);
+    const eye = this.engine.camera.position;
+    this.packet?.update(dt, this.town, eye);
     if (this.packet) this.wash(this.packet.hull, dt);
     this.crew.length = 0;
     for (const b of this.boats) {
@@ -302,6 +309,10 @@ export class Boats {
       if (b.helm) {
         const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
         this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
+      }
+      if (b.saloon && Math.hypot(b.x - eye.x, b.z - eye.z) < FACES) {
+        b.saloon.carry((x, y, z) => this.spot.set(x, y, z).applyMatrix4(b.craft.matrix), b.yaw);
+        this.crew.push(...b.saloon.seats);
       }
     }
     if (this.packet) {

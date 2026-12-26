@@ -160,7 +160,7 @@ export function glassMaterial({ gi, fog, surfaces, table, later }: VehicleInputs
     const dist: N = away.length().toVar();
     const view: N = away.div(dist.max(1e-4)).toVar();
     const rows = [0, 1, 2].map((i) => craft.row(i).xyz.toVar());
-    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(rows, (positionView as N).dFdx()), inward(rows, (positionView as N).dFdy()), craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
+    const r: N = (vehicleGlass as N)(positionWorld, view, dist, craft.place, craft.facing.normalize(), inward(rows, (positionView as N).dFdx()), inward(rows, (positionView as N).dFdy()), craft.uv, craft.worn, craft.row(Row.state), craft.row(Row.lamps).z, craft.row(Row.lamps).w, ...rows, vec4(G.night, G.wet, G.rain, 0), G.time, texture(noise), texture(first)).toVar();
     const [a, b, lights] = [0, 1, 2].map((i) => r.element(i).toVar()) as [N, N, N];
     const n: N = a.xyz;
     const nv: N = n.dot(view).clamp(0.02, 1).toVar();

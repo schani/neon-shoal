@@ -1,7 +1,8 @@
 /**
- * Double-ended harbour ferry: green hull, a cream house on two decks behind misted windows, a wheelhouse at each end. Twenty-six metres.
+ * Double-ended harbour ferry: green hull, a cream house on two decks with lit saloons, a wheelhouse at each end. Twenty-six metres.
  * What is large and flat is made of panels; the solids of it only tell how open and worn a place is.
  */
+import { BENCHES } from '../../../../src/engine/vehicles/assets.ts';
 import { ART } from '../art.mjs';
 import { bar, lathe, move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
@@ -116,14 +117,12 @@ export function ferry(quick = 1) {
     return (k === FRONT || k === BACK ? across : k === PORT || k === STARBOARD ? along : []).map(([at, half]) => [l / 2 + at - half, sill, l / 2 + at + half, head]);
   };
   let window_ = 0;
-  /** Windows in the holes of a storey whose floor is at `floorAt`. Seen from inside they are black. */
+  /** Windows in the holes of a storey whose floor is at `floorAt`. */
   const glaze = (outline, holes, floorAt) =>
     sidesOf(outline).forEach((side, k) => {
-      const l = lengthOf(side);
       for (const h of holes[k]) {
         const id = (window_++ + 0.5) / PANES;
-        flat('void', pane(side, h, 0.05, (_s, y) => [id, (y - floorAt) / TALL]), 1);
-        flat('void', pane([side[1], side[0]], [l - h[2], h[1], l - h[0], h[3]], -0.06), 0.5, { ...WHOLE, last: 2 });
+        flat('glass', pane(side, h, 0.05, (_s, y) => [id, (y - floorAt) / TALL]), 1);
         flat('wood', frame(side, h, { bar: 0.56 }), 0.2 + ((window_ * 5) % 4) * 0.05, { ...WHOLE, last: 2 });
       }
     });
@@ -133,17 +132,17 @@ export function ferry(quick = 1) {
     flat(coat, made({ thick: 0.09 }), tone, { ...WHOLE, last: 2 });
     flat(coat, made({ plain: true, most: 9 }), tone, { ...WHOLE, first: 3 });
   };
-  const lowHoles = sidesOf(low).map((_, k) => holesOf(low, k, bays.map((z) => [z, 0.52]), f1 + 1.0, f1 + 2.12, []));
+  const lowHoles = sidesOf(low).map((_, k) => holesOf(low, k, bays.map((z) => [z, 0.54]), f1 + 0.88, f1 + 2.12, []));
   // A doorway at either end.
   const openings = sidesOf(low).map((side, k) => (k === FRONT || k === BACK ? [[lengthOf(side) / 2 - 1.3, f1 - 0.1, lengthOf(side) / 2 + 1.3, f1 + 2.1]] : lowHoles[k]));
   glaze(low, lowHoles, f1);
-  const dado = f1 + 0.84;
+  const dado = f1 + 0.76;
   walls('paint', low, f1 - 0.1, dado, openings, 0.55);
   walls('cream', low, dado, f2 - 0.02, openings, 0.5);
   const across = [-2, -0.67, 0.67, 2].map((x) => [x, 0.55]);
-  const upHoles = sidesOf(up).map((_, k) => holesOf(up, k, [...bays.map((z) => [z, 0.57]), [-8.46, 0.48], [8.46, 0.48]], f2 + 0.98, f2 + 2.2, across));
-  glaze(up, upHoles, f2 + 0.09);
-  walls('cream', up, f2 + 0.1, f3 - 0.02, upHoles, 0.5);
+  const upHoles = sidesOf(up).map((_, k) => holesOf(up, k, [...bays.map((z) => [z, 0.57]), [-8.46, 0.48], [8.46, 0.48]], f2 + 0.9, f2 + 2.2, across));
+  glaze(up, upHoles, f2 + 0.1);
+  walls('cream', up, f2 + 0.06, f3 - 0.02, upHoles, 0.5);
   c.solids.push(solid(low).shell(0.09).and(above(f1 - 0.1)).and(below(f2)), solid(up).shell(0.07).and(above(f2)).and(below(f3)), solid(outset(floor, 0.05)).and(above(f2 - 0.05)).and(below(f2 + 0.1)), solid(roof).and(above(f3 - 0.02)).and(below(f3 + 0.06)));
   // Edges of the upper floor and the roof, its fascia with a gutter behind, and battens along the walls.
   const lip = outset(floor, 0.05);
@@ -154,19 +153,39 @@ export function ferry(quick = 1) {
   // Cambered, and brought down to the gutter all round.
   const inside = (x, z) => Math.min(...sidesOf(bed).map((s) => ((s[1][1] - s[0][1]) * (x - s[0][0]) - (s[1][0] - s[0][0]) * (z - s[0][1])) / lengthOf(s)));
   flat('cream', lid(bed, (x, z) => f3 + 0.14 + Math.min(0.14 - 0.0088 * x * x, 2 * inside(x, z))), 0.45);
-  flat('wood', [...batten(up, f2 + 0.82, 0.055, 0.03), ...batten(up, f2 + 0.1, 0.09, 0.02)], 0.25);
+  flat('wood', [...batten(up, f2 + 0.76, 0.055, 0.03), ...batten(up, f2 + 0.08, 0.11, 0.02)], 0.25);
   flat('cream', batten(low, f2 - 0.2, 0.06, 0.035), 0.55);
   const sill = outset(low, 0.03);
   flat('wood', [...sidesOf(sill).filter((_, k) => k !== FRONT && k !== BACK).map((s) => wall(s, dado - 0.03, dado + 0.03)), ledge(sill, low, dado + 0.03, true, [FRONT, BACK])], 0.25);
 
-  // Seen through the doors: a floor, the casing amidships, lamps, benches with backs that swing over.
-  flat('wood', lid(outset(low, -0.09), () => f1 + 0.01), 0.3, { ...WHOLE, last: 2 });
-  flat('cream', sidesOf([[-1.2, 1.6], [1.2, 1.6], [1.2, -1.6], [-1.2, -1.6]]).map((s) => wall(s, f1, f2 - 0.05)), 0.4, { ...WHOLE, last: 2 });
-  c.solid('cabin', join([-1.7, 1.7].map((x) => box(0.14, 0.05, 1.0, 0.015).repeat('z', 2.1, 8).at(x, f2 - 0.09, 0))), { h: 0.9, last: 3 });
-  const bench = join([box(2.3, 0.05, 0.42, 0.015).at(0, 0.43, 0), box(2.3, 0.4, 0.04, 0.012).turn('x', -8).at(0, 0.72, -0.23), box(0.06, 0.43, 0.38, 0.01).at(1.05, 0.21, 0).mirror(), box(0.05, 0.5, 0.05, 0.01).at(1.05, 0.66, -0.2).mirror()]);
-  c.solid('wood', bench, { h: 0.55, last: 2, copies: [-6, -5, -4, 4, 5, 6].flatMap((i) => [[-1.9, f1, i * 1.22], [1.9, f1, i * 1.22]]), tone: () => 0.38 });
-  c.room([-3.3, f1, -7.8], [3.3, f2, 7.8]);
-  for (const y of [f1 + 2.2, f2 + 2.2]) for (const z of [-5, 0, 5]) c.lamp('cabin', [0, y, z], [0, -1, 0], { r: 1.2 });
+  // The saloons: floors, the casing amidships, slatted benches to either side, poles and rails to hold on to, lamps.
+  const shown = { ...WHOLE, last: 2 };
+  const slat = (w, h, d, x, y, z) => move(bar(w, h, d, 0.006), x, y, z);
+  /** A bench that faces ahead: planks for the seat and the back, cast ends. */
+  const bench = {
+    wood: merge([-0.15, 0, 0.15].map((z) => slat(BENCHES.wide, 0.03, 0.135, 0, BENCHES.seat - 0.015, z)).concat([0.62, 0.77, 0.92].map((y) => slat(BENCHES.wide, 0.13, 0.026, 0, y, -0.2 - (y - 0.6) * 0.16)))),
+    iron: merge([-1, 1].flatMap((s) => [slat(0.05, BENCHES.seat - 0.03, 0.06, s * (BENCHES.wide / 2 - 0.1), BENCHES.seat / 2 - 0.02, 0.12), slat(0.05, 0.98, 0.05, s * (BENCHES.wide / 2 - 0.1), 0.49, -0.24), slat(0.04, 0.04, 0.4, s * (BENCHES.wide / 2 - 0.02), 0.66, 0)])),
+  };
+  [low, up].forEach((outline, storey) => {
+    const y = BENCHES.floors[storey];
+    const top = [f2 - 0.05, f3 - 0.02][storey];
+    flat('wood', lid(outset(outline, -0.08), () => y), 0.24, WHOLE);
+    flat('cream', sidesOf([[-1.1, 1.7], [1.1, 1.7], [1.1, -1.7], [-1.1, -1.7]]).map((s) => wall(s, y, top)), 0.5, WHOLE);
+    flat('wood', sidesOf([[-1.12, 1.72], [1.12, 1.72], [1.12, -1.72], [-1.12, -1.72]]).map((s) => wall(s, y, y + 0.95, [], { plain: true })), 0.2, shown);
+    BENCHES.rows.forEach(([z, way], i) => {
+      for (const s of [-1, 1]) for (const coat of ['wood', 'iron']) flat(coat, move(way < 0 ? spin(bench[coat], 'y', 180) : bench[coat], s * BENCHES.across, y, z), coat === 'wood' ? 0.26 + ((i * 5 + s + storey) % 4) * 0.05 : 0.5, { ...shown, last: coat === 'wood' ? 2 : 1 });
+    });
+    const reach = [8.2, 9.4][storey];
+    flat('iron', [-1, 1].flatMap((s) => [tube([[s * 1.3, y + 1.96, -reach], [s * 1.3, y + 1.96, reach]], 0.016, 6), ...[-6.6, -3.96, 3.96, 6.6].map((z) => tube([[s * 1.3, y, z], [s * 1.3, top, z]], 0.02, 7))]), 0.5, shown);
+    // Beams under the ceiling, and lamps between them.
+    flat('cream', BENCHES.rows.map(([z]) => slat(6.3, 0.09, 0.07, 0, top - 0.045, z + 0.66)), 0.62, { ...shown, last: 1 });
+    for (const [x, z] of [-7.26, -4.62, -1.98, 1.98, 4.62, 7.26].flatMap((z) => [[-2.05, z], [2.05, z]])) flat('cabin', slat(0.16, 0.06, 0.72, x, top - 0.05, z), 0.5, WHOLE);
+    // They light those by the windows from the side one sees. Those upstairs are hooded: the sea has room for the streaks of a few.
+    const warm = { r: 0.6, core: 0, colour: [6.6, 3.5, 1.5], angle: [1.35, 1.13][storey] };
+    for (const z of [-5.6, 0, 5.6]) c.lamp('cabin', [[3.12, 3.38][storey], top - 0.14, z], [-0.5, -0.87, 0], { both: true, ...warm });
+    if (storey) for (const s of [-1, 1]) c.lamp('cabin', [0, top - 0.14, 9.9 * s], [0, -0.87, -0.5 * s], warm);
+  });
+  c.room([-3.3, f1 - 0.1, -8.1], [3.3, f3, 8.1]);
 
   // On the roof: a wheelhouse at each end, dark so that the helmsman sees out; funnel, rafts, cowls, tank.
   const house = [[-0.85, 8.85], [0.85, 8.85], [1.35, 8.3], [1.35, 6.4], [-1.35, 6.4], [-1.35, 8.3]];
@@ -197,7 +216,7 @@ export function ferry(quick = 1) {
   // Rails, buoys, fenders, masts, stays.
   const bow = rail([[3.1, f1 + 0.1, 9.3], [2.2, f1 + 0.2, 11.2], [0.9, f1 + 0.45, 12.5], [-0.9, f1 + 0.45, 12.5], [-2.2, f1 + 0.2, 11.2], [-3.1, f1 + 0.1, 9.3]], 1.0, { gap: 0.9, r: 0.018 });
   c.form('iron', merge([...turned(bow), rail([[3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, 5.6]], 0.8, { rows: 2, gap: 1.6 })]), { last: 2 });
-  for (const z of [-6.6, -2.6, 1.3, 5.3]) for (const s of [-1, 1]) c.form('amber', move(lifebuoy(0.36), s * 3.66, f2 + 0.47, z + 0.66), { last: 2, tone: () => 0 });
+  for (const z of [-6.6, -2.6, 1.3, 5.3]) for (const s of [-1, 1]) c.form('amber', move(lifebuoy(0.31), s * 3.66, f2 + 0.47, z + 0.66), { last: 2, tone: () => 0 });
   for (const z of [-7, -5, -3, -1, 1, 3, 5, 7]) for (const s of [-1, 1]) {
     const x = s * (lines.plan(Math.abs(z)) + 0.24);
     const slant = (Math.atan2(lines.plan(Math.abs(z + 0.3)) - lines.plan(Math.abs(z - 0.3)), 0.6) * 180) / Math.PI;
@@ -227,10 +246,10 @@ export function ferry(quick = 1) {
     c.form('trim', way(move(bar(2.3, 0.34, 0.1, 0.015), 0, f3 - 0.36, 10.18)), WHOLE);
     c.picture(ART.ferryLit, 'sign', (m) => way(move(m, 0, f3 - 0.36, 10.235)), 2.2, 0.29, { last: 3 });
     // Her name on a board between the buoys.
-    c.form('paint', way(spin(move(bar(3.1, 0.5, 0.04, 0.01), -0.02 * s, f2 + 0.47, 3.6), 'y', 90)), { ...WHOLE, tone: () => 0.55 });
-    c.picture(ART.ferryName, 'decal', (m) => move(spin(m, 'y', 90 * s), 3.624 * s, f2 + 0.47, 0.02), 2.7, 0.42, { last: 3 });
+    c.form('paint', way(spin(move(bar(3.1, 0.5, 0.04, 0.01), -0.02 * s, f2 + 0.42, 3.6), 'y', 90)), { ...WHOLE, tone: () => 0.55 });
+    c.picture(ART.ferryName, 'decal', (m) => move(spin(m, 'y', 90 * s), 3.624 * s, f2 + 0.42, 0.02), 2.7, 0.42, { last: 3 });
   }
-  c.decal(ART.ferryLine, [5, f1 + 0.48, 0], [-1, 0, 0], 6.4, 0.62, { both: true, last: 2, on: solid(low, 0) });
+  c.decal(ART.ferryLine, [5, f1 + 0.42, 0], [-1, 0, 0], 6.4, 0.62, { both: true, last: 2, on: solid(low, 0) });
   c.decal(ART.ferryName, [5, 1.11, 9.0], [-1, 0, 0], 2.0, 0.31, { both: true, last: 1, on: body });
   c.decal(ART.draught, [4, 0.45, 11.3], [-1, 0, 0], 0.15, 1.05, { both: true, last: 1, on: body });
   return c;

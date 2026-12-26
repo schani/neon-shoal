@@ -1,2 +1,2 @@
 export type { Vehicle } from './fleet';
-export { HELM, RIDER, type Model } from './assets';
+export { BENCHES, HELM, RIDER, type Model } from './assets';

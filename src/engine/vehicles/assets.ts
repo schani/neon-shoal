@@ -22,10 +22,16 @@ export interface Lamp {
   r: number;
   wide?: number;
   colour?: Vec;
+  /** Its cone, where it differs from that of its kind; see `Light`. */
+  angle?: number;
+  core?: number;
 }
 
 /** Where whoever steers a sampan of any kind sits, in its own frame: feet on the boards, the stern deck `seat` higher. */
 export const HELM = { y: 0.135, z: -2.82, seat: 0.47 } as const;
+
+/** Benches of the ferry, in its own frame: floors of both decks, middle and length of a bench to either side, its seat above the floor, and every row as [ahead, which way it faces]. */
+export const BENCHES = { floors: [1.37, 4.06], across: 2.25, wide: 1.72, seat: 0.45, rows: Array.from({ length: 12 }, (_, i) => [(i - 5.5) * 1.32, i % 7 === 3 || i === 7 ? -1 : 1] as const) } as const;
 
 /** The same on a scooter: feet on its floor, the saddle `seat` higher. */
 export const RIDER = { y: 0.33, z: -0.28, seat: 0.46 } as const;
