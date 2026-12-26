@@ -337,7 +337,10 @@ export class Boats {
       const at = (from: number, along: number): Pose => ({ x: a.x + a.dx * from + a.dz * along, z: a.z + a.dz * from - a.dx * along, yaw });
       const along = ALONG.find((k) => sea.fits(at(out, k), half(build), build.how.beam / 2, 0.2));
       if (along === undefined) continue;
-      for (const [i, o] of OFF.entries()) if (sea.fits(at(out + o, along), half(build) * 1.5, build.how.beam / 2, 0.3)) found.push({ far: far + i * 8, lie: at(out, along), off: at(out + o, along) });
+      for (const [i, o] of OFF.entries()) {
+        const off = at(out + o, along);
+        if (sea.room(off.x, off.z) >= needs(build).berth && sea.fits(off, half(build) * 1.5, build.how.beam / 2, 0.3)) found.push({ far: far + i * 8, lie: at(out, along), off });
+      }
     }
     return found.sort((a, b) => a.far - b.far).slice(0, 8);
   }
