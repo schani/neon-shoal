@@ -17,6 +17,7 @@ import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
 import { FABRICS, type Layer, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
 import { Poser } from './poser';
+import { Soles } from './soles';
 import { WALKERS, Walkers } from './walkers';
 
 /** People with a part to play: vendors, residents, sailors, whoever sits down. They come before the walkers. */
@@ -257,6 +258,7 @@ export class Crowd {
   private view!: View;
   private contact!: ContactShadows;
   private water!: BrollyWater;
+  private soles!: Soles;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -377,6 +379,7 @@ export class Crowd {
 
     const poser = new Poser(renderer, assets, SLOTS);
     this.water = new BrollyWater(scene, poser);
+    this.soles = new Soles(scene, poser, avatars);
     const cloth = uniformArray(
       avatars.flatMap((a) =>
         a.cloth.flatMap((k, i) => {
@@ -533,6 +536,7 @@ export class Crowd {
     if (seen) {
       this.close.see(avatar, d);
       if (guise === Guise.umbrella) this.water.add(slot, d);
+      this.soles.add(slot, avatar, y, d);
       this.near[avatar] = Math.max(this.near[avatar]!, tall / TALL);
     }
     if (near) {
@@ -576,6 +580,7 @@ export class Crowd {
     while (this.high && this.owner[this.high - 1]! < 0) this.high--;
     this.close.update();
     this.water.end();
+    this.soles.end();
     this.poser!.update(this.posed, this.poses, this.high);
     this.stamp.value = G.frame.value + 1;
     const all = Object.values(batches);

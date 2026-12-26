@@ -1,4 +1,5 @@
 import { wgsl } from 'three/tsl';
+import { DAYTIME } from '../../globals';
 import { linear } from '../../geometry/meshWriter';
 import { commonWgsl } from '../wgsl/common';
 import { LETTER_REACH, LETTER_SIZE, PAGES } from './letters';
@@ -25,7 +26,7 @@ fn setSign(f: Frag, e: Env, page: i32, at: vec2f, letters: texture_2d_array<f32>
   let fw = vec2f(length(vec2f(f.dx.x, f.dy.x)), length(vec2f(f.dx.y, f.dy.y))) * scale; let px = max(max(fw.x, fw.y), 1e-5);
   let d = (textureSampleGrad(letters, lettersS, at, layer, f.dx, f.dy).x - 0.5) * unit; let cover = clamp(0.5 + d / px, 0.0, 1.0);
   let side = vec2f(f.P.x * f.N.z - f.P.z * f.N.x, f.P.y); let patchy = noiseSlope(side * vec2f(1.9, 1.1) + f.part * 91.0).x; let runs = noiseSlope(vec2f(side.x * 13.0, side.y * 1.3) + f.part * 37.0).x; let grime = f.wear * (0.25 + 0.75 * runs * patchy);
-  let own = cH1(f.part * 7.7); let beat = signBeat(select(own * 0.88, 0.91 + 0.09 * own, bits >= 128), e.time); let power = f.glow * f.glow * 32.0 * cBurn(e.night) * beat * step(0.004, f.glow);
+  let own = cH1(f.part * 7.7); let beat = signBeat(select(own * 0.88, 0.91 + 0.09 * own, bits >= 128), e.time); let power = f.glow * f.glow * 32.0 * cBurn(e.night, select(${DAYTIME.face}, ${DAYTIME.neon}, kind == 2)) * beat * step(0.004, f.glow);
   var o: Surf; o.normal = f.N; o.metal = 0.0; o.ao = f.ao; o.f0 = vec3f(0.045); o.soft = 0.0; o.rough = 0.24 + 0.3 * grime;
   // Light on the board round a letter ends before the letter's box does; beyond it the whole board has the same faint wash.
   let cells = select(vec2f(8.0), vec2f(4.0, 16.0), page == ${PAGES.indexOf('print')}); let cell = floor(at * cells); let side_ = (0.5 - abs(at * cells - cell - 0.5)) / cells;
@@ -67,7 +68,7 @@ fn signFace(f: Frag, e: Env, art: texture_2d_array<f32>, artS: sampler, relief: 
     }
   }
   let s = textureSampleGrad(art, artS, uv, layer, f.dx, f.dy); let r = textureSampleGrad(relief, reliefS, uv, layer, f.dx, f.dy);
-  let power = f.glow * f.glow * 32.0 * cBurn(e.night) * signBeat(f.seed, e.time) * step(0.004, f.glow);
+  let power = f.glow * f.glow * 32.0 * cBurn(e.night, ${DAYTIME.face}) * signBeat(f.seed, e.time) * step(0.004, f.glow);
   let slope = (r.xy * 2.0 - 1.0) * smoothstep(40.0, 12.0, f.dist) * 1.4;
   var o: Surf;
   o.glow = s.rgb * s.a * s.a * 8.0 * power;
@@ -79,7 +80,7 @@ fn signFace(f: Frag, e: Env, art: texture_2d_array<f32>, artS: sampler, relief: 
 
 /** Glass tube or LED strip. In a tube the gas burns white, and shows its colour where the glass turns away. */
 fn neonTube(f: Frag, e: Env) -> Surf {
-  let nv = max(dot(f.N, f.V), 0.0); let power = max(f.glow * f.glow * 32.0, 1.2) * cBurn(e.night) * signBeat(f.seed, e.time);
+  let nv = max(dot(f.N, f.V), 0.0); let power = max(f.glow * f.glow * 32.0, 1.2) * cBurn(e.night, ${DAYTIME.neon}) * signBeat(f.seed, e.time);
   let c = f.tint / max(max(f.tint.r, f.tint.g), max(f.tint.b, 1e-3)); let core = mix(0.45, smoothstep(0.35, 0.8, nv), smoothstep(30.0, 8.0, f.dist));
   var o: Surf;
   o.glow = mix(c * c, mix(c, vec3f(1), mix(0.7, 0.5, f.curved)), core) * power * (0.55 + mix(0.6, 1.7, f.curved) * core);

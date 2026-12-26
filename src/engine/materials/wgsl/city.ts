@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { DAYTIME } from '../../globals';
 import { Mat } from '../../geometry/meshWriter';
 import { LOOKS_PARAM } from '../library';
 import { screenWgsl } from '../signage/screenWgsl';
@@ -94,14 +95,14 @@ fn foliageMask(uv: vec2f, dx: vec2f, dy: vec2f, data: vec4f, dither: f32, ${LEAV
 /** Light added by clear panes and by the air around neon tubes, premultiplied. */
 export const holoGlow = wgslFn(
   /* wgsl */ `
-fn holoGlow(N: vec3f, V: vec3f, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, front: bool, reflected: vec3f) -> vec3f {
+fn holoGlow(N: vec3f, V: vec3f, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, sky: vec4f, sun: f32, time: f32, front: bool, reflected: vec3f) -> vec3f {
   let flat_ = cross(px, py); let along = cross(py, flat_) * dx.y + cross(flat_, px) * dy.y;
   let c = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); let nv = abs(dot(N, V));
   if (i32(round(data.x * 255.0)) == ${Mat.glass}) { return reflected * (0.05 + 0.95 * pow(1.0 - nv, 5.0)) + c * (0.05 + tint.a) * (0.6 + 0.4 * (1.0 - nv)); }
   if (!front) { return vec3f(0); }
   // How far from the glass the eye looks past it, as a share of the halo.
   let side = cross(V, along); let across = length(side); let q = min(abs(dot(N, side)) / max(across, 1e-12), 1.0); let fall = 1.0 - q * q;
-  return cGlow(c, tint.a * tint.a * 32.0) * uv.x * smoothstep(0.3, 0.9, across / max(length(along), 1e-12)) * fall * fall / (1.0 + 24.0 * q * q) * (0.2 + 0.12 * max(sky.y, sky.z)) * cBurn(sky.x) * signBeat(data.y, time);
+  return cGlow(c, tint.a * tint.a * 32.0) * uv.x * smoothstep(0.3, 0.9, across / max(length(along), 1e-12)) * fall * fall / (1.0 + 24.0 * q * q) * (0.2 + 0.12 * max(sky.y, sky.z)) * cBurn(sky.x, ${DAYTIME.neon}) * sun * signBeat(data.y, time);
 }`,
   [commonWgsl, signWgsl],
 );
