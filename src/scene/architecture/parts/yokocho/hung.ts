@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, type Feature, lerp } from '../../plan';
-import { bulb, clearSpan, doorLight, mixColor, TUNGSTEN, wire } from '../common';
-import { type Lot, pick } from './house';
+import { bulb, clearSpan, doorLight, mixColor, pick, TUNGSTEN, wire } from '../common';
+import type { Lot } from './house';
 import type { Room } from './rooms';
 import type { Light } from './rules';
 

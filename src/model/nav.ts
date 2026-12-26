@@ -10,7 +10,7 @@ export const nodeCell = (node: NodeId): number => Math.floor(node / LEVELS);
 export const nodeLevel = (node: NodeId): number => node % LEVELS;
 
 /** The top of room (cell, level) can be stood on: it exists and has a storey of clear air above. */
-export const standable = (town: Town, cell: number, level: number): boolean => town.has(cell, level) && !town.has(cell, level + 1);
+const standable = (town: Town, cell: number, level: number): boolean => town.has(cell, level) && !town.has(cell, level + 1);
 
 function insideQuad(f: ArrayLike<number>, x: number, z: number): boolean {
   for (let k = 0; k < 4; k++) {
@@ -43,7 +43,7 @@ export function blocked(town: Town, x: number, z: number, y: number, height = 1.
 /** Ledges up to this high do not stop a walker. */
 const STEP = 0.45;
 
-export interface Slide {
+interface Slide {
   x: number;
   z: number;
   /** Outward normal of the last wall touched, or null when the way was free. */
@@ -122,7 +122,7 @@ function pushOut(town: Town, p: Slide, y: number, radius: number, height: number
 }
 
 /** Where someone stands in front of a door, and which way the door faces. */
-export interface Door {
+interface Door {
   /** Building column behind the door. */
   cell: number;
   /** Floor the door opens on: 1 is street level. */

@@ -37,6 +37,29 @@ async function print(frame: Blob, [x, y, w, h]: Crop, width: number): Promise<st
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
 }
 
+/** Side of the still a face is cut from, of the cut, and the row its eyes are in. */
+const STILL = 480;
+const FACE = 300;
+const EYES = 254;
+
+/** The cut that puts a head in the middle, its eyes on the upper third: whatever differs from the same view without anybody. */
+async function around(frame: Blob, empty: Blob): Promise<Crop> {
+  const [a, b] = await Promise.all([frame, empty].map(async (blob) => {
+    const ctx = new OffscreenCanvas(STILL, STILL).getContext('2d')!;
+    ctx.drawImage(await createImageBitmap(blob), 0, 0, STILL, STILL);
+    return ctx.getImageData(0, 0, STILL, STILL).data;
+  })) as [Uint8ClampedArray, Uint8ClampedArray];
+  const there = (x: number, y: number) => [0, 1, 2].reduce((d, k) => d + Math.abs(a[(y * STILL + x) * 4 + k]! - b[(y * STILL + x) * 4 + k]!), 0) > 60;
+  let top = EYES;
+  let [sum, n] = [0, 0];
+  for (let y = EYES + 40; y >= 0; y--) {
+    let row = 0;
+    for (let x = 0; x < STILL; x++) if (there(x, y)) [row, sum, n] = [row + 1, sum + x, n + 1];
+    if (row > 20) top = y;
+  }
+  return [sum / n - FACE / 2, Math.min(EYES - FACE * 0.37, top - 6), FACE, FACE];
+}
+
 /** Shop fronts around a small yard, seen from the water. */
 export async function districts(): Promise<Still[]> {
   const out: Still[] = [];
@@ -92,7 +115,9 @@ export async function faces(): Promise<Still[]> {
     // The finest model and pictures of a head arrive once somebody looks closely.
     await frames(110, pose);
     if (!people.people.includes(who) || Math.hypot(who.x, who.z) > 0.2) throw new Error(`${id} has left: ${[who.x, who.z, who.doing, who.presence]}`);
-    out.push([id, await print(await scene.capture(384, 384, 17), [70, 24, 272, 272], 144)]);
+    const frame = await scene.capture(STILL, STILL, 17);
+    await frames(4, () => Object.assign(who, { presence: 0 }));
+    out.push([id, await print(frame, await around(frame, await scene.capture(STILL, STILL, 17)), 144)]);
   }
   for (const l of lamps) engine.lights.floating.delete(l);
   return out;

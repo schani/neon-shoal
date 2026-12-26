@@ -1,5 +1,5 @@
 /** Rooms seen through windows, one layer each of the room array. Built by tools/assets/windows/rooms.mjs from Poly Haven's indoor panoramas. */
-export interface RoomSource {
+interface RoomSource {
   /** Poly Haven asset. */
   id: string;
   /** Where in the panorama the back wall is centred, 0..1. */
@@ -7,7 +7,6 @@ export interface RoomSource {
   /** Width, height, depth in metres. */
   size: readonly [number, number, number];
   use: 'home' | 'work' | 'shop';
-  gain?: number;
   /** Brightest value kept, for rooms whose brightest things are daylit windows. */
   cap?: number;
 }

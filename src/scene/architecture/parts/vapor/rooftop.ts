@@ -183,7 +183,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     else {
       const { hx: a, hz: b } = onPlot(w, plot);
       if (r(19) < 0.5) w.rotate('y', Math.PI);
-      if (use === 'chairs') terrace(w, k, a, b, r);
+      if (use === 'chairs') terrace(w, a, b, r);
       else if (use === 'solarium') solarium(w, k, a, b, r);
       else if (use === 'bar') bar(w, k, a, b, r);
       else if (use === 'palms') palms(w, k, a, b, r, c.headroom);
@@ -263,7 +263,7 @@ function motorRoom(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void
 }
 
 /** Deck chairs that wait for a season: a stack, a few left out. */
-function terrace(w: MeshWriter, k: Look, hx: number, hz: number, r: Rnd): void {
+function terrace(w: MeshWriter, hx: number, hz: number, r: Rnd): void {
   const from = r(20) < 0.55 ? 1 : 0;
   if (from) {
     const n = 3 + Math.floor(r(23) * 4);

@@ -2,6 +2,7 @@ import type { GameApi } from '../game';
 import type { Ui } from './core/context';
 import { attr, h } from './core/dom';
 import { Panels } from './core/panels';
+import { bindRest } from './core/rest';
 import { bindShortcuts } from './core/shortcuts';
 import { Store } from './core/store';
 import { Tips } from './core/tips';
@@ -57,6 +58,7 @@ export function mountUi(root: HTMLElement, game: GameApi): void {
   mountPhoto(ui);
   mountTitle(ui);
   bindShortcuts(ui);
+  bindRest(ui);
 
   store.watch((v) => v.mode, (mode) => {
     root.dataset.mode = mode;

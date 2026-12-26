@@ -10,7 +10,7 @@ import { Pools } from './pools';
 import { Whale, WhaleSkin } from './whale';
 
 export type { Beam, Figure, GrassPatch, KoiSwarm, Whale };
-export { GLOW_MODES, type GlowMode, type GlowPoint } from './glow';
+export { type GlowMode, type GlowPoint } from './glow';
 export { Grass } from './grass';
 export type { Pool } from './pools';
 export type { WhalePose } from './whale';

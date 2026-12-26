@@ -38,7 +38,7 @@ export function mountHud(ui: Ui): void {
 
   const weatherBox = h('div.pop.plate.dock', { role: 'dialog', 'aria-label': 'Weather' });
   const lensBox = h('div.pop.plate.dock', { role: 'dialog', 'aria-label': 'Lens' });
-  right.append(h('div.plate.hung.strip.history.dock', { role: 'toolbar', 'aria-label': 'History' }, undo, redo), h('div.mount.tools', {}, h('div.plate.hung.strip.dock', { role: 'toolbar', 'aria-label': 'Tools' }, lens, weather, photo, visit, h('i.rule'), guide, hide), weatherBox, lensBox));
+  right.append(h('div.plate.hung.strip.fades.history.dock', { role: 'toolbar', 'aria-label': 'History' }, undo, redo), h('div.mount.tools', {}, h('div.plate.hung.strip.fades.dock', { role: 'toolbar', 'aria-label': 'Tools' }, lens, weather, photo, visit, h('i.rule'), guide, hide), weatherBox, lensBox));
 
   panels.add('weather', weatherBox, weather, () => weatherPanel(ui, weatherBox));
   panels.add('lens', lensBox, lens, () => lensPanel(ui, lensBox));

@@ -101,7 +101,7 @@ export interface BodyFile {
   runs: BodyData['runs'];
 }
 
-export interface Stream {
+interface Stream {
   at: number;
   bytes: number;
   count: number;
@@ -162,5 +162,5 @@ export async function loadPeople(): Promise<PeopleAssets> {
   };
 }
 
-/** `large` exists for colours of bodies and heads. */
+/** `large` exists for colours of heads. */
 export const picture = (name: string): { small: string; full: string; large: string } => ({ small: `${ROOT}${name}.s.avif`, full: `${ROOT}${name}.avif`, large: `${ROOT}${name}.l.avif` });

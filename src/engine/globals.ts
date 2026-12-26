@@ -1,8 +1,5 @@
 import { Color, Vector2, Vector3 } from 'three/webgpu';
-import { uniform } from 'three/tsl';
-import type { N } from './nodes';
-
-const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
+import { u } from './nodes';
 
 /** Photocells switch the lamps on while `night` rises through this. */
 export const DUSK = [0.15, 0.32] as const;

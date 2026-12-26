@@ -248,7 +248,7 @@ function markings(p: Paving, c: DeckCtx, look: PavingLook): void {
 }
 
 /** Clear width of the lane at a point, seen along `turn`. */
-export function across(p: Paving, x: number, z: number, turn: number): number {
+function across(p: Paving, x: number, z: number, turn: number): number {
   const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
   let r = 0.6;
   while (r < 4 && !p.plan.paved(x + dx * (r + 0.6), z + dz * (r + 0.6)) && !p.plan.paved(x - dx * (r + 0.6), z - dz * (r + 0.6))) r += 0.2;

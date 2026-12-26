@@ -33,7 +33,7 @@ const SWAPS = 32;
 const ltc = RectAreaLightTexturesLib.init() as unknown as { LTC_HALF_1: Texture; LTC_HALF_2: Texture };
 
 /** What a surface tells the lamps about itself. World space; `view` points at the eye. */
-export interface LampSurface {
+interface LampSurface {
   position: N;
   normal: N;
   view: N;
@@ -43,8 +43,6 @@ export interface LampSurface {
   soft?: N;
   /** 0..2: how much grazing light small crevices let pass; 1 is open. */
   open?: N;
-  /** 0 leaves mirror images of lamps to the reflections, 1 adds them all. */
-  mirror?: N;
 }
 
 /** What people have and buildings lack. All three may vary per pixel. */
@@ -58,14 +56,14 @@ export interface Body {
 }
 
 /** Light from lamps at a surface: multiply `diffuse` and `through` by albedo; `specular` is ready. */
-export interface LampLight {
+interface LampLight {
   diffuse: N;
   specular: N;
   through: N;
 }
 
 /** Half-resolution picture of the lamps, see `gatherLamps`. */
-export interface Gathered {
+interface Gathered {
   fill: N;
   flow: N;
   picks: N;
@@ -241,7 +239,7 @@ export class Lights {
   shade(s: LampSurface): LampLight {
     const rough: N = float(s.rough).toVar();
     const m: N = (surfaceLamps as N)(
-      s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1), (float as N)(s.mirror ?? 1),
+      s.position, s.normal, s.view, rough, s.f0, (float as N)(s.soft ?? 0), (float as N)(s.open ?? 1).mul(2).sub(1),
       ...lobe(rough, s.normal, s.view), vec3(clock, this.count(s.position.distance(cameraPosition), this.most.min(FEW))), this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     ).toVar();
     const column = (i: number): N => m.element(uint(i));

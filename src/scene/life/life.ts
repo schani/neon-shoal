@@ -118,6 +118,16 @@ export class Life {
     this.tier = Math.max(0, Math.min(4, Math.floor(tier)));
   }
 
+  /** Settlers by boat for an empty sea seen from `yaw`, or nobody. */
+  expect(yaw: number | null): void {
+    this.boats.expect(yaw);
+  }
+
+  /** The settlers' boat lies here. */
+  berthed(x: number, z: number): boolean {
+    return this.boats.taken(x, z, 3);
+  }
+
   setActors(actors: readonly Actor[]): void {
     this.people.setActors(actors);
   }
@@ -125,11 +135,6 @@ export class Life {
   /** Resident within reach of a walking player. */
   nearestActor(x: number, y: number, z: number, reach: number): Actor | null {
     return this.people.nearestActor(x, y, z, reach);
-  }
-
-  /** Where a resident is right now, at their feet. */
-  whereIs(id: string): { x: number; y: number; z: number } | null {
-    return this.people.whereIs(id);
   }
 
   /** Nobody sits here or is on the way to. */

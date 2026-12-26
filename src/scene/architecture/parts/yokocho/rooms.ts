@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, did, lerp, litness, type Opening } from '../../plan';
-import { barsUp, batten, canvasAwning, cloth, doorUnit, glazing, type Hole, laundry, mixColor, nook, roomBehind, shade, signSeed, TUNGSTEN, wallSign } from '../common';
+import { barsUp, batten, canvasAwning, cloth, doorUnit, glazing, type Hole, laundry, mixColor, nook, pick, roomBehind, shade, signSeed, TUNGSTEN, wallSign } from '../common';
 import { pent } from './eaves';
-import { casing, type Lot, pick } from './house';
+import { casing, type Lot } from './house';
 import type { Light } from './rules';
 import { arch, caged, closed, curtain, deck, filmOf, gutted, joints, lettered, louvre, portal, shaft, slot } from './fronts';
 

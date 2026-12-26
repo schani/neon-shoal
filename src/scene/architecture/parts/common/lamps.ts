@@ -1,4 +1,5 @@
 import { type LightOptions, Mat, type MeshWriter } from '../../../../engine';
+import { slackAt } from './shapes';
 
 type V3 = readonly [number, number, number];
 type Extra = Partial<LightOptions>;
@@ -49,7 +50,7 @@ export function tubeLight(w: MeshWriter, a: V3, b: V3, color: number, glow: numb
 /** Bulbs on a slack cable from a to b, a few of them out. */
 export function festoon(w: MeshWriter, a: V3, b: V3, sag: number, seed: number, color = TUNGSTEN): void {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  const at = (t: number): V3 => slackAt(a, b, sag, t);
   w.stream('detail').surface(Mat.rubber, 0x16181a, { wear: 0.6 }).tube(Array.from({ length: 7 }, (_, i) => at(i / 6)), 0.008, 3);
   const n = Math.max(2, Math.round(l / 0.45));
   let on = 0;

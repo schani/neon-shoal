@@ -4,7 +4,7 @@ export const GRID = 1000;
 const MARGIN = 95;
 
 /** Polygons of an SVG path of M, L, H, V, C and Z in either case, y down. */
-export function pathPolygons(d) {
+function pathPolygons(d) {
   const tokens = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g);
   const out = [];
   let [x, y, sx, sy, cmd, i] = [0, 0, 0, 0, '', 0];
@@ -68,7 +68,7 @@ export function fit(polygons, { turn = 0, mirror = false, margin = MARGIN } = {}
 }
 
 /** Pixels inside the polygons, non-zero winding. */
-export function fill(polygons, n = GRID) {
+function fill(polygons, n = GRID) {
   const out = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) {
     const hits = [];
@@ -88,7 +88,7 @@ export function fill(polygons, n = GRID) {
 }
 
 /** Distance of every pixel to the closest one where `on` is set. */
-export function distances(on, n = GRID) {
+function distances(on, n = GRID) {
   const f = Float64Array.from(on, (v) => (v ? 0 : 1e12));
   const line = (get, set) => {
     const v = new Int32Array(n);
@@ -235,7 +235,7 @@ function blur(f, n, sigma) {
 }
 
 /** Points `step` apart along a line. */
-export function resample(p, step) {
+function resample(p, step) {
   const total = length(p);
   const count = Math.max(1, Math.round(total / step));
   const out = [p[0]];

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Region } from './bodies.mjs';
 import { FOLDS } from './folds.mjs';
 import { bleed, encode, groom, groomCards, softened } from './groom.mjs';
-import { pixels, toLinear } from './pix.mjs';
+import { pixels, smooth, toLinear } from './pix.mjs';
 
 /** Pictures come in three sizes: everybody's first, everybody's, and the colours of whoever stands close. */
 const SIZE = 1024;
@@ -86,11 +86,6 @@ function field(body, part, size, values) {
   }
   return out;
 }
-
-export const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Prints and loud pieces under a jacket: greyer and darker. */
 function hush(px, k) {
@@ -299,7 +294,7 @@ function lie({ tris, pos, uv, nrm, region, part, count }, size) {
 }
 
 /** Share of hair in every texel of a head. */
-export function hairOf(px, size, body) {
+function hairOf(px, size, body) {
   const { hair } = body;
   const above = field(body, 1, size / 4, hair.above);
   // Lids are as dark as hair.
