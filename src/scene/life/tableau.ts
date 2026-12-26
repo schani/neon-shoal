@@ -81,3 +81,48 @@ export function place(street: Pavement, town: Town, player: Looker, [near, far]:
       }
   return best;
 }
+
+/** A place to stand, with the back to the player. */
+export interface Stand {
+  cell: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/** Those close by who frame a scene: metres from the player, and metres to the side for each of them, towards the scene and, below 0, away from it. The last is cut off by the picture. */
+const CLOSE = [
+  [2.5, 3.1, -0.52, -0.4],
+  [3.5, 4.4, -0.32, -0.2],
+  [2, 2.6, 0.58, 0.74],
+] as const;
+/** How far, in radians, they turn from the way the player looks towards the scene. */
+const TURNED = [0.1, 0.8];
+/** Half as wide as somebody, and as the head of whoever is looked at, metres. */
+const [BULK, HEAD] = [0.27, 0.13];
+const DRAWS = 8;
+/** Metres between two of them. */
+const BETWEEN = 0.8;
+
+/** Places close to the player for people who are seen from behind, beside the faces of a scene and never before them. */
+export function closeBy(street: Pavement, town: Town, player: Looker, { host, guest }: Mark, roll: () => number, open: (x: number, z: number) => boolean): Stand[] {
+  const { dx, dz } = player;
+  // Metres to the right for every metre ahead.
+  const slope = (x: number, z: number): number => ((z - player.z) * dx - (x - player.x) * dz) / ((x - player.x) * dx + (z - player.z) * dz);
+  const faces = [host, guest].map(({ x, z }) => [slope(x, z), HEAD / Math.hypot(x - player.x, z - player.z)] as const);
+  const side = Math.sign(faces[0]![0] + faces[1]![0]) || 1;
+  const out: Stand[] = [];
+  for (const [near, far, from, to] of CLOSE)
+    for (let k = 0; k < DRAWS; k++) {
+      const d = near + (far - near) * roll();
+      const at = (from + (to - from) * roll()) * side;
+      if (faces.some(([face, half]) => Math.abs(face - at) < BULK / d + half)) continue;
+      const [x, z] = [player.x + (dx - dz * at) * d, player.z + (dz + dx * at) * d];
+      const cell = street.at(town, x, z);
+      if (cell < 0 || !street.free(cell, x, z, ROOM) || !open(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < BETWEEN)) continue;
+      const turn = (TURNED[0]! + (TURNED[1]! - TURNED[0]!) * roll()) * -Math.sign(at);
+      out.push({ cell, x, z, yaw: facing(dx - dz * Math.tan(turn), dz + dx * Math.tan(turn)) });
+      break;
+    }
+  return out;
+}

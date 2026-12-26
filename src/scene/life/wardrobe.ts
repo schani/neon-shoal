@@ -1,11 +1,11 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf, type Piece } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, misplaced, outfit } from './cast';
+import { BARE, carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, misplaced, outfit } from './cast';
 import type { Keys } from './lookalikes';
 import { fitting, hands, HELD_UP, type Manner, MANNERS, PUSHING, stanceOf, unlike } from './manners';
 import { indoors, Pose } from './pavement';
-import type { Tailor, Throng } from './throng';
+import type { Role, Tailor, Throng } from './throng';
 
 /** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
 const PER_FRAME = 90;
@@ -134,11 +134,12 @@ export class Wardrobe implements Tailor {
     return TOES[this.crowd.avatars[avatar]!.sex] * size;
   }
 
-  plays(i: number, part: 'host' | 'guest', dresses: boolean): boolean {
+  plays(i: number, part: Role, dresses: boolean): boolean {
     const p = this.people[i]!;
     const { look, stroll, rainy } = p;
-    const { role } = this.crowd.avatars[look.avatar]!;
+    const { role, name } = this.crowd.avatars[look.avatar]!;
     const { wears, rain, burden, stoop } = look;
+    if (part === 'brolly' || part === 'hood') return !LADEN.has(stroll.right) && (!rainy ? !BARE.has(name) : part === 'hood' ? burden.hooded || role === 'veiled' : rain.includes('canopy'));
     if (role === 'veiled' || role === 'hooded' || stoop > 0.2 || LADEN.has(stroll.right) || wears.some((w) => HIDES.has(w)) || (rainy && (burden.hooded || rain.includes('cover')))) return false;
     if (part === 'host' && (burden.hanging || (rainy && !carriesBrolly(look)))) return false;
     if (dresses && rainy) {
