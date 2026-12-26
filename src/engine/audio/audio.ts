@@ -37,19 +37,19 @@ export class AudioEngine {
   occlusion: Occlusion | null = null;
   readonly bank = new Bank();
   private rig: Rig | null = null;
+  private waiting: Rig | null = null;
   private volumes: Volumes = { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7 };
   private emitters: readonly SoundEmitter[] = [];
+
+  /** Opening the sound device holds the page for a fifth of a second: do it while the loading screen shows. Silent until `start`. */
+  async prepare(): Promise<void> {
+    this.waiting ??= this.build();
+  }
 
   /** Must run inside a user gesture. */
   async start(): Promise<void> {
     if (!this.rig) {
-      const ctx = new AudioContext({ latencyHint: 0.025, sampleRate: RATE });
-      const mixer = new Mixer(ctx, this.bank);
-      const player = new Player(ctx);
-      const beds = new Beds(ctx, this.bank, mixer);
-      const space = new Space(ctx, this.bank, mixer);
-      const score = new Score(ctx, this.bank, mixer, player);
-      this.rig = { ctx, mixer, player, beds, space, score, stingers: new Stingers(ctx, this.bank, mixer, player, score), outdoors: new Outdoors(ctx, this.bank, mixer, player, beds) };
+      const { ctx, mixer, space } = (this.rig = this.waiting ?? this.build());
       mixer.setVolumes(this.volumes);
       space.setEmitters(this.emitters);
       const sync = () => void (document.hidden ? ctx.suspend() : ctx.resume());
@@ -57,7 +57,19 @@ export class AudioEngine {
       // Phones interrupt the context for calls; the next touch brings it back.
       document.addEventListener('pointerdown', () => ctx.state !== 'running' && sync());
     }
-    await this.rig!.ctx.resume();
+    await this.rig.ctx.resume();
+  }
+
+  private build(): Rig {
+    const ctx = new AudioContext({ latencyHint: 0.025, sampleRate: RATE });
+    // Some browsers let a page they know well sound without a gesture.
+    void ctx.suspend();
+    const mixer = new Mixer(ctx, this.bank);
+    const player = new Player(ctx);
+    const beds = new Beds(ctx, this.bank, mixer);
+    const space = new Space(ctx, this.bank, mixer);
+    const score = new Score(ctx, this.bank, mixer, player);
+    return { ctx, mixer, player, beds, space, score, stingers: new Stingers(ctx, this.bank, mixer, player, score), outdoors: new Outdoors(ctx, this.bank, mixer, player, beds) };
   }
 
   setVolumes(v: Volumes): void {
