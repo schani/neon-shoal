@@ -1,4 +1,4 @@
-import { computeFields, type Fields, findFormations, type Formation, LEVELS, Town } from '../model';
+import { computeFields, type Fields, findFormations, type Formation, Town } from '../model';
 
 /** Milliseconds a trial may cost while the pointer is on the move. */
 const BUDGET = 4;
@@ -71,8 +71,7 @@ export class Foresight {
 
 /** The town after this edit, and the formation it would add to those already there. */
 export function foresee(town: Town, trial: Town, at: Trial, now: readonly Formation[]): Outcome {
-  trial.rooms.set(town.rooms);
-  trial.rooms[at.cell * LEVELS + at.level] = at.to;
+  trial.imitate(town, at.cell, at.level, at.to);
   const known = new Set(now.map((f) => f.id));
   const formations = findFormations(trial);
   const fresh = formations.find((f) => !known.has(f.id) && !now.some((g) => g.kind === f.kind && g.cells.some((c) => f.cells.includes(c))));

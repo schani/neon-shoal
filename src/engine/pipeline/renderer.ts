@@ -1,0 +1,332 @@
+import { type BufferAttribute, type BufferGeometry, type Camera, DynamicDrawUsage, type InterleavedBufferAttribute, type Material, type Mesh, type NodeMaterial, type Object3D, type Scene, StandardDrawingPipeline, type Texture, WebGPURenderer } from 'three/webgpu';
+import type { N } from '../nodes';
+
+interface Binding {
+  isUniformBuffer?: boolean;
+  isStorageBuffer?: boolean;
+  groupNode: { shared: boolean };
+}
+
+interface UniformBuffer extends Binding {
+  updateRanges: unknown[];
+  update(): boolean;
+  clearUpdateRanges(): void;
+}
+
+interface StorageBuffer extends Binding {
+  attribute: BufferAttribute;
+}
+
+interface TextureBinding extends Binding {
+  texture: Texture;
+  textureNode: { value: Texture };
+  version: number;
+}
+
+interface BindGroup {
+  bindings: Binding[];
+}
+
+/** What three.js keeps of an object drawn with a material into a target. */
+interface RenderObject {
+  camera: Camera;
+  drawRange: BufferGeometry['drawRange'];
+  group: unknown;
+  attributes: BufferAttribute[] | null;
+  attributesId: Record<string, unknown>;
+  onDispose: () => void;
+  getAttributes(): BufferAttribute[];
+  getBindings(): BindGroup[];
+  getNodeBuilderState(): { updateNodes: N[]; updateBeforeNodes: N[]; updateAfterNodes: N[] };
+}
+
+/** What the types of three's renderer leave out. */
+interface Inside {
+  _currentRenderContext: object;
+  _currentRenderBundle: object | null;
+  _currentSourceMaterial: Material | null;
+  _objects: { get(...draw: unknown[]): RenderObject };
+  _nodes: { nodeFrame: N; getCacheKey(scene: Scene, lights: object): number };
+  _geometries: { updateForRender(o: RenderObject): void };
+  _attributes: { has(a: BufferAttribute): boolean; update(a: BufferAttribute, type: number): void };
+  _bindings: { get(t: Texture): Smaller; updateForRender(o: RenderObject): void; _update(group: BindGroup, all: BindGroup[]): void };
+  _pipelines: { isReady(o: RenderObject): boolean };
+  _textures: { needsMipmaps(t: Texture): boolean };
+  backend: { draw(o: RenderObject, info: unknown): void; updateBinding(b: UniformBuffer): void };
+}
+
+/** Whether the smaller sizes of a texture have yet to be made from what a shader wrote. */
+interface Smaller {
+  needsMipmap?: boolean;
+}
+
+/** Something that one render brings up to date once for all objects that use it. */
+interface Once<T> {
+  readonly it: T;
+  render: number;
+}
+
+/** What an object looked like when three.js last went through all of it. */
+interface Survey {
+  version: number;
+  sourceVersion: number;
+  scenery: number;
+  receives: boolean;
+  geometry: BufferGeometry;
+  index: BufferAttribute | null;
+  indirect: BufferAttribute | null;
+  names: string[];
+  named: unknown[];
+  attributes: BufferAttribute[];
+  /** Attributes, index and indirect arguments. */
+  fed: Fed[];
+  fedVersions: number[];
+  buffers: StorageBuffer[];
+  stored: BufferAttribute[];
+  storedVersions: number[];
+  textures: TextureBinding[];
+  smaller: Smaller[];
+  uniforms: UniformBuffer[];
+  groups: BindGroup[];
+  shared: Once<BindGroup>[];
+  common: Once<N[]>;
+  own: N[];
+}
+
+type Fed = Pick<BufferAttribute, 'version' | 'usage'>;
+
+interface Drawn extends Survey {
+  readonly target: object;
+  readonly material: Material;
+  readonly source: Material | null;
+  readonly pass: string | null;
+  readonly lights: object;
+  readonly it: RenderObject;
+  /** three.js has let go of it. */
+  gone: boolean;
+}
+
+/** What three.js calls a storage buffer among attributes. */
+const STORAGE = 3;
+/** Cut-out surfaces count as this much further away. */
+const BEHIND = 1e6;
+
+const direct = (WebGPURenderer.prototype as unknown as { _renderObjectDirect(...draw: unknown[]): void })._renderObjectDirect;
+
+/** Only the shader of a cut-out surface knows what it hides, so what lies behind is spared only if it is drawn before. */
+class Order extends StandardDrawingPipeline {
+  only: ((o: Object3D) => boolean) | null = null;
+
+  override isCulled(object: Object3D, camera: Camera): boolean {
+    return (this.only !== null && !this.only(object)) || super.isCulled(object, camera);
+  }
+
+  override pushRenderItem(...item: Parameters<StandardDrawingPipeline['pushRenderItem']>): void {
+    const material = item[3] as NodeMaterial;
+    if (material.maskNode && !material.transparent) item[5] += BEHIND;
+    super.pushRenderItem(...item);
+  }
+}
+
+/** Render nothing but these objects, or everything again. */
+export function only(renderer: WebGPURenderer, these: ((o: Object3D) => boolean) | null): void {
+  (renderer.drawingPipeline as Order).only = these;
+}
+
+/**
+ * For every object of every pass three.js goes through attributes, textures, uniforms and pipeline to find out what changed, which takes longer
+ * than drawing. Here versions are compared, and three.js is asked only about what differs.
+ */
+export class Renderer extends WebGPURenderer {
+  private readonly drawn = new WeakMap<Object3D, Drawn[]>();
+  private readonly shares = new WeakMap<BindGroup, Once<BindGroup>>();
+  private readonly updates = new WeakMap<object, Pick<Survey, 'common' | 'own'>>();
+  /** Stands for the fog, the surroundings and the lights of one render. */
+  private readonly scenery = { render: -1, lights: null as object | null, key: 0 };
+
+  constructor(...options: ConstructorParameters<typeof WebGPURenderer>) {
+    super(...options);
+    this.drawingPipeline = new Order();
+  }
+
+  /** Takes the place of three's own. */
+  protected _renderObjectDirect(object: Object3D, material: Material, scene: Scene, camera: Camera, lights: object, group: unknown, clipping: unknown, pass: string | null): void {
+    const three = this as unknown as Inside;
+    const target = three._currentRenderContext;
+    const source = three._currentSourceMaterial;
+    const { nodeFrame: frame } = three._nodes;
+    const render: number = frame.renderId;
+    const plain = (material as { isShadowPassMaterial?: boolean }).isShadowPassMaterial === true;
+    const scenery = plain ? 0 : this.around(scene, lights, render);
+    let all = this.drawn.get(object);
+    if (!all) this.drawn.set(object, (all = []));
+    let d: Drawn | undefined;
+    for (let i = 0; i < all.length && !d; i++) {
+      const e = all[i]!;
+      if (e.target === target && e.material === material && e.source === source && e.pass === pass && e.lights === lights) d = e;
+    }
+    if (!d || three._currentRenderBundle || differs(d, object, scenery)) {
+      direct.call(this, object, material, scene, camera, lights, group, clipping, pass);
+      const it = three._objects.get(object, material, scene, camera, lights, target, clipping, pass);
+      if (!three._pipelines.isReady(it)) return;
+      if (d?.it === it) Object.assign(d, this.survey(object, material, source, it, scenery));
+      else {
+        if (d) all.splice(all.indexOf(d), 1);
+        const e: Drawn = { target, material, source, pass, lights, it, gone: false, ...this.survey(object, material, source, it, scenery) };
+        const { onDispose } = it;
+        it.onDispose = () => {
+          e.gone = true;
+          onDispose();
+        };
+        all.push(e);
+      }
+      return;
+    }
+    const { it, own, common, shared, uniforms } = d;
+    frame.renderer = this;
+    frame.scene = scene;
+    frame.object = object;
+    frame.camera = camera;
+    frame.material = material;
+    frame.compute = null;
+    it.camera = camera;
+    it.drawRange = d.geometry.drawRange;
+    it.group = group;
+    if (common.render !== render) {
+      common.render = render;
+      for (const n of common.it) frame.updateNode(n);
+    }
+    if (fedAnew(d)) three._geometries.updateForRender(it);
+    for (let i = 0; i < own.length; i++) frame.updateNode(own[i]);
+    for (let i = 0; i < shared.length; i++) {
+      const s = shared[i]!;
+      if (s.render === render) continue;
+      s.render = render;
+      three._bindings._update(s.it, d.groups);
+    }
+    if (this.rebound(d)) three._bindings.updateForRender(it);
+    else
+      for (let i = 0; i < uniforms.length; i++) {
+        const u = uniforms[i]!;
+        if (!u.update()) continue;
+        // One upload of everything is quicker than one for each uniform.
+        if (u.updateRanges.length > 1) u.clearUpdateRanges();
+        three.backend.updateBinding(u);
+        u.clearUpdateRanges();
+      }
+    three.backend.draw(it, this.info);
+  }
+
+  private around(scene: Scene, lights: object, render: number): number {
+    const { scenery } = this;
+    if (scenery.render !== render || scenery.lights !== lights) Object.assign(scenery, { render, lights, key: (this as unknown as Inside)._nodes.getCacheKey(scene, lights) });
+    return scenery.key;
+  }
+
+  /** Whether three.js must look for other textures or buffers. */
+  private rebound({ textures, smaller, buffers, stored, storedVersions }: Drawn): boolean {
+    for (let i = 0; i < textures.length; i++) {
+      const { texture, textureNode, version } = textures[i]!;
+      if (textureNode.value !== texture || version !== texture.version) return true;
+    }
+    for (let i = 0; i < smaller.length; i++) if (smaller[i]!.needsMipmap) return true;
+    const { _attributes } = this as unknown as Inside;
+    for (let i = 0; i < buffers.length; i++) {
+      const { attribute } = buffers[i]!;
+      if (attribute !== stored[i] || !_attributes.has(attribute)) {
+        stored[i] = attribute;
+        return true;
+      }
+      if (attribute.version === storedVersions[i]) continue;
+      storedVersions[i] = attribute.version;
+      _attributes.update(attribute, STORAGE);
+    }
+    return false;
+  }
+
+  private survey(object: Object3D, material: Material, source: Material | null, it: RenderObject, scenery: number): Survey {
+    const three = this as unknown as Inside;
+    const { geometry, receiveShadow: receives } = object as Mesh;
+    const { index } = geometry;
+    const indirect = geometry.indirect as BufferAttribute | null;
+    const attributes = it.getAttributes();
+    const names = Object.keys(it.attributesId);
+    const fed: Fed[] = attributes.map((a) => ((a as unknown as InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as unknown as InterleavedBufferAttribute).data : a));
+    for (const a of [index, indirect]) if (a) fed.push(a);
+    const groups = it.getBindings();
+    const [common, bound] = [groups.filter((g) => g.bindings[0]!.groupNode.shared), groups.filter((g) => !g.bindings[0]!.groupNode.shared).flatMap((g) => g.bindings)];
+    const buffers = bound.filter((b): b is StorageBuffer => !!b.isStorageBuffer);
+    const stored = buffers.map((b) => b.attribute);
+    const textures = bound.filter((b): b is TextureBinding => !b.isStorageBuffer && !b.isUniformBuffer);
+    const written = textures.map((t) => t.texture as Texture & { isStorageTexture?: boolean; mipmapsAutoUpdate?: boolean }).filter((t) => t.isStorageTexture && t.mipmapsAutoUpdate && three._textures.needsMipmaps(t));
+    // No picture here is shifted or turned by its matrix, which would be worked out anew for every object.
+    for (const t of textures) t.texture.matrixAutoUpdate = false;
+    const { updateBeforeNodes, updateAfterNodes } = it.getNodeBuilderState();
+    return {
+      // Nodes with something to do before or after the drawing are left to three.js every time.
+      version: updateBeforeNodes.length || updateAfterNodes.length ? NaN : material.version,
+      sourceVersion: source ? source.version : 0,
+      scenery,
+      receives,
+      geometry,
+      index,
+      indirect,
+      names,
+      named: names.map((n) => geometry.attributes[n]),
+      attributes,
+      fed,
+      // What is said to change all the time never equals itself.
+      fedVersions: fed.map((a) => (a.usage === DynamicDrawUsage ? NaN : a.version)),
+      buffers,
+      stored,
+      storedVersions: stored.map((a) => a.version),
+      textures,
+      smaller: written.map((t) => three._bindings.get(t)),
+      uniforms: bound.filter((b): b is UniformBuffer => !!b.isUniformBuffer),
+      groups,
+      shared: common.map((g) => this.share(g)),
+      ...this.updatesOf(it),
+    };
+  }
+
+  private share(group: BindGroup): Once<BindGroup> {
+    let s = this.shares.get(group);
+    if (!s) this.shares.set(group, (s = { it: group, render: -1 }));
+    return s;
+  }
+
+  /** Nodes that have a new value once in a render, and those with one for each object. */
+  private updatesOf(it: RenderObject): Pick<Survey, 'common' | 'own'> {
+    const state = it.getNodeBuilderState();
+    let u = this.updates.get(state);
+    if (!u) {
+      const { nodeFrame: frame } = (this as unknown as Inside)._nodes;
+      const once = (n: N): boolean => n.getUpdateType(frame) !== 'object' && n.updateReference(frame) === n;
+      this.updates.set(state, (u = { common: { it: state.updateNodes.filter(once), render: -1 }, own: state.updateNodes.filter((n) => !once(n)) }));
+    }
+    return u;
+  }
+}
+
+/** Whether an object is no longer the one that three.js has made ready for drawing. */
+function differs(d: Drawn, object: Object3D, scenery: number): boolean {
+  const { geometry } = object as Mesh;
+  const { material, source, names, named } = d;
+  if (d.gone || d.version !== material.version || (source && d.sourceVersion !== source.version)) return true;
+  if (d.geometry !== geometry || d.it.attributes !== d.attributes || d.index !== geometry.index || d.indirect !== geometry.indirect) return true;
+  if (d.scenery !== scenery || d.receives !== object.receiveShadow) return true;
+  for (let i = 0; i < names.length; i++) if (geometry.attributes[names[i]!] !== named[i]) return true;
+  return false;
+}
+
+/** Whether its vertices or instances have to be uploaded again. */
+function fedAnew({ fed, fedVersions }: Drawn): boolean {
+  let any = false;
+  for (let i = 0; i < fed.length; i++) {
+    const { version } = fed[i]!;
+    if (version === fedVersions[i]) continue;
+    if (fedVersions[i] === fedVersions[i]) fedVersions[i] = version;
+    any = true;
+  }
+  return any;
+}

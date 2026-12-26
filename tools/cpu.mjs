@@ -3,15 +3,15 @@
  * What the main thread does: per function, per file and per part of the game, garbage included.
  *   node tools/cpu.mjs [--root other/worktree] [--quality high] [--demo metropolis] [--size 2560x1440] [--frames 240] [--rounds 1]
  *   --runs street,orbit46,aerial130,aerial190,walk,orbit,day,edits   --top 40   --under name (what a function calls)   --heap (who allocates)
- *   --ab "js A;;js B" both in turns, and the difference   --save dir (profiles for Chrome's DevTools)   --eval "js run once at the start"
+ *   --longest 3 (frames told apart)   --ab "js A;;js B" both in turns every few frames, and the difference   --save dir (profiles for Chrome's DevTools)   --eval "js run once at the start"
  * Times are of a core at the pace of an M2 Max that nobody else uses, as far as a loop of known length tells.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { allocations, digest, threads } from './bench/profile.mjs';
+import { allocations, digest, longest, threads, turns } from './bench/profile.mjs';
 import { launch, visit } from './bench/visit.mjs';
 
-const o = { demo: 'metropolis', quality: 'high', size: '2560x1440', scale: '0', hour: '21', weather: 'storm', runs: 'street,orbit46,aerial130,aerial190', frames: '240', rounds: '1', top: '40' };
+const o = { demo: 'metropolis', quality: 'high', size: '2560x1440', scale: '0', hour: '21', weather: 'storm', runs: 'street,orbit46,aerial130,aerial190', frames: '240', rounds: '1', top: '40', longest: '3' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) o[argv[i].replace(/^--/, '')] = argv[i + 1] === undefined || argv[i + 1].startsWith('--') ? '1' : argv[++i];
 const root = resolve(o.root ?? join(import.meta.dirname, '..'));
@@ -33,22 +33,19 @@ try {
   await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
   await run('settle', 120);
   const count = Number(o.frames);
-  const once = async (name, js, profile) => {
+  const once = async (name, js, profile, sides) => {
     if (js) await page.evaluate(js);
     await page.evaluate((n) => window.__thread.ready(n), name);
     if (profile) await cdp.send('Profiler.start');
-    const r = await page.evaluate(([n, c]) => window.__thread.measure(n, c), [name, count]);
+    const r = await page.evaluate(([n, c, s]) => window.__thread.measure(n, c, s), [name, count, sides]);
     const taken = profile ? (await cdp.send('Profiler.stop')).profile : null;
     return { ...r, slow: Math.max(1, r.pace / ALONE), taken };
   };
   for (const name of o.runs.split(',')) {
     if (o.ab) {
-      const sides = o.ab.split(';;');
-      const rounds = sides.map(() => []);
-      for (let i = 0; i < Math.max(4, Number(o.rounds)); i++) for (const k of i % 2 ? [1, 0] : [0, 1]) rounds[k].push(await once(name, sides[k], false));
-      const middle = rounds.map((list) => list.map((r) => at(r.ms, 0.5) / r.slow));
-      const pairs = middle[0].map((v, i) => middle[1][i] - v);
-      console.log(`A/B ${name}: ${f(at(middle[0], 0.5))} → ${f(at(middle[1], 0.5))} ms, difference ${f(at(pairs, 0.5))} (${pairs.map((v) => v.toFixed(2)).join(' ')})`);
+      const { ms, engine, side, slow } = await once(name, '', false, o.ab.split(';;'));
+      const say = ({ a, b, gap, unsure }) => `${f(a / slow)} → ${f(b / slow)} ms, difference ${f(gap / slow, 3)} ± ${f(unsure / slow, 3).trim()}`;
+      console.log(`A/B ${name}: frame ${say(turns(ms, side))} | engine ${say(turns(engine, side))}`);
       continue;
     }
     const plain = [];
@@ -66,6 +63,7 @@ try {
     console.log('   by function, with what it calls:');
     for (const [k, v] of list(d.whole, Number(o.top))) console.log(`   ${f(v, 3)}  ${k}`);
     if (o.under) for (const [k, v] of [[`under ${o.under}:`, 0], ...list(d.under, Number(o.top))]) console.log(`   ${f(v, 3)}  ${k}`);
+    for (const { ms, profile } of longest(r.taken, 'step', Number(o.longest))) console.log(`   a frame of ${f(ms)} ms: ${list(digest(root, profile, 1).whole, 14, 0.5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}`);
     if (o.heap) {
       await page.evaluate((n) => window.__thread.ready(n), name);
       await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });

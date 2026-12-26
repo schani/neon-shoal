@@ -46,17 +46,56 @@ export function digest(root, { nodes, samples, timeDeltas }, frames, under) {
   return out;
 }
 
-/** Bytes a frame by function from a sampling heap profile. */
+/** Two settings that took turns: milliseconds of either, and the middle and the spread of the differences between neighbouring turns. */
+export function turns(ms, side) {
+  const middle = (a) => a.toSorted((x, y) => x - y)[a.length >> 1];
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const ROUND = 16;
+  const pairs = [];
+  for (let i = 0; i + ROUND <= ms.length; i += ROUND) {
+    const [a, b] = [0, 1].map((k) => mean(ms.slice(i, i + ROUND).filter((_, j) => side[i + j] === k)));
+    pairs.push(b - a);
+  }
+  const [a, b] = [0, 1].map((k) => middle(ms.filter((_, i) => side[i] === k)));
+  const gap = middle(pairs);
+  return { a, b, gap, unsure: (middle(pairs.map((d) => Math.abs(d - gap))) * 1.86) / Math.sqrt(pairs.length) };
+}
+
+/** The longest calls of a function in a CPU profile: milliseconds, and the profile of that call alone. */
+export function longest({ nodes, samples, timeDeltas }, name, count) {
+  const inside = new Set();
+  const mark = (n, below) => {
+    const on = below || n.callFrame.functionName === name;
+    if (on) inside.add(n.id);
+    for (const c of n.children ?? []) mark(by.get(c), on);
+  };
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  mark(nodes[0], false);
+  const garbage = new Set(nodes.filter((n) => n.callFrame.functionName === '(garbage collector)').map((n) => n.id));
+  const calls = [];
+  let open = null;
+  samples.forEach((id, i) => {
+    if (inside.has(id) || (open && garbage.has(id))) {
+      if (!open) calls.push((open = { ms: 0, samples: [], timeDeltas: [] }));
+      open.ms += timeDeltas[i] / 1000;
+      open.samples.push(id);
+      open.timeDeltas.push(timeDeltas[i]);
+    } else open = null;
+  });
+  return calls.sort((a, b) => b.ms - a.ms).slice(0, count).map(({ ms, ...part }) => ({ ms, profile: { nodes, ...part } }));
+}
+
+/** Bytes a frame by function from a sampling heap profile; what belongs to the browser goes by its caller. */
 export function allocations(root, { head }, frames) {
   const out = new Map();
-  const visitNode = (n) => {
+  const visitNode = (n, caller) => {
     const { functionName: name, url, lineNumber, columnNumber } = n.callFrame;
     const source = sourceOf(root, url, lineNumber, columnNumber);
-    const key = `${name || '(anonymous)'}${source ? ` ${source.file}:${source.line}` : ''}`;
+    const key = `${name || '(anonymous)'} ${source ? `${source.file}:${source.line}` : `in ${caller}`}`;
     out.set(key, (out.get(key) ?? 0) + n.selfSize / frames);
-    n.children.forEach(visitNode);
+    for (const c of n.children) visitNode(c, key);
   };
-  visitNode(head);
+  visitNode(head, '');
   return out;
 }
 

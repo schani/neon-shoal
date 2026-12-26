@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
@@ -19,6 +19,7 @@ import { gauge } from './pipeline/gauge';
 import { drawNoise } from './pipeline/noise';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { FEATURES } from './pipeline/quality';
+import { Renderer } from './pipeline/renderer';
 import { ambientOcclusion } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
@@ -169,7 +170,7 @@ export class Engine {
     if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
     if (LEAST_LIMITS.some(([k, least]) => adapter.limits[k] < least)) throw new Error('gpu-weak' satisfies Trouble);
     const requiredLimits = Object.fromEntries(WANTED_LIMITS.map(([k, v]) => [k, Math.min(v, adapter.limits[k])]));
-    const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
+    const renderer = new Renderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
     await ask(renderer.init(), silent);
     const { device } = renderer.backend as unknown as { device?: GPUDevice };
     // Without a device three falls back to WebGL.

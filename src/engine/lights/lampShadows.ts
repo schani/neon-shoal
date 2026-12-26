@@ -231,8 +231,11 @@ export class LampShadows {
       const casts = new Set<Object3D>();
       if (Math.hypot(l.x - eye.x, l.y - eye.y, l.z - eye.z) * G.lens.value < LIVELY)
         for (const m of seen) {
-          const [x, y, z] = [m.x - l.x, m.y - l.y, m.z - l.z];
-          if (Math.hypot(x, y, z) < l.range + m.radius && x * l.dir[0] + y * l.dir[1] + z * l.dir[2] > -m.radius) casts.add(m.mesh);
+          const x = m.x - l.x;
+          const y = m.y - l.y;
+          const z = m.z - l.z;
+          const reach = l.range + m.radius;
+          if (x * x + y * y + z * z < reach * reach && x * l.dir[0] + y * l.dir[1] + z * l.dir[2] > -m.radius) casts.add(m.mesh);
         }
       if (casts.size) {
         s.due += s.score;
