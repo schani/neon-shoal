@@ -93,16 +93,33 @@ function gap(sim: Sim, craft: Craft, pad: Point | null = null): number {
   return best;
 }
 
-interface Flight { seconds: number; closest: Record<string, number>; close: string[] }
+/** What a car did at most on its lane: degrees a second round, metres a second squared to the side, and degrees between its nose and where it flew. */
+interface Moves { turn: number; pull: number; slip: number }
+interface Flight { seconds: number; closest: Record<string, number>; close: string[]; moves: Moves }
 function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
   const life = flying(sim);
   const streets = [...Array(grid.cellCount).keys()].filter((c) => sim.town.top(c) === 0);
-  const out: Flight = { seconds: 0, closest: {}, close: [] };
+  const out: Flight = { seconds: 0, closest: {}, close: [], moves: { turn: 0, pull: 0, slip: 0 } };
+  const last = new Map<Car, { x: number; z: number; yaw: number; vx: number; vz: number; for: number }>();
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   let [t, n] = [0, 0];
   /** When a car was last on its way to or from a pad. */
   const served = new Map<Car, number>();
   sim.run(SECONDS, () => {
     t += DT;
+    for (const c of life.traffic.cars) {
+      const { elements: e } = c.craft.matrix;
+      const [x, z, yaw] = [e[12]!, e[14]!, Math.atan2(e[8]!, e[10]!)];
+      const was = last.get(c);
+      const [vx, vz] = was ? [(x - was.x) / DT, (z - was.z) / DT] : [0, 0];
+      const now = { x, z, yaw, vx, vz, for: was && c.phase === 'cruise' ? was.for + 1 : 0 };
+      last.set(c, now);
+      if (now.for < 30 || Math.hypot(vx, vz) < 4) continue;
+      const { moves } = out;
+      moves.turn = Math.max(moves.turn, (Math.abs(wrap(yaw - was!.yaw)) / DT) * 57.3);
+      moves.pull = Math.max(moves.pull, Math.abs((vx - was!.vx) * Math.cos(yaw) - (vz - was!.vz) * Math.sin(yaw)) / DT);
+      moves.slip = Math.max(moves.slip, Math.abs(wrap(Math.atan2(vx, vz) - yaw)) * 57.3);
+    }
     // Whoever flies has had this frame to answer what was built in the last.
     if (n++ % 3) return each(t);
     const near = (kind: string, craft: Craft, pad: Point | null = null) => {
@@ -143,6 +160,14 @@ describe('what flies', () => {
     expect(flight.close).toEqual([]);
     expect(flight.closest.landing).toBeLessThan(20);
     expect(flight.seconds).toBeGreaterThan(SECONDS * 5);
+  });
+
+  it('flies through bends like something with weight', () => {
+    // From far off, where nobody makes way for the viewer.
+    const { moves } = fly(sim, () => sim.camera.position.set(500, 300, 500));
+    expect(moves.turn).toBeLessThan(75);
+    expect(moves.pull).toBeLessThan(11);
+    expect(moves.slip).toBeLessThan(8);
   });
 
   it('keeps it while rooms go up under it and beside it', () => {
