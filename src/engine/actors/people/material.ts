@@ -188,18 +188,22 @@ const aged = (c: N, raised: N, grime: N): N => {
 };
 const rand = (p: N): N => sin(p.dot(vec2(127.1, 311.7))).mul(43758.5453).fract();
 
-/** Directions along which a flat coordinate grows over the surface, from its change across the screen. */
+/** Directions along which a flat coordinate grows over the surface, square to each other and to the smooth normal, or relief would show every triangle. */
 export function frame(q: N): { across: N; down: N } {
+  const n: N = normalWorldGeometry;
   const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
+  const unit = (v: N): N => v.div(v.length().max(1e-12));
   const px: N = turn((positionView as N).dFdx()).toVar();
   const py: N = turn((positionView as N).dFdy()).toVar();
   const dx: N = q.dFdx().toVar();
   const dy: N = q.dFdy().toVar();
   const flip: N = dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).sign();
-  const across: N = px.mul(dy.y).sub(py.mul(dx.y)).mul(flip).toVar();
-  const down: N = py.mul(dx.x).sub(px.mul(dy.x)).mul(flip).toVar();
-  const unit: N = across.length().max(down.length()).max(1e-12);
-  return { across: across.div(unit).toVar(), down: down.div(unit).toVar() };
+  const lying = (v: N): N => unit(v.sub(n.mul(v.dot(n)))).mul(flip).toVar();
+  const u: N = lying(px.mul(dy.y).sub(py.mul(dx.y)));
+  const v: N = lying(py.mul(dx.x).sub(px.mul(dy.x)));
+  const hand: N = (cross as N)(u, v).dot(n).sign().toVar();
+  const across: N = unit(u.add((cross as N)(v, n).mul(hand))).toVar();
+  return { across, down: (cross as N)(n, across).mul(hand).toVar() };
 }
 
 /** Raindrops standing on a surface, one or none per cell: slopes, and how much is drop. */
