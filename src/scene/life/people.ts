@@ -133,8 +133,9 @@ const SEATED = 0.75;
 
 /** People in the streets per room of the town. */
 const PER_ROOM = 1.75;
-/** In a smaller place there is nobody but its residents. */
+/** In a smaller place there is nobody but its residents and so many who came with the first boat. */
 const HAMLET = 6;
+const SETTLERS = 10;
 /** Bodies tried on for each of the cast. */
 const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
@@ -198,8 +199,9 @@ export class People implements Streets {
         const cell = nodeCell(p.node);
         const level = nodeLevel(p.node);
         if (!world.town.has(cell, level)) {
-          p.doing = 'fall';
-          p.fallSpeed = 0;
+          // Nobody falls out of a town that another has taken the place of.
+          if (fresh) Object.assign(p, { presence: 0, doing: 'leave', lead: null });
+          else Object.assign(p, { doing: 'fall', fallSpeed: 0 });
           continue;
         }
         // Someone built here: step aside.
@@ -318,9 +320,8 @@ export class People implements Streets {
     this.enter(Object.assign(this.make(s.node, rng.next(), 'walker'), { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: 'sit', spot: s, timer: rng.range(20, 90), presence: 1, settled: true }));
   }
 
-  private make(node: NodeId, seed: number, part: Part, played?: string): Person {
+  private make(node: NodeId, seed: number, part: Part, played?: string, c: Point = this.world.center(node)): Person {
     const r = new Rng(Math.floor(seed * 1e9) + 1);
-    const c = this.world.center(node);
     const { avatars, clips, early, known } = this.crowd;
     const { alike } = this.throng;
     // Residents look the same however much has arrived.
@@ -351,7 +352,9 @@ export class People implements Streets {
       came: -1,
       tx: c.x,
       tz: c.z,
-      ...c,
+      x: c.x,
+      y: c.y,
+      z: c.z,
       yaw: r.range(-3, 3),
       face: NaN,
       speed: 0,
@@ -475,12 +478,14 @@ export class People implements Streets {
     for (const p of [...this.people]) if (stays(p) && !p.spot) this.remove(p);
   }
 
-  /** One for every manned boat, one a frame. */
+  /** One for every manned boat and one for every passenger, one a frame. */
   private man(crew: readonly Helm[]): void {
     const free = new Set(crew);
-    for (const p of [...this.people]) if (p.helm && !p.ride && !free.delete(p.helm)) this.remove(p);
+    for (const p of [...this.people]) if (p.helm && !free.delete(p.helm) && !p.ride) this.remove(p);
     const [helm] = free;
-    if (helm && this.people.length < CAST) this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: helm.rides ? 'ride' : 'sit', settled: true, presence: 1 }));
+    if (!helm || this.people.length >= CAST) return;
+    if (helm.passage) this.enter(Object.assign(this.make(0, this.rng.next(), 'walker', undefined, helm), { helm, ride: helm.passage, node: -1, yaw: helm.yaw, doing: helm.doing ?? 'idle', settled: true, presence: 1 }));
+    else this.enter(Object.assign(this.make(0, this.rng.next(), 'sailor'), { helm, node: -1, doing: helm.rides ? 'ride' : 'sit', settled: true, presence: 1 }));
   }
 
   private settleActors(): void {
@@ -693,7 +698,7 @@ export class People implements Streets {
       const goal = this.goal(tier);
       const roaming = people.reduce((n, p) => n + (p.helm || p.actor || stays(p) || p.doing === 'sit' ? 0 : 1), 0);
       if (roaming < goal) this.spawn(false);
-      else if (roaming > goal + 6) {
+      else if (roaming > Math.max(goal, SETTLERS) + 6) {
         const p = people[this.rng.int(people.length)]!;
         if (!p.actor && !p.lead && p.doing === 'walk') this.retire(p);
       }
@@ -1007,12 +1012,13 @@ export class People implements Streets {
   /** Off the boat and home. */
   private disembark(p: Person, dt: number): void {
     p.presence = Math.min(1, p.presence + dt);
-    const { ashore } = p.ride!;
-    if (!ashore) return;
+    const { ashore, lost } = p.ride!;
+    if (lost) Object.assign(p, { presence: 0, doing: 'leave' });
+    if (!ashore || lost) return;
     const { world } = this;
     const top = ashore.at(-1)!;
     const from = world.nodeAt(top.x, top.y, top.z);
-    Object.assign(p, { ride: null, helm: null, way: [...ashore.map((s) => ({ ...s, node: -1 })), ...this.homeward(p, from)], node: from < 0 ? p.home : from, doing: 'walk', settled: false });
+    Object.assign(p, { ride: null, helm: null, way: [...ashore.map((s) => ({ ...s, node: -1 })), ...(p.actor ? this.homeward(p, from) : [])], node: from < 0 ? p.home : from, doing: 'walk', settled: false });
   }
 
   /** One point after the other. */

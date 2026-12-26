@@ -12,9 +12,11 @@ interface Shot {
 
 /** Metres from the middle to the edge of the largest town that is shown whole. */
 const BLOCK = 24;
+/** Up to here it fills the width. */
+const NEAR = 14;
 /** Of a town shown whole, from -1 below to 1 above: the quay in front, over the palette and its line of text, and the highest roof. */
 const FOOT = -0.58;
-const HEAD = 0.8;
+const HEAD = 0.88;
 /** Metres that tanks, signs and huts add to a roof. */
 const CLUTTER = 4;
 /** Headings tried, in this order: the present one, then further and further to either side. */
@@ -22,29 +24,30 @@ const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1];
 const PITCHES = [0.24, 0.36, 0.5, 0.65, 0.8, 0.95];
 
 /** Middle, size and height of nearly all rooms; a lone platform out at sea does not count. */
-function extent(town: Town): { x: number; z: number; reach: number; height: number; mean: number } {
+function extent(town: Town, planned: readonly number[] = []): { x: number; z: number; reach: number; height: number; mean: number } {
   const { centers, cellCount } = town.grid;
-  const built = Array.from({ length: cellCount }, (_, c) => c).filter((c) => town.top(c) >= 0);
-  const rooms = built.reduce((sum, c) => sum + town.top(c) + 1, 0);
+  const built = [...Array.from({ length: cellCount }, (_, c) => c).filter((c) => town.top(c) >= 0), ...planned];
+  const top = (c: number): number => Math.max(0, town.top(c));
+  const rooms = built.reduce((sum, c) => sum + top(c) + 1, 0);
   /** How far one has to go for this share of the rooms. */
   const within = (share: number, far: (c: number) => number): number => {
     let left = rooms * share;
-    const last = built.toSorted((a, b) => far(a) - far(b)).find((c) => (left -= town.top(c) + 1) <= 0);
+    const last = built.toSorted((a, b) => far(a) - far(b)).find((c) => (left -= top(c) + 1) <= 0);
     return last === undefined ? 0 : far(last);
   };
   const [x, z] = [0, 1].map((i) => within(0.5, (c) => centers[c * 2 + i]!)) as [number, number];
   return {
     x,
     z,
-    reach: Math.max(8.5, within(0.85, (c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z)) + 3.5),
-    height: Math.max(5, ...built.map((c) => levelTop(town.top(c)))),
-    mean: built.reduce((sum, c) => sum + levelTop(town.top(c)), 0) / (built.length || 1),
+    reach: Math.max(6.8, within(0.85, (c) => Math.hypot(centers[c * 2]! - x, centers[c * 2 + 1]! - z)) + 3.5),
+    height: Math.max(5, ...built.map((c) => levelTop(top(c)))),
+    mean: built.reduce((sum, c) => sum + levelTop(top(c)), 0) / (built.length || 1),
   };
 }
 
-/** How to film the town: a few houses whole, close and low; of anything larger than a block only a part. */
-export function framing(town: Town, aspect: number, yaw: number): Shot {
-  const { x, z, reach, height, mean } = extent(town);
+/** How to film the town: a few houses whole, close and low; of anything larger than a block only a part. `planned`: cells that are to be seen as well. */
+export function framing(town: Town, aspect: number, yaw: number, planned: readonly number[] = []): Shot {
+  const { x, z, reach, height, mean } = extent(town, planned);
   const { centers, cellCount } = town.grid;
   let front = 0;
   for (let c = 0; c < cellCount; c++) {
@@ -53,7 +56,7 @@ export function framing(town: Town, aspect: number, yaw: number): Shot {
   }
   const beyond = Math.max(0, reach - BLOCK);
   const city = Math.min(1, beyond / 48) ** 2;
-  const wide = Math.min(reach, BLOCK) * 2.7 * Math.max(1, 1.5 / aspect) + beyond * 0.2;
+  const wide = Math.min(reach, BLOCK) * (2 + 0.7 * Math.min(1, Math.max(0, reach - NEAR) / (BLOCK - NEAR))) * Math.max(1, 1.5 / aspect) + beyond * 0.2;
   const low = (distance: number): number => Math.min(height * 0.08, footing(distance, front, FOOT));
   let whole = wide;
   while (whole < 200 && shown(whole, height + CLUTTER - low(whole)) > HEAD) whole *= 1.03;

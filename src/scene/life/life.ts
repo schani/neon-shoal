@@ -118,6 +118,16 @@ export class Life {
     this.tier = Math.max(0, Math.min(4, Math.floor(tier)));
   }
 
+  /** Settlers by boat for an empty sea seen from `yaw`, or nobody. */
+  expect(yaw: number | null): void {
+    this.boats.expect(yaw);
+  }
+
+  /** The settlers' boat lies here. */
+  berthed(x: number, z: number): boolean {
+    return this.boats.taken(x, z, 3);
+  }
+
   setActors(actors: readonly Actor[]): void {
     this.people.setActors(actors);
   }
