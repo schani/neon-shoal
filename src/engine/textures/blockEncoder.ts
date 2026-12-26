@@ -19,33 +19,48 @@ override KIND: u32 = 0u;
 override PLAIN: bool = false;
 fn toLinear(c: vec3f) -> vec3f { return select(pow((max(c, vec3f(0)) + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
 fn toSrgb(c: vec3f) -> vec3f { return select(1.055 * pow(max(c, vec3f(1e-6)), vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)); }
+struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
+/** What the picture shows at a texel of a level, in its own encoding. */
+fn pictured(src: texture_2d<f32>, smooth_: sampler, job: Job, p: vec2u, size: vec2f) -> vec4f {
+  var uv = (vec2f(p) + 0.5) / size; if (job.flip > 0.5) { uv.y = 1.0 - uv.y; }
+  if (job.planes < 1.5) { return textureSampleLevel(src, smooth_, uv, 0.0); }
+  var c = vec4f(0.0, 0.0, 0.0, 1.0); let half_ = 0.5 / f32(textureDimensions(src).x);
+  for (var i = 0; i < i32(job.planes); i++) { let x = clamp(uv.x / job.planes, half_, 1.0 / job.planes - half_) + f32(i) / job.planes; c[i] = textureSampleLevel(src, smooth_, vec2f(x, uv.y), 0.0).g; }
+  return c;
+}
 `;
 
-/** Picture to working copy at the array's size, and the mip chain, both in linear light. */
+/** The mip chain in linear light, from the picture on; the array's full size is never stored. */
 const LEVELS_WGSL = /* wgsl */ `
 ${COMMON}
-struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(2) var<uniform> job: Job;
 @group(0) @binding(3) var smooth_: sampler;
 
-@compute @workgroup_size(8, 8) fn unpack(@builtin(global_invocation_id) id: vec3u) {
-  let size = vec2f(textureDimensions(dst)); if (any(vec2f(id.xy) >= size)) { return; }
-  var uv = (vec2f(id.xy) + 0.5) / size; if (job.flip > 0.5) { uv.y = 1.0 - uv.y; }
-  var c: vec4f;
-  if (job.planes > 1.5) {
-    c = vec4f(0.0, 0.0, 0.0, 1.0); let half_ = 0.5 / f32(textureDimensions(src).x);
-    for (var i = 0; i < i32(job.planes); i++) { let x = clamp(uv.x / job.planes, half_, 1.0 / job.planes - half_) + f32(i) / job.planes; c[i] = textureSampleLevel(src, smooth_, vec2f(x, uv.y), 0.0).g; }
-  } else { c = textureSampleLevel(src, smooth_, uv, 0.0); }
-  if (KIND == 0u) { c = vec4f(toLinear(c.rgb), c.a); }
-  textureStore(dst, id.xy, c);
+fn linear(p: vec2u, size: vec2f) -> vec4f {
+  let c = pictured(src, smooth_, job, p, size);
+  if (KIND == 0u) { return vec4f(toLinear(c.rgb), c.a); }
+  return c;
 }
-
+/** For a picture smaller than the array. */
+@compute @workgroup_size(8, 8) fn unpack(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
+  textureStore(dst, id.xy, linear(id.xy, vec2f(size)));
+}
+/** The second level of any other. */
+@compute @workgroup_size(8, 8) fn shrink(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
+  let p = id.xy * 2u; let full = vec2f(size * 2u);
+  textureStore(dst, id.xy, merged(linear(p, full), linear(p + vec2u(1, 0), full), linear(p + vec2u(0, 1), full), linear(p + 1u, full)));
+}
 @compute @workgroup_size(8, 8) fn halve(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(dst))) { return; }
   let last = textureDimensions(src) - 1u; let p = id.xy * 2u;
-  let a = textureLoad(src, min(p, last), 0); let b = textureLoad(src, min(p + vec2u(1, 0), last), 0); let c = textureLoad(src, min(p + vec2u(0, 1), last), 0); let d = textureLoad(src, min(p + 1u, last), 0);
+  textureStore(dst, id.xy, merged(textureLoad(src, min(p, last), 0), textureLoad(src, min(p + vec2u(1, 0), last), 0), textureLoad(src, min(p + vec2u(0, 1), last), 0), textureLoad(src, min(p + 1u, last), 0)));
+}
+
+fn merged(a: vec4f, b: vec4f, c: vec4f, d: vec4f) -> vec4f {
   var m = (a + b + c + d) * 0.25;
   if (job.cutout > 0.5) {
     // Colour from the opaque texels only, and edges kept firm so that thin shapes survive minification.
@@ -54,7 +69,7 @@ struct Job { planes: f32, flip: f32, cutout: f32, glow: f32 }
   if (job.glow > 0.5) {
     let e = vec4f(a.a, b.a, c.a, d.a) * vec4f(a.a, b.a, c.a, d.a); let w = e + 0.004; m = vec4f((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / dot(w, vec4f(1)), sqrt(dot(e, vec4f(0.25))));
   }
-  textureStore(dst, id.xy, m);
+  return m;
 }`;
 
 const ENCODE_WGSL = /* wgsl */ `
@@ -65,6 +80,7 @@ struct Level { size: u32, offset: u32, stride: u32, row: u32 }
 @group(0) @binding(1) var<storage, read_write> out: array<u32>;
 @group(0) @binding(2) var<uniform> level: Level;
 @group(0) @binding(3) var smooth_: sampler;
+@group(0) @binding(4) var<uniform> job: Job;
 
 fn extent() -> vec2u { return vec2u(level.size & 0xffffu, level.size >> 16u); }
 fn texel(p: vec2u) -> vec4f {
@@ -212,6 +228,19 @@ fn store(id: vec2u) {
   store(id);
 }
 
+/** The first level, straight from the picture. */
+@compute @workgroup_size(8, 8) fn direct(@builtin(global_invocation_id) g: vec3u) {
+  let id = g.xy + vec2u(0u, level.row); let size = vec2f(extent());
+  if (PLAIN) {
+    if (any(id >= extent())) { return; }
+    out[level.offset + id.y * level.stride + id.x] = pack4x8unorm(pictured(src, smooth_, job, id, size)); return;
+  }
+  if (any(id >= extent() / 4u)) { return; }
+  for (var i = 0u; i < 16u; i++) { px[i] = pictured(src, smooth_, job, id * 4u + vec2u(i & 3u, i >> 2u), size); }
+  if (KIND <= 1u) { bc7(); } else { bc4(0); if (KIND == 2u) { bc4(1); } }
+  store(id);
+}
+
 /** Of a picture at most half as wide as the level, of which a block covers two texels or less. */
 @compute @workgroup_size(8, 8) fn stretch(@builtin(global_invocation_id) g: vec3u) {
   let id = g.xy + vec2u(0u, level.row);
@@ -245,7 +274,7 @@ interface Scratch {
   blocks: GPUBuffer;
 }
 
-type Pipelines = Record<'unpack' | 'halve' | 'encode' | 'stretch', GPUComputePipeline>;
+type Pipelines = Record<'unpack' | 'shrink' | 'halve' | 'encode' | 'direct' | 'stretch', GPUComputePipeline>;
 
 /** Rows of a picture sent in one go. */
 const ROWS = 512;
@@ -272,8 +301,8 @@ export class BlockEncoder {
     if (!p) {
       const KIND = KINDS.indexOf(kind);
       const PLAIN = canCompress(this.device) ? 0 : 1;
-      p = Promise.all([pipelines(this.device, LEVELS_WGSL, ['unpack'], { KIND }), pipelines(this.device, LEVELS_WGSL, ['halve']), pipelines(this.device, ENCODE_WGSL, ['encode', 'stretch'], { KIND, PLAIN })]).then(
-        ([[unpack], [halve], [encode, stretch]]) => ({ unpack: unpack!, halve: halve!, encode: encode!, stretch: stretch! }),
+      p = Promise.all([pipelines(this.device, LEVELS_WGSL, ['unpack', 'shrink'], { KIND }), pipelines(this.device, LEVELS_WGSL, ['halve']), pipelines(this.device, ENCODE_WGSL, ['encode', 'direct', 'stretch'], { KIND, PLAIN })]).then(
+        ([[unpack, shrink], [halve], [encode, direct, stretch]]) => ({ unpack: unpack!, shrink: shrink!, halve: halve!, encode: encode!, direct: direct!, stretch: stretch! }),
       );
       this.ready.set(kind, p);
     }
@@ -304,7 +333,9 @@ export class BlockEncoder {
       device.queue.copyExternalImageToTexture({ source: picture, origin: [0, y] }, { texture: src, origin: [0, y], premultipliedAlpha: false }, [picture.width, rows]);
     }
 
-    const { work, blocks, first } = this.scratchFor(size, size >> whole);
+    /** The finest level that takes working memory. */
+    const top = Math.max(1, whole);
+    const { work, blocks, first } = this.scratchFor(size, size >> top);
     const plain = !canCompress(device);
     const words = plain ? 1 : FORMATS[kind].bytes / 4;
     let offset = 0;
@@ -330,7 +361,7 @@ export class BlockEncoder {
     const uniforms = device.createBuffer({ size: table.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uniforms, 0, table);
     const block = (i: number): GPUBindingResource => ({ buffer: uniforms, offset: i * slot, size: 16 });
-    const view = (level: number): GPUTextureView => work.createView({ baseMipLevel: first + level - whole, mipLevelCount: 1 });
+    const view = (level: number): GPUTextureView => work.createView({ baseMipLevel: first + level - top, mipLevelCount: 1 });
     const run = (pass: GPUComputePassEncoder, p: GPUComputePipeline, resources: readonly GPUBindingResource[], x: number, y = x) => {
       pass.setPipeline(p);
       pass.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: resources.map((resource, binding) => ({ binding, resource })) }));
@@ -338,10 +369,11 @@ export class BlockEncoder {
     };
 
     await ask((size >> whole) ** 2 * HALVE);
+    const shown = src.createView();
     let pass = encoder.beginComputePass();
     levels.forEach(({ w }, i) => {
-      if (i === whole) run(pass, made.unpack, [src.createView(), view(i), block(0), this.sampler], w);
-      else if (i > whole) run(pass, made.halve, [view(i - 1), view(i), block(0)], w);
+      if (i === top) run(pass, whole ? made.unpack : made.shrink, [shown, view(i), block(0), this.sampler], w);
+      else if (i > top) run(pass, made.halve, [view(i - 1), view(i), block(0)], w);
     });
     pass.end();
     for (const [i, { level, rows }] of jobs.entries()) {
@@ -351,6 +383,7 @@ export class BlockEncoder {
       pass = encoder.beginComputePass();
       const out = { buffer: blocks };
       if (enlarged) run(pass, made.stretch, [view(best), out, block(i + 1), this.sampler], across, rows);
+      else if (!level) run(pass, made.direct, [shown, out, block(i + 1), this.sampler, block(0)], across, rows);
       else run(pass, made.encode, [view(level), out, block(i + 1)], across, rows);
       pass.end();
     }

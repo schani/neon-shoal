@@ -74,14 +74,19 @@ export async function unpack(zipped: Blob): Promise<Shape> {
   return { info, vertices: vertices.buffer, index: new Uint32Array(index.buffer) };
 }
 
-/** A shape as the shaders read it (material.ts, `Craft`), 16 bytes a vertex. */
-export interface Parts {
-  info: ModelInfo;
+/** A level as the shaders read it (material.ts, `Craft`), 16 bytes a vertex. */
+export interface Block {
   /** x, y | z, edge 5 bits, hollow 5, tone 6. */
   place: Uint32Array;
   /** uv | normal 11 and 11 bits, coat 5, openness 5. */
   look: Uint32Array;
-  index: Uint32Array;
+  /** Of the body, then of the glass, counted from the level's first vertex. */
+  index: Uint16Array | Uint32Array;
+}
+
+export interface Parts {
+  info: ModelInfo;
+  levels: Block[];
 }
 
 export function spread({ info, vertices, index }: Shape): Parts {
@@ -95,7 +100,15 @@ export function spread({ info, vertices, index }: Shape): Parts {
     look[i * 2] = words[w + 4]!;
     look[i * 2 + 1] = (short[s + 4]! + FOLD) | ((short[s + 5]! + FOLD) << 11) | (bytes[b + 6]! << 22) | (bytes[b + 12]! << 27);
   }
-  return { info, place, look, index };
+  // The vertices of a level follow each other, so 16 bits an index do for most. Their highest value means something else to some chips.
+  const levels = info.levels.map(({ solid, glass }): Block => {
+    const used = index.subarray(solid[0], solid[0] + solid[1] + glass[1]);
+    const first = used.reduce((a, b) => Math.min(a, b));
+    const end = used.reduce((a, b) => Math.max(a, b)) + 1;
+    const own = used.map((i) => i - first);
+    return { place: place.slice(first * 2, end * 2), look: look.slice(first * 2, end * 2), index: end - first < 0x10000 ? Uint16Array.from(own) : own };
+  });
+  return { info, levels };
 }
 
 /** The two coarse levels of a model, small and soon there, and the fine ones. */

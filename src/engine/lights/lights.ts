@@ -21,9 +21,9 @@ const FULL = 28;
 const FEW = 5;
 /** Metres by which signs, awnings and pipes stand out from the walls. */
 const OVERHANG = 6;
-/** Milliseconds per frame for finding the cells of lamps with more than so many on their way. */
+/** A frame gives a millisecond to so many lamps on their way to new cells, and this many at most: a house moves hundreds, a new town thousands. */
+const A_MS = 150;
 const RUSH = 24;
-const MANY = 600;
 /** A town with more lamps than there is room for ranks them by distance, in rings of so many metres, */
 const RING = 4;
 const RINGS = 256;
@@ -217,7 +217,7 @@ export class Lights {
 
   /** Milliseconds per frame that lamps need to get to their places in good time. */
   get rush(): number {
-    return this.traced.size > MANY ? RUSH : 0;
+    return Math.min(RUSH, this.traced.size / A_MS);
   }
 
   /** Find the cells of lamps whose light has been traced, for up to `ms` milliseconds. */

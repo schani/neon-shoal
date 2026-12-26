@@ -260,21 +260,22 @@ export class Fleet {
     for (const m of [this.body, this.glass]) Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
   }
 
-  private take(model: Model, { info, place, look, index }: Parts): void {
-    const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
-    const triangles = new BufferAttribute(index, 1);
-    for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
+  private take(model: Model, { info, levels }: Parts): void {
     const kind = this.kinds.get(model) ?? { info, radius: Math.hypot(...info.size) / 2, throws: paired(info.lamps), each: info.lamps.map((lamp) => ({ lamp, count: 1 })), levels: [] };
-    for (const { solid, glass, off } of info.levels) {
+    info.levels.forEach(({ solid: [, solid], glass: [, glass], off }, i) => {
+      const { place, look, index } = levels[i]!;
+      const shared = { position: new BufferAttribute(place, 2), normal: new BufferAttribute(look, 2) };
+      const triangles = new BufferAttribute(index, 1);
+      for (const a of [...Object.values(shared), triangles]) handOver(this.gi.renderer, a, 'Vehicle geometry');
       const name = `${model}:${Math.round(off * 1000)}mm`;
       const who = new Uint32Array(COPIES);
       const slots = new InstancedBufferAttribute(who, 1);
       const attributes = { ...shared, who: slots };
-      const body = this.mesh(attributes, triangles, solid, this.body, `vehicle:${name}`);
+      const body = this.mesh(attributes, triangles, [0, solid], this.body, `vehicle:${name}`);
       body.castShadow = true;
       body.userData.dynamic = true;
-      kind.levels.push({ off, body, glass: glass[1] ? this.mesh(attributes, triangles, glass, this.glass, `vehicle glass:${name}`) : null, who, slots });
-    }
+      kind.levels.push({ off, body, glass: glass ? this.mesh(attributes, triangles, [solid, glass], this.glass, `vehicle glass:${name}`) : null, who, slots });
+    });
     kind.levels.sort((a, b) => a.off - b.off);
     this.kinds.set(model, kind);
   }

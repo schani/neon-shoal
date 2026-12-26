@@ -40,7 +40,7 @@ export class PropCull {
     let i = 0;
     for (const k of STREAMS)
       for (const d of library.draws[k]) {
-        this.args.array.set([d.count, 0, d.first, 0, 0], i * ARGS);
+        this.args.array.set([d.count, 0, d.first, d.vertex, 0], i * ARGS);
         this.offsets[k].push(i++ * ARGS * 4);
       }
     this.kernel = this.cullNode();

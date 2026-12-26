@@ -55,6 +55,8 @@ export interface Draw {
   model: number;
   first: number;
   count: number;
+  /** The first of its vertices, from which its indices count. */
+  vertex: number;
 }
 
 /** A layer on a model. */
@@ -145,8 +147,9 @@ export class PropLibrary {
         for (const level of levels) {
           const [vertex, index] = total[stream] as [number, number];
           slots.push({ level, stream, vertex, index });
-          this.draws[stream].push({ model: id, first: index, count: level[1] });
-          total[stream] = [vertex + level[0], index + level[1]];
+          this.draws[stream].push({ model: id, first: index, count: level[1], vertex });
+          // Copies to the GPU start at every fourth byte.
+          total[stream] = [vertex + level[0], index + level[1] + (level[1] % 2)];
         }
       });
       for (let l = 0; l < LEVELS; l++) this.table[at + 12 + l] = threshold(m, l);
@@ -156,13 +159,14 @@ export class PropLibrary {
     const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
     const buffers = (stream: PropStream) => ({
       vertex: device.createBuffer({ label: `Prop vertices, ${stream}`, size: Math.max(1, total[stream][0]!) * 16, usage: VERTEX | COPY_DST }),
-      index: device.createBuffer({ label: `Prop indices, ${stream}`, size: Math.max(1, total[stream][1]!) * 4, usage: INDEX | COPY_DST }),
+      index: device.createBuffer({ label: `Prop indices, ${stream}`, size: Math.max(2, total[stream][1]!) * 2, usage: INDEX | COPY_DST }),
     });
     this.buffers = { solid: buffers('solid'), cut: buffers('cut') };
     const { solid: s, cut: c } = this.buffers;
-    const attribute = (size: number, b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint32Array(size), size), b);
-    this.vertices = { solid: attribute(4, s.vertex), cut: attribute(4, c.vertex) };
-    this.indices = { solid: attribute(1, s.index), cut: attribute(1, c.index) };
+    const vertices = (b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint32Array(4), 4), b);
+    const indices = (b: GPUBuffer) => lend(renderer, new BufferAttribute(new Uint16Array(1), 1), b);
+    this.vertices = { solid: vertices(s.vertex), cut: vertices(c.vertex) };
+    this.indices = { solid: indices(s.index), cut: indices(c.index) };
     this.models = new StorageBufferAttribute(this.table, 4);
 
     const { solid, cut } = LIBRARY;
@@ -258,8 +262,9 @@ export class PropLibrary {
       if (!count) continue;
       const packed = new Uint32Array(n * 4);
       MeshoptDecoder.decodeVertexBuffer(new Uint8Array(packed.buffer), n, 16, new Uint8Array(file, at, vertexBytes));
-      const small = new Uint16Array(count);
-      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(small.buffer), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
+      const even = new Uint16Array(count + (count % 2));
+      const small = even.subarray(0, count);
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(even.buffer, 0, count * 2), count, 2, new Uint8Array(file, at + vertexBytes, indexBytes));
       at += vertexBytes + indexBytes;
       const first = stream === 'cut' ? this.cutLayers : 0;
       const here = new Set<number>();
@@ -276,7 +281,7 @@ export class PropLibrary {
       }
       const { queue } = this.device;
       queue.writeBuffer(this.buffers[stream].vertex, vertex * 16, packed);
-      queue.writeBuffer(this.buffers[stream].index, index * 4, Uint32Array.from(small, (i) => i + vertex));
+      queue.writeBuffer(this.buffers[stream].index, index * 2, even);
     }
     await Promise.all([...layers].map((l) => this.paint(l)));
   }

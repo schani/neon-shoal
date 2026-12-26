@@ -336,6 +336,10 @@
       }
       return sum / frames;
     },
-    memory: () => ({ ...probe.memory(), heap: performance.memory?.usedJSHeapSize ?? 0, rooms: town.roomCount(), people: scene.life.people.people?.length ?? 0, props: engine.props.count }),
+    /** What is held once the pictures under way are in: compressing them takes some more. */
+    async memory() {
+      for (let i = 0; i < 60 && (engine.pictures.active || engine.pictures.uploading); i++) await settle(20);
+      return { ...probe.memory(), heap: performance.memory?.usedJSHeapSize ?? 0, rooms: town.roomCount(), people: scene.life.people.people?.length ?? 0, props: engine.props.count };
+    },
   };
 })();
