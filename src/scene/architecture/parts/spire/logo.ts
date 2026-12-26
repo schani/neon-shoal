@@ -203,7 +203,7 @@ const BUILDS: readonly Build[] = [
     const film = f.c.film(f.c.wall.edge);
     metal(w, f.k).box(at.x - s, m - s, at.z, at.x + s, m + s, at.z + 0.2, 'k');
     w.surface(Mat.screen, at.on ? 0xffffff : 0x202224, { glow: at.on ? 0.4 : 0, seed: screenSeed(film, r(4)) }).rect(at.x - s + 0.06, m - s + 0.06, at.x + s - 0.06, m + s - 0.06, at.z + 0.204, [0, 0, 1, 1]);
-    if (at.on) face(w, at.x - s, m - s, at.x + s, m + s, at.z + 0.24, screenLight(film), 0.4, 0.25, { shadow: 0.5 });
+    if (at.on) face(w, at.x - s, m - s, at.x + s, m + s, at.z + 0.24, screenLight(film, 2 * s), 0.4, 0.25, { shadow: 0.5 });
   },
   /** Painted on a board under swan-neck lamps. */
   (w, f, at, emblem, r) => {

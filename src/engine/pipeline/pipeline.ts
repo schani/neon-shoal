@@ -45,9 +45,6 @@ const defaultLens = (): Lens => ({ focus: 0, aperture: 2, exposure: 0, glare: 1,
 /** Longest exposure of one frame in seconds, however slowly frames come. */
 const EXPOSED = 0.01;
 
-/** Stops a night seen from orbit gets on top. */
-const ABOVE = 0.35;
-
 /** Share by which a wide lens on foot pulls the edges in. */
 const DISTORTION = 0.02;
 
@@ -288,8 +285,7 @@ export class Pipeline {
   private develop(dt: number): void {
     const { lens } = this;
     this.film.update(this.renderer, lens.grade, dt);
-    // From above, streets are small and roofs are dark: open up a little.
-    this.exposure.setBias(lens.exposure, this.film.key + ABOVE * (1 - G.street.value) * G.night.value);
+    this.exposure.setBias(lens.exposure, this.film.key);
     this.exposure.setBalance(this.film.balance);
     optics.glare.value = lens.glare;
     optics.streak.value = this.features.streaks ? 1 : 0;

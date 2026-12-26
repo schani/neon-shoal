@@ -111,7 +111,7 @@ export function bill(w: MeshWriter, c: WallCtx, g: Feature<Light>, lot: Lot): vo
   const programme = c.film(c.wall.edge);
   if (lit) {
     w.surface(Mat.screen, 0xffffff, { glow: 0.36, seed: screenSeed(programme, r(102)) }).rect(cut.x0, cut.y0, cut.x1, cut.y1, out, [u(cut.x0), t(cut.y0), u(cut.x1), t(cut.y1)]);
-    w.light('rect', (cut.x0 + cut.x1) / 2, (cut.y0 + cut.y1) / 2, out + 0.05, { color: screenLight(programme), power: nits(0.36) * 0.25, w: cut.x1 - cut.x0, h: cut.y1 - cut.y0, range: 11, shadow: 0.4 });
+    w.light('rect', (cut.x0 + cut.x1) / 2, (cut.y0 + cut.y1) / 2, out + 0.05, { color: screenLight(programme, Math.min(face.x1 - face.x0, face.y1 - face.y0)), power: nits(0.36) * 0.25, w: cut.x1 - cut.x0, h: cut.y1 - cut.y0, range: 11, shadow: 0.4 });
     return;
   }
   // A poster keeps its proportions and fills the frame.

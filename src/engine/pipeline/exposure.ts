@@ -21,9 +21,11 @@ const BALANCE = [20, 12] as const;
 /** Frames until clouds and bounced light have caught up with a jump. */
 const SETTLED = 24;
 
-/** Where the average of the image should land, in stops from middle grey. Night is printed as night, most of all down in the streets. */
+/** Where the average of the image should land, in stops from middle grey. Night is printed as night: from above, and down in the streets. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = [-1.1, -1.6] as const;
+const NIGHT_KEY = [-0.75, -1.6] as const;
+/** The same for a city from above. A hamlet is small in a black sea and stays brighter. */
+const CITY_KEY = -1.35;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
@@ -46,11 +48,15 @@ const SUNNY = [0.01, 0.05] as const;
 const CLOUDED = [0.3, 0.6] as const;
 /** Farther away than this many metres is sky. */
 const SKY_FROM = 400;
-/** The darkest share of the frame that is printed black, how much of its light goes, and the range in stops from middle grey where it may. */
+/** The darkest share of the frame that is printed black, how much of its light goes (by day, at night, and at night from above, where that is roofs and trees), and the range in stops from middle grey where it may. */
 const DARKEST = 0.01;
 const DAY_ANCHOR = 0.5;
 const NIGHT_ANCHOR = 0.7;
+const ROOF_ANCHOR = 0.4;
 const ANCHORED = [-5.5, -3.8, -2.2] as const;
+
+/** 1 for a night seen from above, once lamps are its light. */
+export const OVERHEAD: N = smoothstep(0.5, 0.72, G.night).mul(G.street.oneMinus());
 
 /**
  * Auto-exposure from a log-luminance histogram, kept entirely on the GPU.
@@ -88,7 +94,7 @@ export class Exposure {
   anchor(level: N): N {
     const gain: N = log2(this.value.div(GREY)).add(this.held).toVar();
     const dark: N = this.read.element(1).w.add(gain).toVar();
-    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(float(DAY_ANCHOR), float(NIGHT_ANCHOR), G.night));
+    const share: N = smoothstep(ANCHORED[0], ANCHORED[1], dark).mul(mix(mix(float(DAY_ANCHOR), float(NIGHT_ANCHOR), G.night), float(ROOF_ANCHOR), OVERHEAD));
     const s: N = exp2(dark.min(ANCHORED[2]).sub(log2(level.max(1e-6)).add(gain))).mul(share).min(8).toVar();
     // 1 - s, without ever reaching zero.
     return exp(s.mul(s.mul(s.div(3).add(0.5)).add(1)).negate());
@@ -152,7 +158,8 @@ export class Exposure {
       });
       const average: N = sum.div(used.max(1)).toVar();
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
-      const wanted: N = mix(float(DAY_KEY), mix(float(NIGHT_KEY[0]), float(NIGHT_KEY[1]), G.street), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
+      const key: N = mix(mix(float(DAY_KEY), mix(float(NIGHT_KEY[0]), float(NIGHT_KEY[1]), G.street), G.night), float(CITY_KEY), OVERHEAD.mul(SKY.city));
+      const wanted: N = key.sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
       const lit: N = float(atomicLoad(this.bins.element(uint(BINS)))).toVar();
       const close: N = float(atomicLoad(this.bins.element(uint(BINS + 1)))).div(lit.max(1));

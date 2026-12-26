@@ -2,13 +2,15 @@ import type { Texture } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { Computed } from './computed';
-import type { Exposure } from './exposure';
+import { type Exposure, OVERHEAD } from './exposure';
 import { GREY } from './film';
 import { tap } from './screenPass';
 import { exp2, float, int, log2, luminance, mix, smoothstep, sqrt, texture, vec2, vec4 } from './tsl';
 
 /** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
 const HIGHLIGHTS = 0.62;
+/** At night from above streets are small and would be white. */
+const STREET_HIGHLIGHTS = 0.42;
 /** By day sun and shade stay apart. */
 const DAY_HIGHLIGHTS = 0.88;
 const SHADOWS = 0.82;
@@ -23,6 +25,8 @@ const SHADE = [0.8, -2] as const;
 /** Lamps, neon and glints shine through: stops above middle grey, and above what is around, where burning gives way and where hardly any is left. */
 const SHINING = [1.5, 3.5] as const;
 const APART = [1, 2.5] as const;
+/** Share of the burning they escape, and at night from above. */
+const SPARED = [0.85, 0.5] as const;
 /** Variations smaller than about this many stops count as detail. */
 const DETAIL = 1.1;
 
@@ -66,7 +70,7 @@ export class LocalExposure {
     const lift: N = exposure.held.mul(smoothstep(...SHADE, area)).toVar();
     area.addAssign(lift);
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
-    const burn: N = soft(area.sub(CEILING)).mul(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night)).mul(smoothstep(...SHINING, own.add(gain)).mul(smoothstep(...APART, own.sub(line.z))).mul(0.85).oneMinus());
+    const burn: N = soft(area.sub(CEILING)).mul(mix(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night), float(STREET_HIGHLIGHTS - 1), OVERHEAD)).mul(smoothstep(...SHINING, own.add(gain)).mul(smoothstep(...APART, own.sub(line.z))).mul(mix(float(SPARED[0]), float(SPARED[1]), OVERHEAD)).oneMinus());
     const dodge: N = soft(mix(float(DAY_FLOOR), float(FLOOR), G.night).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
     return exp2(burn.add(dodge).add(lift));
   }

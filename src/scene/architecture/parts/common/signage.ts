@@ -290,7 +290,7 @@ export function screen(w: MeshWriter, x0: number, y0: number, x1: number, y1: nu
   w.box(x0 - 0.05, y0 - 0.05, z, x1 + 0.05, y0, rim, 'k').box(x0 - 0.05, y1, z, x1 + 0.05, y1 + 0.05, rim, 'k').box(x0 - 0.05, y0, z, x0, y1, rim, 'ktb').box(x1, y0, z, x1 + 0.05, y1, rim, 'ktb');
   w.surface(Mat.screen, 0xffffff, { glow, seed: screenSeed(programme, seed) }).rect(x0, y0, x1, y1, z + deep, [0, 0, 1, 1]);
   w.stream('detail').surface(Mat.darkMetal, 0x1c1f22).box(x0 - 0.05, y1 + 0.05, z, x1 + 0.05, y1 + 0.07, z + deep + 0.16, '');
-  face(w, x0, y0, x1, y1, z + deep + 0.02, screenLight(programme), glow, 0.25, { shadow: 0.4 });
+  face(w, x0, y0, x1, y1, z + deep + 0.02, screenLight(programme, Math.min(x1 - x0, y1 - y0)), glow, 0.25, { shadow: 0.4 });
 }
 
 /** Half-widths of a paper lantern against its height. */

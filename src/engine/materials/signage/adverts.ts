@@ -1,3 +1,5 @@
+import { Color, MathUtils } from 'three/webgpu';
+
 /** still: slow zoom. ripple: seen through moving water. cloth: blown silk. pulse: swims. water: two layers of light. */
 export const MOVES = ['still', 'ripple', 'cloth', 'pulse', 'water'] as const;
 
@@ -62,8 +64,15 @@ export const SCREEN_PROGRAMMES: readonly ScreenProgramme[] = ADVERTS.map((a) => 
 /** `seed` for Mat.screen that shows one programme; `rnd` (0..1) varies its timing. It survives rounding to a byte. */
 export const screenSeed = (programme: ScreenProgramme, rnd = 0.5): number => (SCREEN_PROGRAMMES.indexOf(programme) + 0.12 + rnd * 0.76) / SCREEN_PROGRAMMES.length;
 
-/** Colour of the light a programme sheds, sRGB. */
-export const screenLight = (programme: ScreenProgramme): number => ADVERTS[SCREEN_PROGRAMMES.indexOf(programme)]!.light;
+/** What a screen keeps of its brightness after dark: small and large ones, by their shorter side in metres. */
+export const SCREEN_NIGHT = [0.85, 0.16] as const;
+export const SCREEN_SIZES = [1.2, 2.6] as const;
+
+/** Colour of the light that a programme sheds after dark on a screen of `least` metres on its shorter side, sRGB. */
+export const screenLight = (programme: ScreenProgramme, least: number): number =>
+  tone.setHex(ADVERTS[SCREEN_PROGRAMMES.indexOf(programme)]!.light).multiplyScalar(MathUtils.lerp(...SCREEN_NIGHT, MathUtils.smoothstep(least, ...SCREEN_SIZES))).getHex();
+
+const tone = new Color();
 
 export const ADVERT_SIZE = 512;
 /** Lettering, two adverts to a layer. */
