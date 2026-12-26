@@ -69,8 +69,8 @@ const SELDOM = 0.25;
 /** Bare shoulders or arms: in rain only under a coat. */
 const BARE = new Set(['Construction_Male_04', 'Female_Adult_01', 'Female_Adult_03', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_20', 'Sports_Female_02']);
 const BALD = new Set(['Business_Male_04', 'Business_Male_07', 'Male_Adult_13', 'Male_Adult_14']);
-/** Share of those out in the rain who have a coat or a hood. */
-const COATED = 0.82;
+/** Share of those out in the rain who have a coat or a hood: a raincoat fits fewer of the women's bodies. */
+const COATED = { f: 0.64, m: 0.96 };
 /** Coats, hoods and robes that need nothing over them. */
 const THEIR_OWN = new Set(['coat', 'padded', 'hooded', 'veiled']);
 /** Whether somebody would rather be indoors in this weather: in the rain with bare arms, or in nothing against it; in dry weather with their hood up. */
@@ -115,7 +115,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const r = new Rng(Math.floor(seed * 1e9) + 11);
   const share = part === 'walker' ? COMMON : PARTS[part];
   const free = part === 'walker' || part === 'resident';
-  const weights = weightsOf(avatars, share, (habit * 7) % 1 < 0.5 ? 'f' : 'm', rainy, part === 'walker' ? (habit * 31) % 1 < COATED : null);
+  const theirs = (habit * 7) % 1 < 0.5 ? 'f' : 'm';
+  const weights = weightsOf(avatars, share, theirs, rainy, part === 'walker' ? (habit * 31) % 1 < COATED[theirs] : null);
   let left = r.next() * weights.reduce((a, b) => a + b, 0);
   const drawn = Math.max(0, weights.findIndex((w) => (left -= w) < 0));
   const named = avatars.findIndex((a) => a.name === body);

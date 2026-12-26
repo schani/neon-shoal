@@ -11,8 +11,8 @@ const TOGETHER = 7;
 const SIBLINGS = 22;
 /** Nor, if it can be helped, is the same head seen twice within these, and how ill it fits in there. */
 const HEADS = [
-  [20, 4],
-  [40, 2],
+  [26, 8],
+  [40, 1],
 ] as const;
 /** Nor is the same bag seen twice within this. */
 const BAGS = 60;
