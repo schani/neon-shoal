@@ -68,7 +68,7 @@ export const screenSeed = (programme: ScreenProgramme, rnd = 0.5): number => (SC
 export const SCREEN_NIGHT = [0.85, 0.16] as const;
 export const SCREEN_SIZES = [1.2, 2.6] as const;
 /** What a large one keeps when it is seen from afar, where it is small again, and between how many metres it changes. */
-export const SCREEN_FAR = 0.42;
+export const SCREEN_FAR = 0.48;
 export const SCREEN_REACH = [60, 140] as const;
 
 /** Colour of the light that a programme sheds after dark on a screen of `least` metres on its shorter side, sRGB. */
