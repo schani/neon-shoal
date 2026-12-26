@@ -1,10 +1,9 @@
 import { type Scene, Vector4 } from 'three/webgpu';
 import { cameraPosition, cos, float, Fn, If, instanceIndex, sin, smoothstep, storage, uint, uniform, uniformArray, uv, vec2, vec3 } from 'three/tsl';
-import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import type { N } from '../../nodes';
 import { hash22 } from '../../sky/noise';
-import { caught, crownCorner, crownShape, crownVaryings, FAINT, first, HIDDEN, inPicture, LAMPS, LASTS, lightMaterial, perDrop, ribbon, shine, smear, soaked, swarm, tent } from '../../weather/drops';
+import { crownCorner, crownShape, crownVaryings, FAINT, first, gleam, HIDDEN, inPicture, LASTS, lightMaterial, perDrop, ribbon, shine, SIGHT, smear, soaked, swarm, tent } from '../../weather/drops';
 import { CHANNELS, type Poser, Socket } from './poser';
 
 /** Umbrellas that shed water one drop at a time, the nearest first, and how near they have to be. */
@@ -26,7 +25,6 @@ export class BrollyWater {
 
   constructor(
     scene: Scene,
-    private readonly gi: RadianceVolume,
     private readonly poser: Poser,
   ) {
     this.mesh = swarm(this.material(), MOST * EACH);
@@ -86,12 +84,13 @@ export class BrollyWater {
         p.assign(cloth(j.x.mul(Math.PI * 2), j.y.sqrt()));
       });
       const { long, left } = smear(speed);
-      const line = ribbon(p, p.add(vec3(0, long, 0)), float(0.005), uv().y, uv().x.sub(0.5));
+      const line = ribbon(p, p.add(vec3(0, long, 0)), float(0.004), uv().y, uv().x.sub(0.5));
       const shown: N = channel(6).w.greaterThan(0.9).and(falling.greaterThan(0.5).or(since.greaterThanEqual(0).and(since.lessThan(LASTS)))).and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {
-        lit.assign(caught(this.gi, p.add(vec3(0, 0.05, 0))).mul(this.strength).mul(smoothstep(LAMPS, LAMPS * 0.6, p.distance(cameraPosition))));
-        lit.mulAssign(falling.greaterThan(0.5).select(line.thin.min(1).mul(left).mul(1.7), float(0.7)));
+        const dist: N = p.distance(cameraPosition).toVar();
+        lit.assign(gleam(p).mul(this.strength).mul(smoothstep(SIGHT, SIGHT * 0.6, dist)).mul(smoothstep(1, 3, dist)));
+        lit.mulAssign(falling.greaterThan(0.5).select(line.thin.min(1).mul(left), float(0.7)));
       });
       tone.assign(lit);
       return shown.select(falling.greaterThan(0.5).select(line.clip, crownCorner(crown, p, since, k.lessThan(RIBS).select(float(1), float(0.55)), which, k.lessThan(RIBS).select(float(0.07), float(0)))), HIDDEN);

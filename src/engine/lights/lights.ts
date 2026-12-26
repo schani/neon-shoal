@@ -177,7 +177,7 @@ export class Lights {
     for (const l of [...this.lights, ...this.waiting]) {
       if (!l) continue;
       const k = NIT * LIFT * boost(l) * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range, hooded: l.kind === 'spot' && l.dir[1] < -0.5 });
     }
     return out;
   }

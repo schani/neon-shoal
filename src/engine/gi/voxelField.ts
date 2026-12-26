@@ -46,6 +46,7 @@ export class VoxelField {
   private readonly halves = new Uint16Array(RUN * 4);
   private readonly sum = new Float32Array(BRICK ** 3 * 4);
   private readonly lamps = new Float32Array(BRICK ** 3);
+  private readonly hoods = new Float32Array(BRICK ** 3);
 
   constructor(private readonly renderer: WebGPURenderer) {
     this.surface.name = 'gi.surface';
@@ -151,6 +152,7 @@ export class VoxelField {
     const { sum, halves } = this;
     sum.fill(0);
     this.lamps.fill(0);
+    this.hoods.fill(0);
     this.lit[b] = this.head[b]! < 0 ? 0 : 1;
     for (let i = this.head[b]!; i >= 0; i = this.next[i]!) {
       const e = emitters[i]!;
@@ -162,6 +164,7 @@ export class VoxelField {
       const lum = (e.r + e.g + e.b) * k;
       if (e.mode !== 1) sum[s + 3]! += lum;
       if (e.reach) this.lamps[this.cell[i]!]! += lum * e.reach;
+      if (e.hooded) this.hoods[this.cell[i]!]! += lum;
     }
     for (let i = 0; i < BRICK ** 3; i++) {
       const s = i * 4;
@@ -172,7 +175,7 @@ export class VoxelField {
         continue;
       }
       for (let k = 0; k < 3; k++) halves[d + k] = DataUtils.toHalfFloat(Math.min(6e4, sum[s + k]!));
-      halves[d + 3] = DataUtils.toHalfFloat(Math.round((sum[s + 3]! / lum) * 31) + 32 * Math.min(31, Math.round(this.lamps[i]! / lum / REACH_STEP)));
+      halves[d + 3] = DataUtils.toHalfFloat((Math.round((sum[s + 3]! / lum) * 31) + 32 * Math.min(31, Math.round(this.lamps[i]! / lum / REACH_STEP))) * (this.hoods[i]! > lum / 2 ? -1 : 1));
     }
   }
 
@@ -286,7 +289,7 @@ export class VoxelField {
   }, { a: 'vec3', b: 'vec3', return: 'float' });
 }
 
-/** Packed in the alpha of `emission`: x share of light that ignores the hour, y metres within which surfaces take the light directly. */
-export const shares = (a: N): N => (vec2 as N)(a.mod(32), a.div(32).floor()).mul(vec2(1 / 31, REACH_STEP));
+/** Packed in the alpha of `emission`: x share of light that ignores the hour, y metres within which surfaces take the light directly. Below 0 where most of it comes from under hoods. */
+export const shares = (a: N): N => (vec2 as N)(a.abs().mod(32), a.abs().div(32).floor()).mul(vec2(1 / 31, REACH_STEP));
 
 const origin = (b: number): [number, number, number] => [(b % BRICKS_X) * BRICK, (Math.floor(b / BRICKS_X) % BRICKS_Y) * BRICK, Math.floor(b / (BRICKS_X * BRICKS_Y)) * BRICK];

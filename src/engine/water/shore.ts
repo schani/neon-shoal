@@ -1,4 +1,4 @@
-import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, StorageTexture, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, RedFormat, StorageTexture, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
 import { float, Fn, instancedArray, instanceIndex, int, ivec2, Loop, texture, textureLoad, textureStore, uint, uniform, uvec2, vec2, vec4 } from 'three/tsl';
 import type { N } from '../nodes';
 
@@ -8,6 +8,11 @@ export const MAP_SPAN = 288;
 const SIZE = 512;
 const TEXEL = MAP_SPAN / SIZE;
 const NONE = 1e4;
+/** Cells along a side of the map of shelter, and how many of them each looks around to every side: about 30 m. */
+const CELLS = 128;
+const AROUND = 14;
+/** Shares of water in that square from which swell gets in, and with which it has its full height. */
+const LEE = [0.25, 0.5] as const;
 
 const ROUND = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)] as const);
 
@@ -16,7 +21,7 @@ export const mapUv = (xz: N): N => xz.div(MAP_SPAN).add(0.5);
 
 /**
  * Distance to the nearest quay, found by jump flooding on the GPU whenever the land changes.
- * r: metres to land, negative inside. gb: direction away from land.
+ * r: metres to land, negative inside. gb: direction away from land. a: 0 in a basin → 1 where swell comes in from the sea.
  */
 export class Shore {
   readonly field = new StorageTexture(SIZE, SIZE);
@@ -25,6 +30,7 @@ export class Shore {
   /** Grows with every change. */
   version = 0;
   private readonly mask: DataTexture;
+  private readonly lee = new DataTexture(new Uint8Array(CELLS * CELLS).fill(255), CELLS, CELLS, RedFormat, UnsignedByteType);
   private readonly jump: N = (uniform as N)(1, 'int');
   private readonly seed: N;
   private readonly flood: readonly [N, N];
@@ -34,6 +40,8 @@ export class Shore {
     this.mask = new DataTexture(new Uint8Array(SIZE * SIZE), SIZE, SIZE, RedFormat, UnsignedByteType);
     this.mask.minFilter = this.mask.magFilter = LinearFilter;
     this.mask.needsUpdate = true;
+    this.lee.minFilter = this.lee.magFilter = LinearFilter;
+    this.lee.needsUpdate = true;
     this.field.type = HalfFloatType;
     this.field.generateMipmaps = true;
     this.field.minFilter = LinearMipmapLinearFilter;
@@ -87,7 +95,8 @@ export class Shore {
         const land: N = at(p).greaterThanEqual(0.5);
         const sign: N = land.select(float(-1), float(1));
         const far: N = s.x.greaterThan(NONE * 0.5);
-        textureStore(this.field, uvec2(p), far.select(vec4(200, 0, 0, 1), vec4(d.min(200).mul(sign), away.div(d.max(1e-3)).mul(sign), 1))).toWriteOnly();
+        const open: N = (texture(this.lee, vec2(p).add(0.5).div(SIZE)) as N).level(0).r;
+        textureStore(this.field, uvec2(p), far.select(vec4(200, 0, 0, 1), vec4(d.min(200).mul(sign), away.div(d.max(1e-3)).mul(sign), open))).toWriteOnly();
       })().compute(SIZE * SIZE);
     this.resolve = [finish(buffers[0]), finish(buffers[1])];
     this.solve();
@@ -115,7 +124,27 @@ export class Shore {
     b.z = ((z0 + z1) / 2) * TEXEL - MAP_SPAN / 2;
     b.hx = Math.max(0, ((x1 - x0) / 2) * TEXEL + 4);
     b.hz = Math.max(0, ((z1 - z0) / 2) * TEXEL + 4);
+    this.shelter(mask);
     this.solve();
+  }
+
+  private shelter(mask: Uint8Array): void {
+    // Land in all cells above and to the left.
+    const W = CELLS + 1;
+    const sums = new Uint32Array(W * W);
+    for (let z = 0; z < CELLS; z++)
+      for (let x = 0, row = 0; x < CELLS; x++) {
+        if (mask[(z * SIZE + x) * (SIZE / CELLS)]! >= 128) row++;
+        sums[(z + 1) * W + x + 1] = sums[z * W + x + 1]! + row;
+      }
+    const lee = this.lee.image.data as Uint8Array;
+    for (let z = 0; z < CELLS; z++)
+      for (let x = 0; x < CELLS; x++) {
+        const [x0, x1, z0, z1] = [Math.max(0, x - AROUND), Math.min(CELLS, x + AROUND + 1), Math.max(0, z - AROUND) * W, Math.min(CELLS, z + AROUND + 1) * W];
+        const land = sums[z1 + x1]! - sums[z1 + x0]! - sums[z0 + x1]! + sums[z0 + x0]!;
+        lee[z * CELLS + x] = 255 * MathUtils.smoothstep(1 - land / (2 * AROUND + 1) ** 2, ...LEE);
+      }
+    this.lee.needsUpdate = true;
   }
 
   /** Whether there is water at a point or `reach` metres from it. */
@@ -143,6 +172,21 @@ export class Shore {
   distance(xz: N, level: N | number = 0): N {
     const outside: N = xz.abs().sub(MAP_SPAN / 2 - 1).max(0).length();
     return (texture(this.field, mapUv(xz)) as N).level(level).r.add(outside);
+  }
+
+  /** Share of the swell that gets to a place. */
+  open(xz: N): N {
+    const beyond: N = xz.abs().greaterThan(MAP_SPAN / 2).any();
+    return beyond.select(float(1), (texture(this.field, mapUv(xz)) as N).level(0).a);
+  }
+
+  openAt(x: number, z: number): number {
+    const lee = this.lee.image.data as Uint8Array;
+    const [u, v] = [(x / MAP_SPAN + 0.5) * CELLS - 0.5, (z / MAP_SPAN + 0.5) * CELLS - 0.5];
+    if (Math.max(Math.abs(x), Math.abs(z)) > MAP_SPAN / 2) return 1;
+    const at = (i: number, j: number) => lee[MathUtils.clamp(j, 0, CELLS - 1) * CELLS + MathUtils.clamp(i, 0, CELLS - 1)]! / 255;
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    return MathUtils.lerp(MathUtils.lerp(at(i, j), at(i + 1, j), u - i), MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), u - i), v - j);
   }
 
   /** Unit vector pointing out to sea. */
