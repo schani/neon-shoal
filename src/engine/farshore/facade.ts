@@ -299,7 +299,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     const closed: N = smoothstep(-12, 34, crowd.sub(P.y)).toVar();
     const open: N = closed.mul(-0.78).add(1).mul(smoothstep(-2, 12, P.y).mul(0.3).add(0.7)).toVar();
     const contrast: N = sculpted().toVar();
-    const light: N = skyIrradiance(nn).mul(open).mul(nn.xz.dot(brightSide()).mul(G.night.mul(0.2).add(0.6)).add(1)).mul(contrast.x).toVar();
+    const light: N = skyIrradiance(nn).mul(open).mul(nn.xz.dot(brightSide()).mul(G.night.mul(0.2).add(0.6)).add(1)).mul(contrast.x).mul(mix(float(1), smoothstep(520, 700, far).mul(-0.45).add(1), G.night)).toVar();
     const L: N = G.sunDir;
     const facing: N = nn.dot(L).max(0).toVar();
     const direct: N = vec3(0).toVar();
@@ -337,7 +337,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     const lit: N = glow.mul(lights).mul(SKY.dust.mul(-0.35).add(0.58)).toVar();
 
     // Air: masses pale by day and sink into the dark by night; lights carry further.
-    const beyond: N = far.sub(CLEAR).max(0).div(DEEP - CLEAR).pow(2).mul(exp(P.y.max(0).div(-LOW)).mul(2).add(0.6));
+    const beyond: N = far.sub(CLEAR).max(0).div(DEEP - CLEAR).pow(2).mul(exp(P.y.max(0).div(-LOW)).mul(G.night.mul(1.2).add(2)).add(G.night.mul(-0.45).add(0.6)));
     const kept: N = exp(beyond.mul(SKY.haze.min(0.4).mul(0.7).add(dusk().mul(0.5)).add(G.night.mul(0.1)).add(0.25)).negate()).toVar();
     const seen: N = mix(distantHaze(clouds, V, cityGlow(noise, V)).mul(shallow(far)), color, kept).add(lit.mul(kept.sqrt())).toVar();
     // Not in the sea's mirror, whose eye is under water.
