@@ -1,13 +1,15 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Walkers } from '../src/engine/actors/people/walkers';
 import { blocked, decodeTown, LEVELS, levelTop } from '../src/model';
+import { boneOf, clips, info, posed, skinned, triangles } from './posed';
 import { G, grid, quarter, Sim } from './sim';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
 interface Place {
   kind: 'roof' | 'balcony' | 'window';
-  x: number; y: number; z: number;
+  x: number; y: number; z: number; yaw: number;
+  wall: number;
 }
 const behind = (sim: Sim) => sim.life as unknown as {
   people: { people: { presence: number; helm: object | null }[]; throng: { alive: number }; crowd: { walkers: Walkers }; aloft: { places: Place[]; at: Int32Array; out: Float32Array; first: number; count: number } };
@@ -61,6 +63,28 @@ describe('above the streets', () => {
     const all = aloft.places;
     const close = all.filter((p, i) => all.some((q, j) => j < i && Math.abs(q.y - p.y) < 1 && Math.hypot(q.x - p.x, q.z - p.z) < 0.6));
     expect(close.length).toBeLessThan(all.length * 0.02);
+  });
+
+  it('at a window one looks out over the wall, which hides the feet', () => {
+    const [toes, chests]: number[][] = [[], []];
+    aloft.at.forEach((i, r) => {
+      const p = aloft.places[i];
+      if (p?.kind !== 'window') return;
+      const [who, g] = [aloft.first + r, w.gaits[aloft.first + r]!];
+      const rows = posed({ ...g, ...g.resting, act: clips[g.stand]!.name, clip: undefined, coat: 0 });
+      const before = (w.x[who]! - p.x) * Math.sin(p.yaw) + (w.z[who]! - p.z) * Math.cos(p.yaw);
+      let [toe, chest] = [-1, -1];
+      for (const v of new Set(triangles(info.avatars[g.avatar]!.lods[2]!.solid))) {
+        const [, y, z] = skinned(rows, v);
+        if (y < 0.2) toe = Math.max(toe, before + z - p.wall);
+        else if (y > 1.1 && !/arm|Arm|Hand|Finger|Head/.test(boneOf(v))) chest = Math.max(chest, before + z);
+      }
+      toes.push(toe);
+      chests.push(chest);
+    });
+    expect(toes.length).toBeGreaterThan(5);
+    expect(Math.max(...toes)).toBeLessThan(0.05);
+    expect(Math.min(...chests)).toBeGreaterThan(0);
   });
 
   it('rain sends some of them in, and nobody opens an umbrella indoors', () => {

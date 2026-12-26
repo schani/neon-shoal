@@ -114,6 +114,8 @@ export interface Tailor {
   leave(i: number): void;
   /** Whether they may stop somewhere: nobody stands about with their arms full. */
   stops(i: number): boolean;
+  /** How far before them their shoes reach when they stand. */
+  toes(i: number): number;
   /** They will stand somewhere, or walk on (-1): choose how. Neighbours have consecutive turns. */
   pose(i: number, pose: number, turn: number, x: number, z: number): void;
 }

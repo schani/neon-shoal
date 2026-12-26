@@ -25,6 +25,8 @@ const EACH = 96;
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
+/** How far shoes reach before somebody who stands, metres. */
+const TOES = { m: 0.26, f: 0.19 } as const;
 /** Colours and kinds tried for a bag before it is left at home. */
 const SHOPS = 10;
 
@@ -121,6 +123,11 @@ export class Wardrobe implements Tailor {
   stops(i: number): boolean {
     const { takes, stroll } = this.people[i]!;
     return !LADEN.has((takes ?? stroll).right);
+  }
+
+  toes(i: number): number {
+    const { avatar, size } = this.people[i]!.look;
+    return TOES[this.crowd.avatars[avatar]!.sex] * size;
   }
 
   couple(a: number, b: number, right: boolean): boolean {
@@ -221,7 +228,7 @@ export class Wardrobe implements Tailor {
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
     const brolly = rainy && carriesBrolly(look);
     const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, brolly);
-    return unlike(fits(at), turn, at === Pose.work ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
+    return unlike(fits(at), turn, at === Pose.work || at === Pose.sill ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -258,7 +265,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers ? 1 : rainy ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers || pose === Pose.sill ? 1 : rainy ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;

@@ -43,8 +43,8 @@ const LOOKS = [4, 16, 60] as const;
 /** Half as wide as somebody. */
 const HALF = 0.27;
 const SIDES = [[HALF, 0], [-HALF, 0], [0, HALF], [0, -HALF]] as const;
-/** Behind the glass that somebody leans out of. */
-const BACK = 0.06;
+/** Whoever leans out of a window stands at least this far behind the glass. */
+const BACK = 0.04;
 
 type Kind = keyof typeof TAKEN;
 
@@ -56,6 +56,8 @@ interface Place {
   z: number;
   yaw: number;
   pose: number;
+  /** How far the wall below a window stands out. */
+  wall: number;
   quarter: number;
   /** Taken when the share is above this; friends share theirs. */
   turn: number;
@@ -79,6 +81,8 @@ export class Aloft {
   private readonly going = new Uint8Array(ALOFT);
   /** 0 to 1: how far out they are. Below 0 they wait. */
   private readonly out = new Float32Array(ALOFT);
+  /** Metres from their place to the glass, so that no foot comes through the wall. */
+  private readonly back = new Float32Array(ALOFT);
   private wet = false;
   /** Rows nobody has, and whether there are fewer rows than people who should be out. */
   private free = ALOFT;
@@ -135,7 +139,7 @@ export class Aloft {
     const out: Place[] = [];
     const floors = new Map<string, Anchor[]>();
     const put = (a: Anchor, kind: Kind, turn: number, pose: number, yaw = facing(a.dx, a.dz)): number =>
-      out.push({ id: `${kind}:${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${Math.round(a.z * 10)}`, kind, x: a.x, y: a.y, z: a.z, yaw, pose, quarter: roomStyle(town.rooms[a.part]!), turn, mates: [] }) - 1;
+      out.push({ id: `${kind}:${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${Math.round(a.z * 10)}`, kind, x: a.x, y: a.y, z: a.z, yaw, pose, wall: a.size, quarter: roomStyle(town.rooms[a.part]!), turn, mates: [] }) - 1;
     let done = 0;
     for (const a of anchors) {
       if (++done % STRIDE === 0) yield;
@@ -146,7 +150,7 @@ export class Aloft {
         continue;
       }
       const r = hash(Math.round(a.x * 20), Math.round(a.z * 20), Math.round(a.y * 10));
-      put({ ...a, x: a.x - a.dx * BACK, z: a.z - a.dz * BACK }, 'window', r, Pose.sill);
+      put(a, 'window', r, Pose.sill);
     }
     for (const list of floors.values()) {
       if ((done += list.length) % STRIDE < list.length) yield;
@@ -214,7 +218,7 @@ export class Aloft {
     if (!this.free) return;
     const r = this.at.indexOf(-1);
     this.free--;
-    const { x, z, yaw, pose, quarter } = this.places[i]!;
+    const { kind, x, z, yaw, pose, quarter, wall } = this.places[i]!;
     const who = this.first + r;
     let [best, least] = [0, Infinity];
     for (let k = 0; k < TRIES && least; k++) {
@@ -228,6 +232,7 @@ export class Aloft {
     alike.put(who, x, z);
     [this.row[i], this.at[r], this.clear[r], this.stale[r], this.going[r]] = [r, i, 1, 0, 0];
     this.out[r] = out;
+    this.back[r] = kind === 'window' ? Math.max(BACK, tailor.toes(who) - wall) : 0;
     this.place(r);
     w.yaw[who] = yaw;
     w.still[who] = 1;
@@ -239,7 +244,7 @@ export class Aloft {
     const { walkers: w, first, places, at, out } = this;
     const { kind, x, y, z, yaw } = places[at[r]!]!;
     const left = 1 - smooth(0, 1, out[r]!);
-    const back = kind === 'roof' ? 0 : INDOORS[kind] * left;
+    const back = kind === 'roof' ? 0 : this.back[r]! + INDOORS[kind] * left;
     [w.x[first + r], w.y[first + r], w.z[first + r]] = [x - Math.sin(yaw) * back, y - (kind === 'roof' ? DOWN * left : 0), z - Math.cos(yaw) * back];
   }
 
