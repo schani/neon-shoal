@@ -11,6 +11,7 @@ import {
   LEVELS,
   levelBase,
   levelTop,
+  lived,
   outlineAt,
   roomHue,
   roomStyle,
@@ -28,7 +29,7 @@ import { buildingOf, leadOf } from './parts/common/variety';
 import { runOf } from './plan/run';
 import { doorsteps, type Footing, overStreet } from './floor';
 import { backs, floors, type Front, windows } from './outlook';
-import { floorsAt, Ground, isStreet, overhung } from './streetPlan';
+import { floorsAt, Ground, isStreet, type Lamp, lampsAt, overhung } from './streetPlan';
 import { STYLE_BUILDERS } from './styles';
 import { survey } from './underfoot';
 import { FILMS, NEONS, neonSuits, Uniques } from './uniques';
@@ -104,6 +105,11 @@ export class Architecture {
   private failed = false;
   /** `RoomCtx.homely` of the rooms as drawn. */
   private homely = 1;
+  /** `RoomCtx.lived` in thirds, per cell, and `DeckCtx.lamps`, per corner of the grid. */
+  private lived: ArrayLike<number>;
+  private lamps: Uint8Array;
+  /** Houses may have come or gone since. */
+  private moved = true;
   /** Wall offsets asked for since the last edit. */
   private readonly offsets = new Map<number, number>();
   private readonly neon = new Uniques(NEONS);
@@ -120,6 +126,8 @@ export class Architecture {
     private readonly town: Town,
   ) {
     const { grid } = town;
+    this.lived = new Uint8Array(grid.cellCount);
+    this.lamps = new Uint8Array(grid.vertCount);
     this.ground = new Ground(town, (c) => this.reserved.has(c * LEVELS), () => this.anchors('block'));
     this.rays = Array.from({ length: grid.cellCount * 4 });
     this.rings = Array.from({ length: grid.cellCount }, (_, c) => {
@@ -149,6 +157,7 @@ export class Architecture {
     this.machines = new Map(STYLE_BUILDERS.flatMap((style) => [...(style.machines?.(this.town) ?? [])]));
     for (const id of new Set([...machines.keys(), ...this.machines.keys()]))
       if (machines.get(id) !== this.machines.get(id)) for (const c of this.rings[Math.floor(id / LEVELS)]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(c * LEVELS + l);
+    this.moved = true;
     if (edits.length > MANY) {
       this.whole = true;
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
@@ -177,10 +186,21 @@ export class Architecture {
   }
 
   invalidateCells(cells: Iterable<number>): void {
+    this.moved = true;
     for (const c of cells) {
       for (let l = 0; l < LEVELS; l++) this.urgent.add(c * LEVELS + l);
       for (const n of this.rings[c]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(n * LEVELS + l);
     }
+  }
+
+  /** See who lives where, and mark the platforms that this changes. */
+  private settle(): void {
+    const { town, lived: before, lamps: lit } = this;
+    const { quads, cellCount } = town.grid;
+    this.lived = lived(town).map((v) => Math.round(v * 3));
+    this.lamps = lampsAt(town, this.lived);
+    this.moved = false;
+    for (let c = 0; c < cellCount; c++) if (before[c] !== this.lived[c] || [0, 1, 2, 3].some((k) => lit[quads[c * 4 + k]!] !== this.lamps[quads[c * 4 + k]!])) this.dirty.add(c * LEVELS);
   }
 
   /** Redraw what changed for up to `budget` milliseconds, rooms next to the edits first and one of them at least. Returns all cells that changed once nothing is left. */
@@ -192,6 +212,7 @@ export class Architecture {
       this.homely = now;
       for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= town.top(c); l++) if (l <= LOW || !town.has(c, l + 1)) this.dirty.add(c * LEVELS + l);
     }
+    if (this.moved) this.settle();
     const { near } = this;
     const redraw = (p: number, cells: Set<number>): void => {
       const cell = Math.floor(p / LEVELS);
@@ -443,10 +464,18 @@ export class Architecture {
     }
     for (let k = 0; k < 4; k++) for (let l = Math.max(1, level - 1); l <= level + 1; l++) mix(this.offset(cell, k, l) * 512);
     if (open || level <= LOW) mix(this.homely * 3);
+    if (level === 0) {
+      mix(this.lived[cell]!);
+      if (open) for (const lamp of this.lampsOf(cell)) mix(lamp);
+    }
     for (const u of [this.neon, this.films]) mix(u.key(cell * LEVELS + level));
     if (level === 0) for (const p of this.fronts(cell)) mix(this.rooms.get(p)?.feet ?? 0);
     mix(STYLE_BUILDERS[roomStyle(town.get(cell, level))]!.key?.(town, cell, level) ?? 0);
     return (a >>> 0) * 0x200000 + ((b >>> 0) & 0x1fffff);
+  }
+
+  private lampsOf(cell: number): Lamp[] {
+    return [0, 1, 2, 3].map((k) => this.lamps[this.town.grid.quads[cell * 4 + k]!] as Lamp);
   }
 
   /** The next room above an open one, or `LEVELS`. */
@@ -530,7 +559,7 @@ export class Architecture {
       w.stream('core').frame(ctx.cx, y, ctx.cz);
       w.signs.next = turn + TURNS * (2 + ((level * 7 + 5) % (STEPS - 2)));
       if (level === 0) {
-        style.deck(w, { ...ctx, edges, covered, headroom, reserved, ...this.pavement(cell) });
+        style.deck(w, { ...ctx, edges, covered, headroom, reserved, lamps: this.lampsOf(cell), ...this.pavement(cell) });
       } else {
         const roof = { ...ctx, y, edges, headroom, reserved };
         style.roof(w, roof);
@@ -641,6 +670,7 @@ export class Architecture {
       under,
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
+      lived: this.lived[cell]! / 3,
       neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
       film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, ...this.lookout(home, edge), suits: () => 0 }) ?? FILMS[0]!,
     };

@@ -3,12 +3,13 @@ import { DECK_Y, FLOOR_H, hash, type StyleId } from '../../../../model';
 import type { DeckCtx } from '../../context';
 import { footingOf } from '../../floor';
 import { overhung, type Post, postMayStand } from '../../streetPlan';
-import { characterAt, lamplightAt } from './character';
-import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
-import { FLUORESCENT, SODIUM, TUNGSTEN } from './lamps';
+import { characterAt, lamplightAt, stretchAt } from './character';
+import { DOCK_LAMPS, dress, LAMP_POSTS, LAMPS_IN, type LampLook, type LampState, TIMBER_LAMP } from './lampPosts';
+import { FLUORESCENT, MERCURY, SODIUM, TUNGSTEN } from './lamps';
 import type { Paving } from './paving';
 import { slackAt } from './shapes';
 import { perDistrict, spread } from './spread';
+import { pick } from './variety';
 
 type V3 = readonly [number, number, number];
 
@@ -43,12 +44,17 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
   const walls: (V3 | null)[] = [];
   const hooks = [0, 1, 2, 3].map((k): V3 | null => {
     const v = corner(k);
-    const post = overhung(c.town, v) ? null : plan.post(k);
+    const post = c.lamps[k] && !overhung(c.town, v) ? plan.post(k) : null;
     const wall = plan.wall(k);
     walls.push(wall && wall.floors > 1 ? [wall.x, DECK_Y + 3.75 + hash(v, 8, 820) * 0.6, wall.z] : null);
     if (post) {
-      const { kind, state } = lamps.get(v)!;
-      const lamp = LAMP_POSTS[kind]!;
+      const [x, z] = [grid.verts[v * 2]!, grid.verts[v * 2 + 1]!];
+      const quiet = c.lamps[k] === 1;
+      // A handful of people have one that finds them home.
+      const home = quiet && c.lived > 0 && hash(v, 5, 820) < c.homely;
+      // Where nobody lives stand the harbour's own, all of a kind for a stretch.
+      const { kind, state } = quiet ? { kind: pick(DOCK_LAMPS[c.style], stretchAt(x, z, 70, 16)), state: 'lit' as const } : lamps.get(v)!;
+      const lamp = home ? TIMBER_LAMP : LAMP_POSTS[kind]!;
       const seed = hash(v, 2, 820);
       footFrame(w, post, v, lamp.lean);
       const hook = lamp.hook && w.point(0, lamp.hook, 0.14);
@@ -57,11 +63,12 @@ export function posts(w: MeshWriter, c: DeckCtx, p: Paving): void {
         w.push();
         // Quays keep their sodium: it carries through fog.
         const quay = vertCells[v]!.some((n) => !c.town.has(n, 0));
-        const draw = (o: MeshWriter) => lamp.draw(o, { seed, state, color: quay ? SODIUM : lamplightAt(c.style, grid.verts[v * 2]!, grid.verts[v * 2 + 1]!) });
+        const look: LampLook = home ? { seed, state: 'lit', color: TUNGSTEN, candela: 1800, glass: true } : { seed, state, color: quiet && stretchAt(x, z, 60, 13) > 0.5 ? MERCURY : quay ? SODIUM : lamplightAt(c.style, x, z) };
+        const draw = (o: MeshWriter) => lamp.draw(o, look);
         draw(w);
         w.pop();
         const at = { x: post.x, z: post.z, dx: post.oz, dz: -post.ox };
-        dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(f, at));
+        if (!quiet) dress(w, lamp, seed, TIDY.has(c.style), (f) => p.floor.put(f, at));
         p.floor.add(footingOf(w, draw), at);
       }
       if (wired && hook) return hook;
