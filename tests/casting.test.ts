@@ -74,3 +74,9 @@ it('in rain nearly all have something overhead, few are in a shirt, and nobody h
   expect(all.filter((s) => BARE.test(s.body.name) && !coated.includes(s)).length).toBe(0);
   expect(coated.filter((s) => BARE.test(s.body.name) && s.on.includes('clearCoat')).length).toBe(0);
 });
+
+it('nobody has straps over a veil, or over a hood that lies on the shoulders', () => {
+  const wrapped = [...strangers(true), ...strangers(false)].filter((s) => s.body.role === 'veiled' || s.body.name === 'Male_Adult_04');
+  expect(new Set(wrapped.map((s) => s.body.name)).size).toBeGreaterThan(1);
+  expect(wrapped.filter((s) => ['straps', 'sling'].some((p) => (s.on as readonly string[]).includes(p))).length).toBe(0);
+});

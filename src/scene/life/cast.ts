@@ -84,6 +84,8 @@ const THEIR_OWN = new Set(['coat', 'padded', 'hooded', 'veiled']);
 export const misplaced = ({ role, name }: Avatar, { rain }: Look, rainy: boolean, roll: number): boolean => (rainy ? !rain.includes('raincoat') && (BARE.has(name) || (!THEIR_OWN.has(role) && roll < 0.5)) : role === 'hooded');
 /** Those of them that come in any colour. */
 const LAYERED = new Set(['coat', 'padded']);
+/** Whether straps and slings fit over what somebody wears: not over a veil, nor a hood that lies on the shoulders. */
+const strappable = ({ role, name }: Avatar): boolean => role !== 'veiled' && name !== 'Male_Adult_04';
 /** Whether a raincoat fits over what somebody wears. */
 const coatable = ({ wear, hat, loose, role }: Avatar): boolean => wear.raincoat[0]![1] > 0 && !hat && !loose && role !== 'veiled';
 
@@ -138,9 +140,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   const rain: Piece[] = [];
   let hanging = false;
   if (free && !trade) {
-    const courier = part === 'walker' && role !== 'veiled' && !(rainy && bare) && r.chance(0.05);
-    // Straps and slings are not cut for a veil.
-    const veiled = role === 'veiled';
+    const straps = strappable(avatars[avatar]!);
+    const courier = part === 'walker' && straps && !(rainy && bare) && r.chance(0.05);
     if (courier) wears.push('crate', 'straps');
     else if (role === 'suit') {
       const bag = r.next();
@@ -150,7 +151,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
       else if (bag < 0.54) wears.push('slab', 'straps');
     } else {
       // Few put a coat on over straps.
-      const back = veiled || (rainy && coats && (bare || r.chance(0.85))) ? 1 : r.next();
+      const back = !straps || (rainy && coats && (bare || r.chance(0.85))) ? 1 : r.next();
       if (back < 0.18) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
       else if (back < 0.23) wears.push('sling');
       else if (back < 0.245) wears.push('guitar', 'straps');
