@@ -33,6 +33,7 @@ try {
   for (let i = 0; i <= Number(o.visits); i++) {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 800) ?? e.message));
+    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`[${m.type()}]`, m.text().slice(0, 800)));
     const cdp = await context.newCDPSession(page);
     const last = i === Number(o.visits);
     server.clear();

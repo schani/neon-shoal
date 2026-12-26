@@ -71,8 +71,8 @@ const FEW = 3;
 const DECODERS = Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 1));
 /** Usual width of small tiers. */
 const SMALL = 256;
-/** Milliseconds to wait for word of what earlier visits have put away. */
-const PATIENCE = 400;
+/** How often to wait 100 ms for word of what earlier visits have put away. A thread that is busy for long may miss it only once. */
+const PATIENCE = 15;
 /** Milliseconds after the first frames until what they took is put away for the next visit; most pixels of a picture's width that are, and bytes in one go. */
 const QUIET = 3000;
 const KEPT = 1024;
@@ -146,7 +146,10 @@ export class PictureQueue {
     void this.pantry?.ready.then(() => {
       for (const p of this.pictures) this.order(p);
     });
-    void Promise.race([this.pantry?.ready, new Promise((next) => setTimeout(next, PATIENCE))]).then(() => {
+    const patience = async (): Promise<void> => {
+      for (let i = 0; i < PATIENCE; i++) await new Promise((next) => setTimeout(next, 100));
+    };
+    void Promise.race([this.pantry?.ready, patience()]).then(() => {
       this.waited = true;
       this.pump();
     });
