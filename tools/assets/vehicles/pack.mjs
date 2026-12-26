@@ -3,8 +3,8 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { Coat } from '../../../src/engine/vehicles/coats.ts';
 
-/** Coats whose triangles carry a picture. */
-const PICTURED = new Set([Coat.decal, Coat.sign, Coat.screen, Coat.spin]);
+/** Coats whose triangles carry a picture, or say which window they are. */
+const PICTURED = new Set([Coat.decal, Coat.sign, Coat.screen, Coat.spin, Coat.void]);
 /**
  * A vertex: place (3 × int16, steps of `step`), coat, tone 0..127, normal folded into a square (2 × int16, 0..`FOLD`), openness,
  * edge and hollow 0..31, 0, uv (2 × uint16; without a picture, u is 1 on what is drawn up in flight).

@@ -219,7 +219,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   o.albedo = clamp(alb, vec3f(0.0), vec3f(0.85)); o.metal = metal; o.rough = clamp(sqrt(sqrt(r2 * r2 + lost * keep * (1.0 - level_))), 0.02, 1.0);
   o.ao = clamp(ao, 0.0, 1.0); o.f0 = mix(f0, o.albedo, metal); o.soft = k.soft; o.glow = vec3f(0);
   // Painted lamps, shades and lanterns: any plain surface may shine.
-  if (f.glow > 0.0) { o.glow = cGlow(alb, f.glow * f.glow * 32.0) * cBurn(e.night, 0.01) * (0.6 + 0.4 * nv); }
+  if (f.glow > 0.0) { o.glow = cGlow(alb, f.glow * f.glow * 32.0) * cBurn(e.night) * (0.6 + 0.4 * nv); }
   return o;
 }
 `,

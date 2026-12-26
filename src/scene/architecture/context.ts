@@ -62,6 +62,8 @@ export interface WallCtx extends RoomCtx {
   h: number;
   /** Clear distance to the wall opposite at this level, in coarse steps up to 16 m. */
   opposite: number;
+  /** It rises from the sea: no platform outside. */
+  seaside: boolean;
   /** How far this wall stands out of its lot; its frame has moved along. */
   offset: number;
   /** The storey below and the one above stand as far out. */

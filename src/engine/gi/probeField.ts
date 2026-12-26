@@ -24,6 +24,8 @@ export const MAX_DYNAMIC = 64;
 export const DYNAMIC_RANGE = 11;
 /** Metres above the water between which walls stop getting more light from lamps than those seem to give: the street glows, roofs stay dark. */
 const CLIMB = [7, 17] as const;
+/** How much more light sunlit fronts and streets throw into the shade than their colours would. */
+const BOUNCE = 1.6;
 /** How much more the air shows neon than physics allows. */
 const HAZE_NEON = 1;
 
@@ -130,7 +132,7 @@ export class ProbeField {
                 const edge: N = hit.sub(vec3(cell).add(0.5)).abs().toConst();
                 const n: N = edge.x.greaterThan(edge.y).and(edge.x.greaterThan(edge.z)).select(vec3(1, 0, 0), edge.y.greaterThan(edge.z).select(vec3(0, 1, 0), vec3(0, 0, 1))).mul(dir.sign().negate()).toConst();
                 const world: N = hit.mul(VOXEL).add(vec3(...VOX_MIN)).toConst();
-                light.assign(mix(s.rgb, vec3(GRIT), 0.1).mul(night).mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n)).add(texture3DLoad(this.lampLight, cell).rgb)));
+                light.assign(mix(s.rgb, vec3(GRIT), 0.1).mul(night).mul(this.irradiance(world, n).add(this.sunlight(world.add(n.mul(VOXEL * 0.8)), n).mul(BOUNCE)).add(texture3DLoad(this.lampLight, cell).rgb)));
                 Break();
               });
             });

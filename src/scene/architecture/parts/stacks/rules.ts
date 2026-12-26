@@ -29,8 +29,8 @@ const OPENINGS: Rules<Kind>['openings'] = {
 const HOMES = ['window', 'wide', 'pair', 'bath'] as const;
 /** Sixty years of tenants. What a kind of opening is not named in passes it by. */
 const EVENTS: readonly EventRule<Kind>[] = [
-  { what: 'bricked', as: 'alter', weight: 0.8, on: [...HOMES, 'oriel', 'fin'], by: { gone: 3, living: 0.4 } },
-  { what: 'boarded', as: 'alter', weight: 0.8, on: [...HOMES, 'oriel', 'fin', 'stair', 'ribbon'], by: { gone: 5, family: 0.4 } },
+  { what: 'bricked', as: 'alter', blind: true, weight: 0.8, on: [...HOMES, 'oriel', 'fin'], by: { gone: 3, living: 0.4 } },
+  { what: 'boarded', as: 'alter', blind: true, weight: 0.8, on: [...HOMES, 'oriel', 'fin', 'stair', 'ribbon'], by: { gone: 5, family: 0.4 } },
   { what: 'filled', as: 'alter', weight: 1, on: ['window', 'wide'], by: { bath: 3, kitchen: 2, gone: 0 } },
   { what: 'enlarged', as: 'alter', weight: 2, on: ['window', 'bath'], grow: { sides: [0.05, 0.5], sill: [-0.35, 0.05], head: [0, 0.2] } },
   { what: 'reduced', as: 'alter', weight: 1.6, on: ['window', 'wide', 'pair'], grow: { sides: [-0.32, 0.02], sill: [0, 0.5] } },
@@ -40,13 +40,13 @@ const EVENTS: readonly EventRule<Kind>[] = [
   { what: 'film', as: 'alter', weight: 1.2, on: ['window', 'wide', 'fin', 'oriel', 'ribbon'], by: { bed: 1.6, gone: 0.3 } },
   { what: 'refitted', as: 'alter', weight: 2, on: ['balcony', 'oriel', 'loggia', 'fin', 'ribbon', 'gallery'], grow: { sides: [-0.3, 0.2], sill: [0, 0.3], head: [-0.2, 0.18] } },
   { what: 'glazed', as: 'alter', weight: 6, on: ['balcony'] },
-  { what: 'tin', as: 'alter', weight: 2.4, on: ['balcony'] },
+  { what: 'tin', as: 'alter', blind: true, weight: 2.4, on: ['balcony'] },
   { what: 'half', as: 'alter', weight: 3, on: ['balcony'] },
   { what: 'mesh', as: 'alter', weight: 2, on: ['balcony'] },
   { what: 'closed', as: 'alter', weight: 3, on: ['loggia'], by: { gone: 0.4 } },
   { what: 'taken', as: 'alter', weight: 2.4, on: ['gallery', 'loggia'] },
   { what: 'barred', as: 'alter', weight: 1.8, on: ['gallery', 'loggia'], by: { old: 2 } },
-  { what: 'louvred', as: 'alter', weight: 1.2, on: ['ribbon'] },
+  { what: 'louvred', as: 'alter', blind: true, weight: 1.2, on: ['ribbon'] },
   { what: 'split', as: 'alter', weight: 1.6, on: ['ribbon'] },
   { what: 'opened', as: 'alter', weight: 1, on: ['dock'] },
   { what: 'chained', as: 'alter', weight: 1.4, on: ['dock'] },

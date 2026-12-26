@@ -271,6 +271,12 @@ export class Soundscape {
     }
   }
 
+  /** A relay for every floor of a house whose tubes come on, `beat` seconds apart. */
+  strike(floors: number, beat: number): void {
+    const { audio } = this.engine;
+    for (let i = 0; i < Math.min(floors, 8); i++) audio.play('popSpire', 'foley', { gain: 0.2, at: audio.now + 0.5 + i * beat, rate: 1.5 + 0.08 * i });
+  }
+
   cue(cue: Cue): void {
     const { audio } = this.engine;
     switch (cue) {
