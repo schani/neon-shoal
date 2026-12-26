@@ -86,6 +86,12 @@ const GIVES = 0.25;
 const OUTSIDE = 0.8;
 /** Metres in which bodies are looked for. */
 const NIGH = 1.6;
+/** Whoever is nearer to the camera than this, or in a street that it could see and no further than the second, keeps clear of everybody; the last is what that is worth once it has begun. */
+const AT_HAND = 16;
+export const WATCHED = 44;
+const LONGER = 6;
+/** Those further away than that move in longer steps. */
+const REMOTE = 80;
 export const K: Record<string, number> = (globalThis as unknown as { K: Record<string, number> }).K ??= { tight: 0.14, min: 0.36, faces: 1.6, jam: 1.3, creep: 0.5, stat: 0.45, slow: 1, wait: 1, gives: 0.25, leans: 0.3, shy: 0.35 };
 
 /**
@@ -127,8 +133,6 @@ export class Strides {
   readonly sidles: Uint8Array;
   /** No way on, however long they wait. */
   readonly stuck: Uint8Array;
-  /** Ticks between two steps, less one: 0 for whoever is watched. */
-  readonly rate: Uint8Array;
   /** How much faster than they like everybody walks. */
   haste = 1;
   /** Ways: stations by turns, how far off them their owner goes, and what is free on both sides. */
@@ -169,7 +173,10 @@ export class Strides {
   private readonly fromX: Float32Array;
   private readonly fromZ: Float32Array;
   private readonly fromYaw: Float32Array;
+  /** Ticks between two steps, less one; and when the last one was, and the next one is. */
+  private readonly rate: Uint8Array;
   private readonly begun: Int32Array;
+  private readonly over: Int32Array;
   private readonly soonX: Float32Array;
   private readonly soonZ: Float32Array;
   private readonly told: Int32Array;
@@ -197,7 +204,7 @@ export class Strides {
     this.nose = floats();
     this.face = floats().fill(NaN);
     [this.mode, this.coupled, this.stuck, this.rate, this.ends, this.tries, this.after, this.sidles, this.near] = Array.from({ length: 9 }, () => new Uint8Array(rows)) as [Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array];
-    [this.first, this.last, this.begun, this.told, this.next] = Array.from({ length: 5 }, () => new Int32Array(rows)) as [Int32Array, Int32Array, Int32Array, Int32Array, Int32Array];
+    [this.first, this.last, this.begun, this.over, this.told, this.next] = Array.from({ length: 6 }, () => new Int32Array(rows)) as [Int32Array, Int32Array, Int32Array, Int32Array, Int32Array, Int32Array];
     this.lead = new Int32Array(rows).fill(-1);
     [this.done, this.tried] = [new Float64Array(rows), new Float64Array(rows)];
   }
@@ -211,7 +218,7 @@ export class Strides {
     this.half[i] = 0.26;
     this.room[i] = 0.36;
     this.lead[i] = -1;
-    this.begun[i] = this.count;
+    this.begun[i] = this.over[i] = this.count;
     for (const a of [this.vx, this.vz, this.speed, this.wx, this.wz, this.spin, this.drift, this.jam, this.coupled, this.tries, this.stuck, this.right, this.back, this.rate, this.nose, ...this.beside]) a[i] = 0;
     this.left[i] = -1;
     this.clear(i);
@@ -219,7 +226,7 @@ export class Strides {
 
   /** They are gone. */
   drop(i: number): void {
-    this.watch(i, false);
+    this.near[i] = 0;
     this.mode[i] = Step.none;
     this.lead[i] = -1;
   }
@@ -241,13 +248,29 @@ export class Strides {
     this.low[p] = this.high[p] = NaN;
   }
 
-  watch(i: number, on: boolean): void {
-    if (on && !this.near[i]) this.out[i] = OUTSIDE;
-    this.near[i] = on ? 1 : 0;
+  /** How closely somebody is looked at, `away` metres from the camera; `level`: on the ground that the mesh knows. Tells whether they keep clear of everybody. */
+  regard(i: number, away: number, seen: boolean, inView: boolean, level = true): boolean {
+    const { near, rate } = this;
+    const on = level && (away < AT_HAND || (seen && away < WATCHED + (near[i] ? LONGER : 0)));
+    if (on && !near[i]) this.out[i] = OUTSIDE;
+    near[i] = on ? 1 : 0;
+    rate[i] = on || (inView && away < REMOTE) ? 0 : inView ? 1 : seen ? 3 : 15;
+    return on;
   }
 
-  watched(i: number): boolean {
-    return this.near[i] === 1;
+  /** Whether somebody takes a step in this tick, and seconds since the last one. */
+  due(i: number): boolean {
+    return this.count >= this.over[i]!;
+  }
+
+  since(i: number): number {
+    return (this.count - this.begun[i]!) * TICK;
+  }
+
+  /** Whether somebody stays where they are, if they turn there or not. */
+  rests(i: number): boolean {
+    const m = this.mode[i];
+    return m === Step.stand || (m === Step.turn && this.after[i] === Step.stand);
   }
 
   /** Somebody whom others move is there now. */
@@ -265,6 +288,7 @@ export class Strides {
   /** Sets off along the way laid out, and turns to it first if need be. */
   go(i: number): void {
     this.stuck[i] = this.jam[i] = this.tries[i] = 0;
+    this.out[i] = OUTSIDE;
     this.face[i] = NaN;
     this.locate(i, this.done[i]! + 1);
     this.off(i, Math.atan2(this.at.x - this.x[i]!, this.at.z - this.z[i]!), Step.walk);
@@ -290,6 +314,18 @@ export class Strides {
   /** Goes straight to a place close by and stays there, facing `yaw`. `sidles`: without turning. */
   reach(i: number, x: number, z: number, yaw: number, sidles = false): void {
     [this.markX[i], this.markZ[i], this.face[i], this.sidles[i], this.mode[i]] = [x, z, yaw, sidles ? 1 : 0, Step.reach];
+  }
+
+  /** Slows down and stands, wherever that is. */
+  halt(i: number): void {
+    this.mode[i] = Step.stand;
+    this.face[i] = NaN;
+  }
+
+  /** Turns on the spot. */
+  look(i: number, yaw: number): void {
+    this.face[i] = yaw;
+    this.turn(i, yaw, Step.stand);
   }
 
   private off(i: number, to: number, then: number): void {
@@ -332,7 +368,7 @@ export class Strides {
 
   /** Where somebody is by now, between the last tick and the next; `part` of the way from one to the other. */
   between(i: number, part: number, out: { x: number; z: number; yaw: number }): void {
-    const f = Math.min(1, (this.count - this.begun[i]! + part) / (this.rate[i]! + 1));
+    const f = Math.min(1, (this.count - this.begun[i]! - 1 + part) / Math.max(1, this.over[i]! - this.begun[i]!));
     out.x = this.fromX[i]! + (this.x[i]! - this.fromX[i]!) * f;
     out.z = this.fromZ[i]! + (this.z[i]! - this.fromZ[i]!) * f;
     out.yaw = this.fromYaw[i]! + wrap(this.yaw[i]! - this.fromYaw[i]!) * f;
@@ -340,17 +376,18 @@ export class Strides {
 
   /** A step of everybody. */
   tick(): void {
-    const { mode, near, count, rate, rows } = this;
+    const { mode, near, count, rate, rows, over, begun } = this;
     this.sort();
     for (let i = 0; i < rows; i++) if (near[i] && (i + count) % EVERY === 0 && (mode[i] === Step.walk || mode[i] === Step.wait)) this.plan(i);
     for (let i = 0; i < rows; i++) {
       const m = mode[i];
-      if (!m || m === Step.other || (!near[i] && (i + count) & rate[i]!)) continue;
+      if (!m || m === Step.other || count < over[i]!) continue;
       this.fromX[i] = this.x[i]!;
       this.fromZ[i] = this.z[i]!;
       this.fromYaw[i] = this.yaw[i]!;
-      this.begun[i] = count;
-      const h = near[i] ? TICK : TICK * (rate[i]! + 1);
+      begun[i] = count;
+      over[i] = count + rate[i]! + 1 - ((i + count) & rate[i]!);
+      const h = (over[i]! - count) * TICK;
       if (m !== Step.walk && m !== Step.follow) this.rest(i, h);
       else if (!near[i]) this.glide(i, h);
       else {
@@ -744,17 +781,20 @@ export class Strides {
       speed[i] = speed[g]!;
       yaw[i] = yaw[g]!;
     } else {
-      done[i] = Math.min(last[i]!, done[i]! + (pace[i]! * this.haste * h) / STATION);
+      const most = pace[i]! * this.haste;
+      const want = this.ends[i] ? Math.min(most, Math.sqrt(2 * STOPS * (last[i]! - done[i]!) * STATION) + 0.05) : most;
+      const v = speed[i]! + Math.max(-HARD * h, Math.min(EASY * h, want - speed[i]!));
+      done[i] = Math.min(last[i]!, done[i]! + (v * h) / STATION);
       this.first[i] = Math.max(this.first[i]!, Math.floor(done[i]!) - BEHIND, last[i]! - KEPT + 1);
       this.locate(i, done[i]!);
       [x[i], z[i]] = [at.x - at.tz * at.side, at.z + at.tx * at.side];
-      speed[i] = pace[i]! * this.haste;
-      yaw[i] = Math.atan2(at.tx, at.tz);
+      speed[i] = v;
+      yaw[i] = wrap(yaw[i]! + Math.max(-TURNS[1] * h, Math.min(TURNS[1] * h, wrap(Math.atan2(at.tx, at.tz) - yaw[i]!))));
       if (done[i]! >= last[i]!) {
         speed[i] = 0;
         if (this.ends[i]) {
           mode[i] = Step.stand;
-          if (!Number.isNaN(this.face[i]!)) yaw[i] = this.face[i]!;
+          if (!Number.isNaN(this.face[i]!)) this.look(i, this.face[i]!);
         }
       }
     }

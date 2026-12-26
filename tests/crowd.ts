@@ -68,7 +68,7 @@ function city(rain: number) {
     const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
     for (const end = time + seconds; time < end; time += 1 / 30) {
       sight.update(eye as never);
-      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) });
+      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { cast: [], beasts: [], carts: [] });
       wardrobe.update(eye, 1 / 30);
     }
   };

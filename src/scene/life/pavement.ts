@@ -75,8 +75,6 @@ export class Pavement {
   /** Places to stand, by cell. */
   readonly posts: Post[] = [];
   readonly postsAt: number[][];
-  /** See `pass`. */
-  readonly way = { x: 0, z: 0 };
 
   constructor(world: World, solids: readonly Solid[]) {
     const { town, nav, streets } = world;
@@ -166,25 +164,6 @@ export class Pavement {
   /** Metres past a side. */
   beyond(e: number, x: number, z: number): number {
     return x * this.nx[e]! + z * this.nz[e]! - this.off[e]!;
-  }
-
-  /** How what stands in a cell turns somebody who wants to go along (ux, uz), so many metres per second: `way` tells. */
-  pass(s: number, x: number, z: number, ux: number, uz: number, want: number): void {
-    const { way } = this;
-    way.x = way.z = 0;
-    for (const o of this.solids[s]!) {
-      const ox = x - o.x;
-      const oz = z - o.z;
-      const wide = o.r + 0.42;
-      const d2 = ox * ox + oz * oz;
-      if (d2 >= wide * wide) continue;
-      const d = Math.sqrt(d2) + 1e-3;
-      const deep = wide - d;
-      // Slide round on the side that leads on.
-      const round = (oz * ux - ox * uz > 0 ? 1 : -1) * Math.min(1, deep * 3) * want * 0.7;
-      way.x += (ox * deep * 4 + oz * round) / d;
-      way.z += (oz * deep * 4 - ox * round) / d;
-    }
   }
 
   /** Inside the cell, clear of walls, but for the one at side `but`, and of what stands there. */

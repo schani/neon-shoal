@@ -101,6 +101,16 @@ export class Ways {
     return true;
   }
 
+  /** Moves what lies before somebody out of the way of things, by as much as `from` says. */
+  skirt(i: number, from: (x: number, z: number) => readonly [number, number]): void {
+    const { bx, bz, last, done, ends } = this.strides;
+    for (let k = Math.floor(done[i]!) + 2; k <= last[i]! - ends[i]!; k++) {
+      const p = i * KEPT + (k & MASK);
+      const [x, z] = from(bx[p]!, bz[p]!);
+      [bx[p], bz[p]] = [bx[p]! + x, bz[p]! + z];
+    }
+  }
+
   /** Lays out what is left of a way once more, for somebody who comes into view or whose street has changed. False if there is no way. */
   mend(i: number): boolean {
     const { strides, mesh, points } = this;

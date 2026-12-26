@@ -5,7 +5,7 @@ import { createGrid, DECK_Y, demoTown, nodeCell, Town } from '../src/model';
 import { Ground } from '../src/scene/architecture/streetPlan';
 import { Pavement } from '../src/scene/life/pavement';
 import { Sight } from '../src/scene/life/sight';
-import { type Looker, Throng } from '../src/scene/life/throng';
+import { type Looker, type Others, Throng } from '../src/scene/life/throng';
 import { prepare, Walkmesh } from '../src/scene/life/walkmesh';
 import { World } from '../src/scene/life/world';
 
@@ -13,7 +13,7 @@ await prepare();
 
 const grid = createGrid();
 const view = { sees: () => true } as unknown as View;
-const nobody = { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) };
+const nobody: Others = { cast: [], beasts: [], carts: [] };
 const high = { x: 100, y: 120, z: 100 };
 
 function city(name: 'title' | 'first'): { town: Town; world: World; street: Pavement; walkers: Walkers; throng: Throng; sight: Sight; mesh: Walkmesh } {

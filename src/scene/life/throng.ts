@@ -7,7 +7,7 @@ import type { Point } from './motion';
 import { GOALS, type Pavement, Pose } from './pavement';
 import type { Sight } from './sight';
 import { Staging, type Troupe } from './staging';
-import { STATION, Step, Strides, TICK } from './strides';
+import { STATION, Step, Strides, TICK, WATCHED } from './strides';
 import type { Gaffer } from './tableau';
 import type { Walkmesh } from './walkmesh';
 import { Ways } from './ways';
@@ -22,12 +22,6 @@ export const BODY = 0.64;
 const REACH = 0.15;
 /** Metres of a way that are laid out ahead at least. */
 const LAID = 10;
-/** Whoever is nearer to the camera than this, or in a street that it could see and no further than the second, keeps clear of everybody; the last is what that is worth once it has begun. */
-const AT_HAND = 16;
-const WATCHED = 44;
-const LONGER = 6;
-/** Those further away than that move in longer steps. */
-const REMOTE = 80;
 /** Those nearer to the camera than this look around twice as often, those hand in hand from further off. */
 const CLOSE = 16;
 const HANDS = 30;
@@ -99,7 +93,7 @@ const STEADY = 0.3;
 /** Ticks a frame at most: beyond that time stands still. */
 const RUSH = 4;
 /** Rows for animals, for the player and for carts. */
-export const BEASTS = 16;
+const BEASTS = 16;
 const EXTRA = 1 + 4 * WHEELS.length;
 
 /** The walking player, or a camera at eye level: where they stand, and which way they look. */
@@ -108,12 +102,11 @@ export interface Looker extends Point {
   dz: number;
 }
 
-/** People and animals whom somebody else moves: they are walked around. `r`: half as wide as they are. */
+/** Who else is in the streets: the cast, animals, which are walked around, `r` half as wide as they are, and carts. */
 export interface Others {
-  count: number;
-  x: Float32Array;
-  z: Float32Array;
-  r: Float32Array;
+  cast: readonly Point[];
+  beasts: readonly (Point & { r: number })[];
+  carts: readonly Cart[];
 }
 
 /** 1 for somebody who does not belong where they are, see Tailor.meet. */
@@ -152,20 +145,20 @@ export class Throng implements Troupe {
   readonly pace: Float32Array;
   /** Metres to the middle of what they push before them, or 0. Filled by the tailor. */
   readonly load: Float32Array;
-  /** What everybody looks like: walkers, then the others. */
+  /** What everybody looks like: walkers, then the cast. */
   readonly alike: Lookalikes;
   alive = 0;
   /** Broad daylight. */
   day = true;
   street: Pavement | null = null;
-  /** Everybody on their feet: walkers, the others, the player, then carts. */
+  /** Everybody on their feet: walkers, the cast, animals, the player, then carts. */
   readonly strides: Strides;
   readonly ways: Ways;
   readonly post: Int32Array;
   readonly lead: Int32Array;
   taken = new Uint8Array(0);
   private world: World | null = null;
-  /** One past the last row of the walkers, and of the others who are people. */
+  /** One past the last row of the walkers, and of the cast. */
   private readonly size: number;
   private readonly others: number;
   private readonly rng = new Rng(90210);
@@ -251,9 +244,15 @@ export class Throng implements Troupe {
     this.lead = this.strides.lead;
     [this.load, this.lane, this.timer, this.steady, this.ground, this.feltX, this.feltZ] = [floats(), floats(), floats(), floats(), floats(), floats(), floats()];
     [this.cell, this.into, this.came, this.then, this.post] = [rows(), rows(), rows(), rows(), rows()];
-    [this.state, this.goal, this.coupled, this.guides, this.fine, this.aside, this.homes, this.owed] = [bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes()];
+    [this.state, this.goal, this.coupled, this.guides, this.fine, this.homes, this.owed] = [bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes()];
+    this.aside = new Uint8Array(this.others);
     this.alike = new Lookalikes(n + others);
     walkers.ground = (i, x, z) => this.world!.ground.surface(x, walkers.y[i]!, z);
+  }
+
+  /** How far it is from the last tick to the next one. */
+  get part(): number {
+    return this.late / TICK;
   }
 
   /** Whether a row of the walkers is a person. */
@@ -483,12 +482,12 @@ export class Throng implements Troupe {
     this.tailor.leave(i);
     this.coupled[i] = w.seen[i] = 0;
     this.alive--;
-    if (this.guides[i]) this.part(i);
+    if (this.guides[i]) this.scatter(i);
     while (w.high && !state[w.high - 1]) w.high--;
   }
 
   /** Those who followed somebody go on by themselves. */
-  private part(i: number): void {
+  private scatter(i: number): void {
     this.guides[i] = 0;
     for (let j = 0; j < this.walkers.high; j++) if (this.lead[j] === i && this.state[j]) this.alone(j);
   }
@@ -643,7 +642,7 @@ export class Throng implements Troupe {
   }
 
   /** `goal`: how many should be out. `rain` makes them hurry. */
-  update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others, carts: readonly Cart[] = []): void {
+  update(dt: number, time: number, eye: Point, player: Looker | null, view: View, goal: number, rain: number, others: Others): void {
     const { street, walkers: w, inView, from, was, strides, staging } = this;
     if (!street || !street.count) return;
     this.frame++;
@@ -657,42 +656,44 @@ export class Throng implements Troupe {
     this.beside = player ? street.at(this.world!.town, player.x, player.z) : -1;
     this.looker = player;
     this.rain = rain;
-    this.carts = carts;
+    const carts = (this.carts = others.carts);
     strides.haste = 1 + rain * HURRY;
     if (cut) {
-      this.census(others);
+      this.census(others.cast);
       this.fillIn(goal, eye);
       if (player) staging.open(player, this.world!, this.day, rain, carts);
       this.opened = time;
     }
     staging.watch(player);
     if (time - this.opened < BLINK) this.tailor.change();
-    if (this.frame & 1) this.census(others);
+    if (this.frame & 1) this.census(others.cast);
     this.balance(goal, eye);
     this.late = Math.min(this.late + dt, TICK * RUSH);
-    for (; this.late >= TICK; this.late -= TICK) this.tick(eye, others);
+    for (; this.late >= TICK; this.late -= TICK) this.tick(eye, others.beasts);
     this.left += BEFORE;
     const known = time - was.time > MEMORY ? 0 : KNOWN;
     for (let i = 0; i < w.high; i++) if (this.state[i]) this.show(i, dt, time, eye, cut, known);
   }
 
   /** Everybody goes on by one tick. */
-  private tick(eye: Point, others: Others): void {
-    const { strides, size, looker, carts, walkers: w } = this;
-    const place = (i: number, x: number, z: number, half: number, room: number): void => {
-      if (Math.abs(x) > 1e3) return void (strides.mode[i] && strides.drop(i));
-      strides.place(i, x, z, half, room);
-    };
-    let i = size;
-    for (let j = 0; j < others.x.length; j++) place(i++, j < others.count ? others.x[j]! : Infinity, others.z[j]!, others.r[j]!, ELBOWS);
-    i = this.others + BEASTS;
-    place(i++, looker?.x ?? Infinity, looker?.z ?? 0, PLAYER, BERTH);
+  private tick(eye: Point, beasts: Others['beasts']): void {
+    const { strides, looker, carts, walkers: w } = this;
+    let i = this.others;
+    for (let j = 0; j < BEASTS; j++, i++) {
+      const o = beasts[j];
+      if (o && Math.abs(o.y - DECK_Y) < 1) strides.place(i, o.x, o.z, o.r, ELBOWS);
+      else strides.drop(i);
+    }
+    if (looker) strides.place(i, looker.x, looker.z, PLAYER, BERTH);
+    else strides.drop(i);
+    i++;
     for (let j = 0; i < strides.rows; j++)
       for (const o of WHEELS) {
         const c = carts[j];
-        place(i++, c ? c.x + c.dx * o : Infinity, c ? c.z + c.dz * o : 0, c ? c.half + 0.1 : 0, BERTH / 2);
+        if (c) strides.place(i++, c.x + c.dx * o, c.z + c.dz * o, c.half + 0.1, BERTH / 2);
+        else strides.drop(i++);
       }
-    for (let k = 0; k < w.high; k++) if (this.state[k] && !((k + strides.count) & strides.rate[k]!)) this.live(k, eye);
+    for (let k = 0; k < w.high; k++) if (this.state[k] && strides.due(k)) this.live(k, eye);
     strides.tick();
   }
 
@@ -701,13 +702,13 @@ export class Throng implements Troupe {
     const { strides, state, cell, timer, lead } = this;
     const { link, nx, nz, off } = this.street!;
     const [x, z] = [strides.x[i]!, strides.z[i]!];
-    const h = TICK * (strides.rate[i]! + 1);
+    const h = strides.since(i);
     for (let e = cell[i]! * 4, last = e + 4; e < last; e++)
       if (link[e]! >= 0 && x * nx[e]! + z * nz[e]! > off[e]!) {
         cell[i] = link[e]!;
         break;
       }
-    if (strides.rate[i] || !((i + strides.count) & 7)) this.regard(i, eye);
+    if (h > TICK || !((i + strides.count) & 7)) this.regard(i, eye);
     const there = strides.mode[i] === Step.stand;
     if (state[i] === State.stand) return this.idle(i, h);
     if (lead[i]! >= 0) {
@@ -725,14 +726,12 @@ export class Throng implements Troupe {
     const { strides, cell, inView, state } = this;
     const s = cell[i]!;
     const seen = this.sight.seen[s] === 1;
-    const away = Math.hypot(strides.x[i]! - eye.x, strides.z[i]! - eye.z, eye.y - DECK_Y - 1.7);
-    const on = away < AT_HAND || (seen && away < WATCHED + (strides.watched(i) ? LONGER : 0));
+    const away = Math.sqrt((strides.x[i]! - eye.x) ** 2 + (strides.z[i]! - eye.z) ** 2 + (eye.y - DECK_Y - 1.7) ** 2);
+    const on = strides.regard(i, away, seen, inView[s] === 1);
     if (!this.fine[i] && (seen || on)) {
       this.fine[i] = 1;
       if (state[i] !== State.stand && this.lead[i]! < 0 && !this.ways.mend(i)) this.stroll(i);
     }
-    strides.watch(i, on);
-    strides.rate[i] = on || (inView[s] && away < REMOTE) ? 0 : inView[s] ? 1 : seen ? 3 : 15;
     strides.nose[i] = this.load[i]!;
     strides.half[i] = this.load[i] ? TROLLEY : HIPS;
     strides.room[i] = ELBOWS + (this.walkers.open[i]! > 0.5 ? CANOPY : 0);
@@ -766,7 +765,7 @@ export class Throng implements Troupe {
     const { walkers: w, strides, spot, owed, cell, coupled, guides, lead, steady, looker, gazes } = this;
     const s = cell[i]!;
     const shown = this.inView[s] ? 2 : this.sight.seen[s] ? 1 : 0;
-    strides.between(i, this.late / TICK, spot);
+    strides.between(i, this.part, spot);
     [w.x[i], w.z[i], w.yaw[i]] = [spot.x, spot.z, spot.yaw];
     const away = dist(spot.x - eye.x, spot.z - eye.z);
     const enters = shown === 2 && w.seen[i]! < 2;
@@ -829,7 +828,7 @@ export class Throng implements Troupe {
   }
 
   /** Counts who is where. */
-  private census(others: Others): void {
+  private census(cast: Others['cast']): void {
     const { here, rests, cell, state, alike, walkers: w, size } = this;
     here.fill(0);
     rests.fill(0);
@@ -840,7 +839,7 @@ export class Throng implements Troupe {
       here[cell[i]!]!++;
       if (state[i] === State.stand || state[i] === State.seek) rests[cell[i]!]!++;
     }
-    for (let j = 0; j < Math.min(others.count, this.others - size); j++) if (Math.abs(others.x[j]!) < 1e3) alike.put(size + j, others.x[j]!, others.z[j]!);
+    cast.forEach((p, j) => alike.put(size + j, p.x, p.z));
   }
 
   /** How many a street should hold. */
@@ -948,7 +947,7 @@ export class Throng implements Troupe {
     const { strides, state, size, others } = this;
     let n = 0;
     strides.about(x, z, reach, (j) => {
-      if (j >= from && (j < size ? state[j] === State.stand : j < others)) n++;
+      if (j >= from && (j < size ? state[j] === State.stand : j < others && strides.mode[j] !== Step.walk && strides.mode[j] !== Step.follow)) n++;
     });
     return n;
   }
@@ -1028,7 +1027,7 @@ export class Throng implements Troupe {
   }
 
   /** Whoever stands takes a step aside for the player and for carts, and back later. */
-  private yields(i: number, at: { x: number; z: number; yaw: number }): void {
+  yields(i: number, at: { x: number; z: number; yaw: number }): void {
     const { strides, looker, aside, carts, street, world } = this;
     if (strides.mode[i] !== Step.stand) return;
     const [x, z] = [strides.x[i]!, strides.z[i]!];

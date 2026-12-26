@@ -207,7 +207,7 @@ export class Life {
     const looker = lookerOf(engine.camera, player);
     this.carts.update(dt, bustle, looker, view, contact, this.people);
     this.flybys.update(dt, bustle, looker, view, this.people);
-    this.people.update(dt, player, bustle, view, contact, [...this.boats.crew, ...this.carts.riders], this.carts.list);
+    this.people.update(dt, player, bustle, view, contact, [...this.boats.crew, ...this.carts.riders], [], this.carts.list);
     this.feature(dt);
     this.drones.update(dt, bustle);
     this.airship.update(dt, bustle);

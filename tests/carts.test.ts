@@ -84,7 +84,7 @@ describe('street traffic', () => {
     for (let t = 0; t < 120; t += 1 / 30) {
       sight.update(eye);
       carts.update(1 / 30, 4, looker, view, { add: () => {} } as unknown as ContactShadows, streets);
-      throng.update(1 / 30, t, eye, looker, view, 400, 0, { count: 0, x: new Float32Array(1), z: new Float32Array(1), r: new Float32Array(1) }, carts.list);
+      throng.update(1 / 30, t, eye, looker, view, 400, 0, { cast: [], beasts: [], carts: carts.list });
       if (t < 5) continue;
       for (const c of carts.list) {
         ridden++;

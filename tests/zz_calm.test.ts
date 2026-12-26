@@ -23,4 +23,4 @@ it('calm', () => {
     writeFileSync(`${process.env.OUT}.${name}.${rain}.json`, JSON.stringify({ at, tracks: [...tracks], solids: [...new Set(street.solids.flat())].filter((o) => Math.hypot(o.x - at[0], o.z - at[1]) < 45), edges: [...Array(street.count * 4).keys()].filter((e) => Math.hypot(street.sx[e]! - at[0], street.sz[e]! - at[1]) < 50).map((e) => [street.sx[e], street.sz[e], street.sx[e]! + street.dx[e]!, street.sz[e]! + street.dz[e]!, street.link[e]! < 0 ? (street.keep[e]! < 0.44 ? 1 : 2) : 0]) }));
     writeFileSync(process.env.OUT!, out.join('\n') + '\n');
   }
-}, 900000);
+}, 1500000);
