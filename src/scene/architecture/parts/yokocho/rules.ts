@@ -28,8 +28,8 @@ export const OPENINGS: Rules<Light>['openings'] = {
 
 const ROOMS = ['wide', 'lattice', 'small', 'tall'] as const;
 export const EVENTS: readonly EventRule<Light>[] = [
-  { what: 'planked', as: 'alter', weight: 1.2, on: [...ROOMS, 'strip', 'glass'], by: { gone: 5, family: 0.4 } },
-  { what: 'sheeted', as: 'alter', weight: 0.8, on: ['wide', 'small', 'vault'], by: { gone: 4 }, leaves: { mark: 'rust', width: [0.2, 0.5], length: [0.6, 1.8] } },
+  { what: 'planked', as: 'alter', blind: true, weight: 1.2, on: [...ROOMS, 'strip', 'glass'], by: { gone: 5, family: 0.4 } },
+  { what: 'sheeted', as: 'alter', blind: true, weight: 0.8, on: ['wide', 'small', 'vault'], by: { gone: 4 }, leaves: { mark: 'rust', width: [0.2, 0.5], length: [0.6, 1.8] } },
   { what: 'enlarged', as: 'alter', weight: 2, on: ['small', 'lattice', 'tall'], grow: { sides: [0.05, 0.4], sill: [-0.3, 0.05], head: [0, 0.16] } },
   { what: 'reduced', as: 'alter', weight: 1.8, on: ['wide', 'lattice', 'tall', 'strip', 'band', 'louvre'], grow: { sides: [-0.35, 0], sill: [0, 0.4], head: [-0.15, 0] } },
   { what: 'moved', as: 'alter', weight: 2, on: ['wide', 'lattice', 'small', 'vault', 'tall'], grow: { sides: [-0.35, 0.35], sill: [-0.22, 0.28], head: [-0.12, 0.2] } },
@@ -45,11 +45,11 @@ export const EVENTS: readonly EventRule<Light>[] = [
   { what: 'walled', as: 'alter', weight: 2, on: ['deck', 'glass', 'louvre'], grow: { sides: [-1.1, 0], sill: [0, 0], head: [-0.2, 0] } },
   { what: 'glassed', as: 'alter', weight: 2, on: ['deck'] },
   { what: 'rolled', as: 'alter', weight: 2, on: ['deck'], by: { gone: 0.4 } },
-  { what: 'shut', as: 'alter', weight: 1.2, on: ['deck', 'glass'], by: { gone: 5 } },
-  { what: 'dark', as: 'alter', weight: 1.2, on: ['landing'], by: { gone: 3 } },
+  { what: 'shut', as: 'alter', blind: true, weight: 1.2, on: ['deck', 'glass'], by: { gone: 5 } },
+  { what: 'dark', as: 'alter', blind: true, weight: 1.2, on: ['landing'], by: { gone: 3 } },
   { what: 'caged', as: 'alter', weight: 1.6, on: ['landing'] },
   { what: 'crates', as: 'alter', weight: 1.4, on: ['landing'] },
-  { what: 'shut', as: 'alter', weight: 1.8, on: ['vault'], by: { gone: 3 } },
+  { what: 'shut', as: 'alter', blind: true, weight: 1.8, on: ['vault'], by: { gone: 3 } },
   { what: 'half', as: 'alter', weight: 1.4, on: ['vault', 'band', 'lattice'] },
   { what: 'unbarred', as: 'alter', weight: 1.4, on: ['band'] },
   { what: 'rail', as: 'add', weight: 2.2, on: ['wide'], reach: 0.34 },

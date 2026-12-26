@@ -49,9 +49,9 @@ export class Craft {
     return this;
   }
 
-  /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight, levels before `whole` keep every corner. */
-  form(coat, mesh, { last = 1, tone, both = false, gear = false, whole = 1.5 } = {}) {
-    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, gear, whole, mesh: m });
+  /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight, levels before `whole` keep every corner, `first`: finest level that shows it, `edge`: how much of its paint is knocked off along edges. */
+  form(coat, mesh, { first = 0, edge = 1, last = 1, tone, both = false, gear = false, whole = 1.5 } = {}) {
+    for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, first, edge, last, tone, gear, whole, mesh: m });
     return this;
   }
 
@@ -142,7 +142,7 @@ export class Craft {
     const own = thinned.map((m, i) => pieces[i].copies && mill.wear(cut.indexOf(pieces[i]), [m])[0]);
     const wear = () =>
       mill.wear(cut.length, fine).forEach((worn, i) => {
-        const { tone, copies } = pieces[i];
+        const { tone, copies, edge = 1 } = pieces[i];
         if (copies) for (let k = 0; k < worn.length; k += 3) {
           const j = k % own[i].length;
           worn.set([Math.min(worn[k], own[i][j]), own[i][j + 1], max(worn[k + 2], own[i][j + 2])], k);
@@ -150,7 +150,7 @@ export class Craft {
         const p = fine[i].position;
         const each = p.length / 3 / (copies?.length ?? 1);
         fine[i].wear = new Float32Array((worn.length / 3) * 4);
-        for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1], worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], Math.floor(k / each)) : 0.5], k * 4);
+        for (let k = 0; k < worn.length / 3; k++) fine[i].wear.set([worn[k * 3], worn[k * 3 + 1] * edge, worn[k * 3 + 2], tone ? tone(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], Math.floor(k / each)) : 0.5], k * 4);
       });
     wear();
     for (const reach of [0.02, 0.05]) {
@@ -163,7 +163,7 @@ export class Craft {
     const grade = scale > 1 ? scale ** 0.6 : scale;
     const jobs = this.levels.flatMap(({ level, error, bend }) => {
       const e = error * grade * (level ? 1 : this.quick);
-      return pieces.flatMap((p, i) => (p.last < Math.floor(level) ? [] : [{ level, i, args: [fine[i], !p.solid && level < (p.whole ?? 1.5) ? 0 : level > 1 && level < 3 ? e * (p.blunt ?? 1) : e, bend] }]));
+      return pieces.flatMap((p, i) => (p.last < Math.floor(level) || p.first > level ? [] : [{ level, i, args: [fine[i], !p.solid && level < (p.whole ?? 1.5) ? 0 : level > 1 && level < 3 ? e * (p.blunt ?? 1) : e, bend] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
     return this.levels.map(({ level, error, shown = error }) => ({

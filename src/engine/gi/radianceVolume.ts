@@ -192,7 +192,7 @@ export class RadianceVolume {
     return this.glow.cone(pos, dir, roughness);
   }
 
-  /** Isotropic in-scattered light at a point in the air, for fog, rain and particles. */
+  /** Isotropic in-scattered light at a point in the air, for fog and particles. */
   inscatter(pos: N): N {
     return this.probes.air(pos).rgb;
   }

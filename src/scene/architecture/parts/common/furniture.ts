@@ -13,7 +13,7 @@ import { downlight, HALOGEN, LED } from './lamps';
 import type { Paving } from './paving';
 import { posts } from './posts';
 import { quayUse } from './quay';
-import { harbourLight, quayside } from './quayEdge';
+import { harbourLight, leftBehind, quayside } from './quayEdge';
 import { pitchesOf, type Side, STALL, stall } from './stalls';
 
 /** Districts with scooters at the kerb, and with street sweepers. */
@@ -161,6 +161,7 @@ function equip(w: MeshWriter, c: DeckCtx, p: Paving): void {
   const fill = FILL[c.covered && c.headroom < 9 ? 'passage' : c.style === 2 && (character === 'wide' || character === 'living') ? 'avenue' : character];
   const width = new Width(c, p);
   const sold = trade(w, c, width, fill);
+  for (let k = 0; k < 4; k++) if (c.edges[k] === 'open' && k !== sold) leftBehind(w, c, k);
   const taken = sold ?? works(w, c, p, width, fill);
   for (let k = 0; k < 4; k++) {
     if (c.edges[k] === 'open') place(w, c, k, width, fill, k === sold);

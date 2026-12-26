@@ -80,7 +80,7 @@ const BOX: FeatureRule<Kind> = { what: 'box', chance: 0.55, bays: [1, 2], storey
 const BAY: FeatureRule<Kind> = { what: 'recess', chance: 0.35, bays: [1, 2], storeys: [1, 2], share: 0.25, push: [-0.9, -0.5], inset: [0.02, 0.3] };
 const SHEETS: FeatureRule<Kind> = { what: 'sheets', chance: 0.75, width: [1.1, 3.4], storeys: [1, 3], share: 0.45, inset: [0, 0.9] };
 
-const rules = (zones: Choices<Zone>, features: readonly FeatureRule<Kind>[], altered = 0.55): Rules<Kind> => ({ openings: OPENINGS, door: 'door', zones: ways(...zones), corner: [0.02, 0.4], features: [...CLIMBS, ...features], events: EVENTS, altered });
+const rules = (zones: Choices<Zone>, features: readonly FeatureRule<Kind>[], altered = 0.55): Rules<Kind> => ({ openings: OPENINGS, door: 'door', zones: ways(...zones), corner: [0.02, 0.4], features: [...CLIMBS, ...features], events: EVENTS, night: 'night', altered });
 
 /** How each works divides its walls. */
 export const RULES: Record<Works, Rules<Kind>> = {
