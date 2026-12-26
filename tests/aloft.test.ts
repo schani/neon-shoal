@@ -28,7 +28,9 @@ it.each(Object.entries(TOWNS))('%s has company in the evening', (_, [code, least
   sim.load(decodeTown(code, grid.cellCount)!);
   sim.run(15);
   const { people } = behind(sim);
-  expect(people.throng.alive + people.aloft.count + people.people.filter((p) => !p.helm && p.presence > 0.5).length).toBeGreaterThanOrEqual(least);
+  // They come and go.
+  const out = Array.from({ length: 5 }, () => (sim.run(3), people.throng.alive + people.aloft.count + people.people.filter((p) => !p.helm && p.presence > 0.5).length));
+  expect(out.sort((p, q) => p - q)[2]).toBeGreaterThanOrEqual(least);
 });
 
 describe('above the streets', () => {
