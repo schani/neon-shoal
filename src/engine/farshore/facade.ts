@@ -6,7 +6,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import type { Clouds } from '../sky/clouds';
 import { hash21, hash33, tile } from '../sky/noise';
-import { brightSide, cityGlow, distantHaze, dusk, sculpted, shallow, skyRadiance } from '../sky/radiance';
+import { blueHour, brightSide, cityGlow, distantHaze, dusk, sculpted, shallow, skyRadiance } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
 import { HIGHEST, REACH, Skin, TALLEST } from './kit';
 import { NAMES } from './names';
@@ -18,6 +18,8 @@ const STEPS = [5, 12, 23, 40, 66, 105, 165] as const;
 const CLEAR = 470;
 const DEEP = 900;
 const LOW = 35;
+/** Depth of the night haze that lies on the bay itself and softens ships, moles and quays. */
+const BANK = 28;
 
 /** Metres over which clear day, night, mist, heavy rain and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
 const DAY = 3400;
@@ -341,8 +343,10 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
 
     // Air: masses pale by day and sink into the dark by night; lights carry further.
     const beyond: N = far.sub(CLEAR).max(0).div(DEEP - CLEAR).pow(2).mul(exp(P.y.max(0).div(-LOW)).mul(G.night.mul(1.2).add(2)).add(G.night.mul(-0.45).add(0.6)));
-    const kept: N = exp(beyond.mul(SKY.haze.min(0.4).mul(0.7).add(dusk().mul(0.5)).add(G.night.mul(0.1)).add(0.25)).negate()).toVar();
-    const seen: N = mix(distantHaze(clouds, V, cityGlow(noise, V)).mul(shallow(far)), color, kept).add(lit.mul(kept.sqrt())).toVar();
+    const high: N = exp(P.y.max(0).div(-BANK)).oneMinus().toVar();
+    const bank: N = smoothstep(240, 420, far).mul(high.oneMinus()).mul(smoothstep(0.5, 0.85, G.night)).mul(SKY.haze.min(0.4).mul(1.8).add(blueHour().mul(1.5)).add(0.25));
+    const kept: N = exp(beyond.mul(SKY.haze.min(0.4).mul(0.7).add(dusk().mul(0.5)).add(G.night.mul(0.1)).add(0.25)).add(bank).negate()).toVar();
+    const seen: N = mix(distantHaze(clouds, V, cityGlow(noise, V).mul(high), high.mul(0.08).add(0.012)).mul(mix(vec3(1), shallow(far), high)), color, kept).add(lit.mul(kept.sqrt())).toVar();
     // Not in the sea's mirror, whose eye is under water.
     If(cameraPosition.y.greaterThan(0), () => {
       const frame: N = fog.before(P).toVar();
