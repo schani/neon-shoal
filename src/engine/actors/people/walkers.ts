@@ -18,6 +18,9 @@ const share = (h: number, speech: number, clasp: number): number => (idle(h) ? s
 /** Goes on as before when they stop. */
 const same = (a: number, b: number): boolean => a === b && a !== Hold.clip;
 
+/** Where in a clip somebody is who goes round and round in it. */
+const frameOf = ({ fps, count }: Clip, time: number, rate: number, seed: number): number => (((time * fps * rate + seed * 977) % count) + count) % count;
+
 /** How a walker is built and moves; fixed until they change clothes. */
 interface Gait {
   avatar: number;
@@ -90,11 +93,23 @@ export class Walkers {
     return linked(right) || linked(left);
   }
 
-  /** Fill the channels a slot is posed from. */
+  /** Fill the channels a slot is posed from with where somebody is by now, and leave the rest as it was. */
+  carry(i: number, m: Float32Array, slot: number, clips: readonly Clip[], time: number): void {
+    const { walk, stand, seed } = this.gaits[i];
+    const k = slot * CHANNELS * 4;
+    m[k] = this.x[i];
+    m[k + 1] = this.y[i];
+    m[k + 2] = this.z[i];
+    m[k + 3] = this.yaw[i];
+    m[k + 9] = this.step[i] * clips[walk].count;
+    m[k + 11] = frameOf(clips[stand], time, 0.9 + seed * 0.2, seed);
+    m[k + 14] = frameOf(clips[m[k + 13]!], time, 1, seed);
+  }
+
+  /** Fill all of them. */
   write(i: number, m: Float32Array, slot: number, clips: readonly Clip[], time: number): void {
     const g = this.gaits[i];
     const k = slot * CHANNELS * 4;
-    const frames = (c: number, rate: number): number => ((time * clips[c].fps * rate + g.seed * 977) % clips[c].count + clips[c].count) % clips[c].count;
     const still = this.still[i];
     m[k] = this.x[i];
     m[k + 1] = this.y[i];
@@ -107,7 +122,7 @@ export class Walkers {
     m[k + 8] = g.walk;
     m[k + 9] = this.step[i] * clips[g.walk].count;
     m[k + 10] = g.stand;
-    m[k + 11] = frames(g.stand, 0.9 + g.seed * 0.2);
+    m[k + 11] = frameOf(clips[g.stand], time, 0.9 + g.seed * 0.2, g.seed);
     const legs = Math.max(still, this.short[i]);
     m[k + 12] = legs * legs * (3 - 2 * legs);
     // From one pair of arms to the other by way of none.
@@ -120,7 +135,7 @@ export class Walkers {
     const turn = Math.abs(1 - 2 * still);
     const speech = Math.abs(1 - 2 * says);
     m[k + 13] = clip;
-    m[k + 14] = frames(clip, 1);
+    m[k + 14] = frameOf(clips[clip], time, 1, g.seed);
     m[k + 15] = right ? share(pair.right, speech, this.clasp[i]) * (same(g.moving.right, g.resting.right) ? 1 : turn) : 0;
     m[k + 16] = holds(right, left);
     m[k + 17] = this.glance[i];

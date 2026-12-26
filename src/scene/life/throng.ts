@@ -149,10 +149,12 @@ const LACK = 1.2;
 /** Share of people who stand about when there is room, in the whole town and in one place. */
 const STANDING = 0.36;
 const RESTING = 0.42;
-/** Those nearer to the camera than this look around twice as often, those hand in hand from further off; those further away than that half as often. */
+/** Those nearer to the camera than this look around twice as often, those hand in hand from further off; those further away than that half as often, and those beyond the last half as often again, unless a frame takes longer than so many seconds. */
 const CLOSE = 16;
 const HANDS = 30;
 const REMOTE = 40;
+const DISTANT = 80;
+const LAGGING = 1 / 40;
 /** The ground underfoot is felt again after this much of the distance to the camera, at most so many metres. */
 const STEP = 0.015;
 const PACE = 0.3;
@@ -270,6 +272,7 @@ export class Throng {
   /** People that all streets together ask for. */
   private total = 1;
   private frame = 0;
+  private slow = false;
   private swept = 0;
   private carts: readonly Cart[] = [];
   private met = 0;
@@ -669,6 +672,7 @@ export class Throng {
     const { street, walkers: w, state, cell, heed, owed, heading, inView, vx, vz } = this;
     if (!street || !street.count) return;
     const frame = ++this.frame;
+    this.slow = dt > LAGGING;
     street.footway.spare = EXPLORED;
     this.carts = carts;
     const { seen } = this.sight;
@@ -1089,7 +1093,7 @@ export class Throng {
       break;
     }
     const away = dist(x - eye.x, z - eye.z);
-    this.heed[i] = away < (this.coupled[i] || this.guides[i] ? HANDS : CLOSE) ? 1 : away < REMOTE ? 3 : 7;
+    this.heed[i] = away < (this.coupled[i] || this.guides[i] ? HANDS : CLOSE) ? 1 : away < REMOTE ? 3 : away < DISTANT || this.slow ? 7 : 15;
     // Kerbs and camber, where one can tell.
     if (away < 60) {
       if (dist(x - feltX[i], z - feltZ[i]) > Math.min(PACE, away * STEP)) {
