@@ -7,9 +7,9 @@ import { PAGES } from './letters';
 import { SIGN_SIZE } from './pack';
 import { SIGN_LAYERS } from './signs';
 
-/** Metres that a sheet of signs is wide, and an LED wall. */
+/** Metres that a sheet of signs is wide, and a picture on an LED wall. */
 const SHEET = 8;
-const WALL = 6;
+const WALL = 8;
 
 /** Artwork of every sign with its light, the relief of letters, tubes and sheet metal with the alphabets behind it, the pictures of the LED walls, and the tubes of neon figures. */
 export class SignTextures {
