@@ -22,13 +22,14 @@
       #sign .lit { opacity: 0; }
       #sign .way { transform-origin: 0 0; transform: scaleX(var(--boot, 0)); transition: transform .5s cubic-bezier(.3, 0, .2, 1); }
       [data-ready] > #sign { display: none; }
-      #boot { position: fixed; z-index: 2; pointer-events: none; left: max(5.5vw, 1.5rem); right: 1.5rem; bottom: calc(max(9vh, 2rem) + 5rem); color: #b9b4a6; font: 500 15px/1.5 system-ui, sans-serif; transition: opacity .3s; }
+      #boot { position: fixed; z-index: 2; pointer-events: none; left: max(5.5vw, 1.5rem); right: 1.5rem; bottom: calc(max(9vh, 2rem) + 5rem); color: #b9b4a6; font: 500 15px/1.5 system-ui, sans-serif; }
       #boot p { margin: 0; max-width: 30em; text-wrap: balance; }
       #boot .fail { display: none; }
       [data-ready] #boot { opacity: 0; }
       [data-error] #boot .wait, [data-error] #sign .way { display: none; }
       [data-error] #boot .fail { display: block; }
-      [data-error] #boot, [data-error] #splash { opacity: 1; transition: none; }
+      [data-error] #boot, [data-error] #splash { opacity: 1; }
+      [data-error] #splash { transition: none; }
       [data-error] #ui { display: none; }
     </style>
   </head>
