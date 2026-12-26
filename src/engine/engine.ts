@@ -122,6 +122,8 @@ export class Engine {
     partCount: number,
     quality: Quality,
   ) {
+    // Once a frame, not for every picture drawn of it.
+    this.scene.matrixWorldAutoUpdate = this.scene.matrixAutoUpdate = false;
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
@@ -354,6 +356,7 @@ export class Engine {
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
+    this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
     if (++this.frames === FIRST) this.pictures.reveal();
     this.pipeline.endTiming(dt);
