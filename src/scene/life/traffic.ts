@@ -18,6 +18,10 @@ const STEEP = 0.35;
 const APRON = 9;
 const FITTINGS = 4;
 const HOVER = 6;
+/** Metres round the middle of a pad in which no room may stand higher, for a car to keep its distance on it. */
+const FREE = CLEAR + 2.7;
+/** How fast a car gets from where it is to its lane, 1/s. */
+const JOIN = 0.9;
 /** Metres above a surface, and from the camera, within which jets are seen to blow dust and wet off it. */
 const STIRS = 8.5;
 const SEEN = 70;
@@ -70,8 +74,9 @@ interface Car extends Point {
   side: number;
   lift: number;
   readonly pilot: Pilot;
-  /** Leftover of the last lane, fading out, so replanning never snaps. */
+  /** Leftover of the last lane, fading out, so replanning never snaps, and how fast it changes. */
   drift: Point;
+  drifting: Point;
   /** Where it has moved aside for the camera. */
   dodge: Point;
   /** Velocity. */
@@ -126,7 +131,7 @@ export class Traffic {
     const { chart, sky } = this;
     yield* sky.survey();
     // A pad that is hemmed in stays empty.
-    this.open(places.filter((a) => a.kind === 'pad' && sky.over(a.x, a.z, CLEAR + HALF_WIDTH) < a.y + FITTINGS));
+    this.open(places.filter((a) => a.kind === 'pad' && !sky.inside(a, FREE) && sky.over(a.x, a.z, CLEAR + HALF_WIDTH) < a.y + FITTINGS));
     const reach = CLEAR + HALF_WIDTH + 1;
     yield* chart.lookUp(sky, reach);
     const count = [0, 1, 1, 2, 3][tier]!;
@@ -153,10 +158,15 @@ export class Traffic {
     this.adopt(next);
   }
 
-  /** These pads can be used, and no others. */
+  /** These pads can be used, and no others: who stands on one of those leaves, and nobody lands there. */
   private open(pads: Anchor[]): void {
     this.pads = pads;
-    for (const c of this.cars) if (c.pad) c.pad = pads.find((p) => p.id === c.pad!.id) ?? null;
+    for (const c of this.cars) {
+      const pad = pads.find((p) => p.id === c.pad?.id);
+      if (pad) c.pad = pad;
+      else if (c.phase === 'parked') this.begin(c, 'depart');
+      else if (c.phase !== 'depart') c.pad = null;
+    }
   }
 
   private adopt(lanes: Lane[]): void {
@@ -168,7 +178,7 @@ export class Traffic {
       const { route } = lanes[c.lane]!;
       c.s = route.nearest(c.x, c.z);
       this.onLane(c, c.s, p);
-      if (c.phase === 'cruise') c.drift = { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z };
+      if (c.phase === 'cruise') this.join(c, p);
     }
   }
 
@@ -193,7 +203,7 @@ export class Traffic {
       if (d > best) [best, s] = [d, at];
     }
     const c: Car = {
-      craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, SIDE) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(0, 2.4), pilot: new Pilot(), ...zero(), drift: zero(), dodge: zero(), v: zero(),
+      craft, type, key: this.keys++, lane, s, speed: 0, cruise: type.cruise * rng.range(0.9, 1.12), side: rng.range(1, SIDE) * (rng.chance(0.5) ? 1 : -1), lift: rng.range(0, 2.4), pilot: new Pilot(), ...zero(), drift: zero(), drifting: zero(), dodge: zero(), v: zero(),
       yaw: 0, roll: new Spring(), pitch: new Spring(-LEAN), pad, phase: 'cruise', t: rng.range(5, 25), from: zero(), fv: zero(), leaving: false,
     };
     c.speed = c.cruise;
@@ -228,8 +238,8 @@ export class Traffic {
     const { cars, lanes, rng, engine } = this;
     const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.5 : 1;
     const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 1, 3, 4, 5][tier]! * share));
-    const buried = this.pads.filter((p) => this.sky.inside(p, 1));
-    if (buried.length) this.open(this.pads.filter((p) => !buried.includes(p)));
+    const free = this.pads.filter((p) => !this.sky.inside(p, FREE));
+    if (free.length < this.pads.length) this.open(free);
     const pads = this.pads.slice(0, 3);
     if (lanes.length) {
       if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
@@ -318,15 +328,17 @@ export class Traffic {
       c.s = (c.s + c.speed * dt) % route.length;
       this.onLane(c, c.s, p);
       this.avoid(c, p, dt);
-      const k = Math.exp(-dt * 0.9);
+      const left = Math.exp(-dt * JOIN);
       for (const a of ['x', 'y', 'z'] as const) {
-        c.drift[a] *= k;
+        const push = c.drifting[a] + JOIN * c.drift[a];
+        c.drift[a] = (c.drift[a] + push * dt) * left;
+        c.drifting[a] = push * left - JOIN * c.drift[a];
         c[a] = p[a] + c.drift[a] + c.dodge[a];
       }
       this.clear(c, (t) => {
         this.onLane(c, c.s + c.speed * t, p);
-        const k = Math.exp(-t * 0.9);
-        for (const a of ['x', 'y', 'z'] as const) p[a] += c.drift[a] * k + c.dodge[a];
+        const left = Math.exp(-t * JOIN);
+        for (const a of ['x', 'y', 'z'] as const) p[a] += (c.drift[a] + (c.drifting[a] + JOIN * c.drift[a]) * t) * left + c.dodge[a];
         return p;
       }, dt);
       if (c.pad) {
@@ -338,7 +350,8 @@ export class Traffic {
     else {
       // The pad is gone: back into the lane from wherever it is.
       this.onLane(c, c.s, p);
-      Object.assign(c, { phase: 'cruise', dodge: zero(), drift: { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z }, speed: 0 });
+      Object.assign(c, { phase: 'cruise', dodge: zero(), speed: 0 });
+      this.join(c, p);
     }
 
     // Attitude follows from the motion itself: nose along the path, roll from lateral pull, pitch from thrust.
@@ -365,6 +378,12 @@ export class Traffic {
     if (type.model === 'police') craft.alarm = ease(craft.alarm, hash(Math.floor(G.time.value / 40), c.key, 5) < 0.4 ? 1 : 0, 6);
   }
 
+  /** On to the lane, which is at `p`, from wherever it is. */
+  private join(c: Car, p: Point): void {
+    c.drift = { x: c.x - p.x, y: c.y - c.pilot.up - p.y, z: c.z - p.z };
+    c.drifting = zero();
+  }
+
   /** Fly as meant, or higher where the city comes too close. */
   private clear(c: Car, way: (t: number) => Point, dt: number): void {
     const { pad } = c;
@@ -385,7 +404,7 @@ export class Traffic {
     } else if (c.phase === 'parked' && c.t > 0) this.begin(c, 'depart');
     Object.assign(c, this.serving(c, pad, c.t));
     if (c.phase !== 'parked') this.clear(c, (t) => this.serving(c, pad, c.t + t), dt);
-    if (c.phase === 'depart' && c.t >= 9.2) Object.assign(c, { phase: 'cruise', s: this.exit(c, pad), drift: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
+    if (c.phase === 'depart' && c.t >= 9.2) Object.assign(c, { pad: this.pads.includes(pad) ? pad : null, phase: 'cruise', s: this.exit(c, pad), drift: zero(), drifting: zero(), dodge: zero(), speed: c.cruise, t: 26 + c.craft.seed * 40 });
   }
 
   /** Seconds until it hovers over its pad. */

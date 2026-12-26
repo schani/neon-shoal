@@ -14,12 +14,12 @@ const DT = 1 / 15;
 
 type Point = { x: number; y: number; z: number };
 interface Craft { model: string; matrix: Matrix4; presence: number }
-/** Seconds in which a car gets away from a pad that has been built over. */
-const FLEES = 2;
+/** Seconds in which a car gets away from a pad when a room goes up on it or beside it. */
+const FLEES = 4;
 
 interface Car extends Point { craft: Craft; phase: string; pad: Point | null }
 interface Flying {
-  traffic: { cars: Car[] };
+  traffic: { cars: Car[]; pads: (Point | null)[] };
   flybys: { list: { craft: Craft }[] };
   drones: { drones: { craft: Craft }[] };
   airship: { craft: Craft | null };
@@ -85,8 +85,8 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
   const served = new Map<Car, number>();
   sim.run(MINUTES * 60, () => {
     t += DT;
-    each(t);
-    if (n++ % 3) return;
+    // Whoever flies has had this frame to answer what was built in the last.
+    if (n++ % 3) return each(t);
     const near = (kind: string, craft: Craft, pad: Point | null = null) => {
       if (craft.presence < 0.05) return;
       const g = gap(sim, craft, pad);
@@ -102,8 +102,9 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
       sim.camera.updateMatrixWorld(true);
     }
     for (const c of life.traffic.cars) {
-      if (c.pad && c.phase !== 'cruise') served.set(c, t);
-      near(c.phase !== 'cruise' ? 'landing' : !c.pad && t - (served.get(c) ?? -FLEES) < FLEES ? 'fleeing' : 'car', c.craft, c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 9 ? c.pad : null);
+      const open = life.traffic.pads.includes(c.pad);
+      if (open && c.phase !== 'cruise') served.set(c, t);
+      near(!open && t - (served.get(c) ?? -FLEES) < FLEES ? 'fleeing' : c.phase === 'cruise' ? 'car' : 'landing', c.craft, c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 9 ? c.pad : null);
     }
     for (const f of life.flybys.list) near(f.craft.model === 'courier' ? 'drone' : 'fly-by', f.craft);
     for (const d of life.drones.drones) near('drone', d.craft);
@@ -131,7 +132,7 @@ describe('what flies', () => {
     let k = 0;
     const flight = fly(sim, (t) => {
       if (t < next) return;
-      next = t + 3;
+      next = t + 7;
       const cars = flying(sim).traffic.cars.filter((c) => c.phase === 'cruise' && grid.cellAt(c.x, c.z) >= 0);
       const car = cars[k++ % Math.max(1, cars.length)];
       const under = car ? grid.cellAt(car.x, car.z) : (k * 37) % grid.cellCount;

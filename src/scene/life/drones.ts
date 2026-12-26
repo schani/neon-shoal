@@ -110,7 +110,7 @@ export class Drones {
         Object.assign(d, { from: other, to: other, t: d.time });
       }
       // What has been built in its way it climbs over.
-      d.pilot.steer((s) => this.at(d, d.t + s), (p) => (Math.min(Math.hypot(p.x - d.from.x, p.z - d.from.z), Math.hypot(p.x - d.to.x, p.z - d.to.z)) < 2 ? 0 : this.sky.over(p.x, p.z, CLEAR) + CLEAR), dt);
+      d.pilot.steer((s) => this.at(d, d.t + s), (p) => (Math.min(Math.hypot(p.x - d.from.x, p.z - d.from.z), Math.hypot(p.x - d.to.x, p.z - d.to.z)) < 2 ? this.sky.roof(p) : this.sky.over(p.x, p.z, CLEAR) + CLEAR), dt);
       const { x, y: way, z } = this.at(d, d.t);
       const y = way + d.pilot.up + 1.6 + 0.1 * Math.sin(G.time.value * 2.3 + craft.seed * 30);
       if (d.t > d.time + 3 + craft.seed * 9) this.send(d);

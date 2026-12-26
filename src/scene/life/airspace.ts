@@ -8,6 +8,8 @@ const HALF = SIZE / 2;
 const FURNITURE = 2;
 /** Boxes looked at per step of a survey. */
 const STRIDE = 4000;
+/** Directions in which rooms are looked for. */
+const AROUND = 12;
 /** Nothing flies this low. */
 const LOW = 6;
 
@@ -84,13 +86,20 @@ export class Airspace {
     return top;
   }
 
-  /** Whether something `size` metres from its middle to its corners is in a room, or below one. */
-  inside({ x, y, z }: Point, size: number): boolean {
-    const r = size * Math.SQRT1_2;
-    return [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r]].some(([dx, dz]) => {
-      const cell = this.town.grid.cellAt(x + dx!, z + dz!);
-      return cell >= 0 && levelTop(this.town.top(cell)) > y;
-    });
+  /** Top of the rooms at a place. */
+  roof({ x, z }: Point): number {
+    const cell = this.town.grid.cellAt(x, z);
+    return cell < 0 ? 0 : levelTop(this.town.top(cell));
+  }
+
+  /** Whether a room reaches higher than a place, there or within `reach` metres. */
+  inside({ x, y, z }: Point, reach: number): boolean {
+    for (let i = 0; i <= 2 * AROUND; i++) {
+      const r = i ? (i > AROUND ? reach : reach / 2) : 0;
+      const a = (i / AROUND) * Math.PI * 2;
+      if (this.roof({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r }) > y) return true;
+    }
+    return false;
   }
 
   /** Heights along a way, `gap` metres apart, raised until they clear the city, and climbing no steeper than `steep`. */
