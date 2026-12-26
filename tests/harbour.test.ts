@@ -2,7 +2,9 @@ import { Vector3 } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Vehicle } from '../src/engine';
 import type { Track } from '../src/scene/life/fairway';
-import type { Pose } from '../src/scene/life/ship';
+import { HULLS } from '../src/scene/life/hulls';
+import { Rock } from '../src/scene/life/seaway';
+import { type Pose, Ship } from '../src/scene/life/ship';
 import { grid, room, Sim } from './sim';
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
@@ -58,4 +60,22 @@ it('leaves room at some of its steps for those who call, and lets them come alon
   const calls = boats.rounds.flatMap((r) => (r?.call ? [{ way: r.track.yaw(r.call.s), berth: r.call.lie.yaw }] : []));
   expect(calls.length).toBeGreaterThan(0);
   for (const { way, berth } of calls) expect(Math.cos(way - berth)).toBeGreaterThan(0.75);
+});
+
+it('rocks unevenly, slowly, and each hull in its own time', () => {
+  const rolls = [0.11, 0.37, 0.62, 0.9].map((seed) => {
+    const [rock, ship] = [new Rock(HULLS.sampan, seed), new Ship(HULLS.sampan.how)];
+    const all = Array.from({ length: 30 * 240 }, () => (rock.update(1 / 30, ship), rock.roll.value));
+    return all.slice(600);
+  });
+  const like = (a: readonly number[], b: readonly number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0) / Math.sqrt(a.reduce((sum, v) => sum + v * v, 0) * b.reduce((sum, v) => sum + v * v, 0));
+  for (const [i, roll] of rolls.entries()) {
+    const period = roll.length / roll.filter((v, k) => k && v >= 0 && roll[k - 1]! < 0).length;
+    expect(period / 30).toBeGreaterThan(2.7);
+    expect(period / 30).toBeLessThan(6);
+    // Five swings later it does something else.
+    const later = Math.round(period * 5);
+    for (let k = -30; k <= 30; k += 3) expect(like(roll.slice(later + k), roll.slice(0, roll.length - later - k))).toBeLessThan(0.65);
+    for (const other of rolls.slice(i + 1)) expect(Math.abs(like(roll, other))).toBeLessThan(0.4);
+  }
 });
