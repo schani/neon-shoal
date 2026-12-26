@@ -84,10 +84,13 @@ export class Airspace {
     return top;
   }
 
-  /** In a room, or below one. */
-  inside({ x, y, z }: Point): boolean {
-    const cell = this.town.grid.cellAt(x, z);
-    return cell >= 0 && levelTop(this.town.top(cell)) > y;
+  /** Whether something `size` metres from its middle to its corners is in a room, or below one. */
+  inside({ x, y, z }: Point, size: number): boolean {
+    const r = size * Math.SQRT1_2;
+    return [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r]].some(([dx, dz]) => {
+      const cell = this.town.grid.cellAt(x + dx!, z + dz!);
+      return cell >= 0 && levelTop(this.town.top(cell)) > y;
+    });
   }
 
   /** Heights along a way, `gap` metres apart, raised until they clear the city, and climbing no steeper than `steep`. */

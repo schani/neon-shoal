@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { Matrix4 } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,9 @@ const DT = 1 / 15;
 
 type Point = { x: number; y: number; z: number };
 interface Craft { model: string; matrix: Matrix4; presence: number }
+/** Seconds in which a car gets away from a pad that has been built over. */
+const FLEES = 2;
+
 interface Car extends Point { craft: Craft; phase: string; pad: Point | null }
 interface Flying {
   traffic: { cars: Car[] };
@@ -78,6 +81,8 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
   const streets = [...Array(grid.cellCount).keys()].filter((c) => sim.town.top(c) === 0);
   const out: Flight = { seconds: 0, closest: {}, close: [] };
   let [t, n] = [0, 0];
+  /** When a car was last on its way to or from a pad. */
+  const served = new Map<Car, number>();
   sim.run(MINUTES * 60, () => {
     t += DT;
     each(t);
@@ -86,7 +91,7 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
       if (craft.presence < 0.05) return;
       const g = gap(sim, craft, pad);
       out.closest[kind] = Math.min(out.closest[kind] ?? Infinity, g);
-      if (g < (kind === 'drone' ? 0.3 : CLEAR)) out.close.push(`${t.toFixed(1)} s: ${kind} ${craft.model}, ${g.toFixed(2)} m`);
+      if (g < (kind === 'drone' || kind === 'fleeing' ? 0.3 : CLEAR)) out.close.push(`${t.toFixed(1)} s: ${kind} ${craft.model}, ${g.toFixed(2)} m`);
     };
     // Every so often the viewer stands in another street, where cars come down low.
     if (n % 300 === 1) {
@@ -96,7 +101,10 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
       sim.camera.lookAt(x + Math.sin(n), DECK_Y + 1.7, z + Math.cos(n));
       sim.camera.updateMatrixWorld(true);
     }
-    for (const c of life.traffic.cars) near(c.phase === 'cruise' ? 'car' : 'landing', c.craft, c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 9 ? c.pad : null);
+    for (const c of life.traffic.cars) {
+      if (c.pad && c.phase !== 'cruise') served.set(c, t);
+      near(c.phase !== 'cruise' ? 'landing' : !c.pad && t - (served.get(c) ?? -FLEES) < FLEES ? 'fleeing' : 'car', c.craft, c.pad && Math.hypot(c.x - c.pad.x, c.z - c.pad.z) < 9 ? c.pad : null);
+    }
     for (const f of life.flybys.list) near(f.craft.model === 'courier' ? 'drone' : 'fly-by', f.craft);
     for (const d of life.drones.drones) near('drone', d.craft);
     if (life.airship.craft) near('airship', life.airship.craft);
@@ -105,16 +113,14 @@ function fly(sim: Sim, each: (t: number) => void = () => {}): Flight {
   return out;
 }
 
-const note = (name: string, f: Flight) => process.env.NOTE && appendFileSync(process.env.NOTE, `${name} ${f.seconds.toFixed(0)} car seconds, ${f.close.length} too close, ${JSON.stringify(f.closest)}, ${process.uptime()}\n${f.close.slice(0, 30).join('\n')}\n`);
 describe('what flies', () => {
   let sim: Sim;
   beforeAll(() => {
-    sim = skies((process.env.DEMO ?? 'formations') as 'formations');
+    sim = skies('formations');
   });
 
   it('keeps its distance in a city', () => {
     const flight = fly(sim);
-    note('still', flight);
     expect(flight.close).toEqual([]);
     expect(flight.closest.landing).toBeLessThan(20);
     expect(flight.seconds).toBeGreaterThan(MINUTES * 60 * 5);
@@ -133,7 +139,6 @@ describe('what flies', () => {
       const level = sim.town.top(cell) + 1;
       if (level < LEVELS) sim.edit([{ cell, level, to: room }]);
     });
-    note('grows', flight);
     expect(flight.close).toEqual([]);
     expect(flight.seconds).toBeGreaterThan(MINUTES * 60 * 5);
   });

@@ -126,8 +126,7 @@ export class Traffic {
     const { chart, sky } = this;
     yield* sky.survey();
     // A pad that is hemmed in stays empty.
-    this.pads = places.filter((a) => a.kind === 'pad' && sky.over(a.x, a.z, CLEAR + HALF_WIDTH) < a.y + FITTINGS);
-    for (const c of this.cars) if (c.pad) c.pad = this.pads.find((p) => p.id === c.pad!.id) ?? null;
+    this.open(places.filter((a) => a.kind === 'pad' && sky.over(a.x, a.z, CLEAR + HALF_WIDTH) < a.y + FITTINGS));
     const reach = CLEAR + HALF_WIDTH + 1;
     yield* chart.lookUp(sky, reach);
     const count = [0, 1, 1, 2, 3][tier]!;
@@ -152,6 +151,12 @@ export class Traffic {
       }
     }
     this.adopt(next);
+  }
+
+  /** These pads can be used, and no others. */
+  private open(pads: Anchor[]): void {
+    this.pads = pads;
+    for (const c of this.cars) if (c.pad) c.pad = pads.find((p) => p.id === c.pad!.id) ?? null;
   }
 
   private adopt(lanes: Lane[]): void {
@@ -223,6 +228,8 @@ export class Traffic {
     const { cars, lanes, rng, engine } = this;
     const share = G.hour.value > 1.5 && G.hour.value < 5.5 ? 0.5 : 1;
     const goal = Math.min(MAX - 3, Math.round(lanes.length * [0, 1, 3, 4, 5][tier]! * share));
+    const buried = this.pads.filter((p) => this.sky.inside(p, 1));
+    if (buried.length) this.open(this.pads.filter((p) => !buried.includes(p)));
     const pads = this.pads.slice(0, 3);
     if (lanes.length) {
       if (cars.length < goal + pads.length && rng.chance(dt * 1.5)) this.add(rng.int(lanes.length), null);
@@ -238,7 +245,7 @@ export class Traffic {
       // Anything that still ends up in front of the lens is gone before it fills it.
       const crowding = c.phase === 'cruise' && this.distance(c) < BERTH * type.room * 0.6;
       // Built in, however fast it climbed.
-      const lost = c.phase !== 'parked' && this.sky.inside(c);
+      const lost = this.sky.inside(c, 1.8);
       c.leaving ||= lost;
       craft.presence = lost ? 0 : Math.max(0, Math.min(1, craft.presence + (c.leaving || crowding ? -dt * 1.6 : dt * 0.7)));
       if (c.leaving && craft.presence === 0) {

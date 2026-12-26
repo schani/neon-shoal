@@ -104,7 +104,7 @@ export class Drones {
       }
       d.t += dt;
       // Built in: on to another roof, unseen.
-      const other = this.sky.inside(d) && this.pickRoof();
+      const other = this.sky.inside(d, 0.6) && this.pickRoof();
       if (other) {
         craft.presence = 0;
         Object.assign(d, { from: other, to: other, t: d.time });
