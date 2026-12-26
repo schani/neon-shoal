@@ -106,6 +106,7 @@ export class Life {
 
   private *after(news: Generator<void> | null): Generator<void> {
     if (news) yield* news;
+    this.animals.settle();
     yield* this.people.climb();
   }
 
@@ -211,7 +212,7 @@ export class Life {
     this.feature(dt);
     this.drones.update(dt, bustle);
     this.airship.update(dt, bustle);
-    this.animals.update(dt, player, view, contact);
+    this.animals.update(dt, player, view, contact, this.people.about, this.carts.list);
     contact.end();
     this.shine();
   }

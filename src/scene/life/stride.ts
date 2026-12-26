@@ -42,21 +42,28 @@ export function holdsOf(rig: Rig, lithe: number): Record<Pose, Hold> {
   const hocks = (front: number, back: number, arch: number): number => shoulderZ - rig.behind(front, back, arch) + foot - hindZ;
   return {
     stand: STAND,
-    sit: { ...STAND, front: 1.05, back: 0.33, arch: round, neck: -0.05, hindOut: 0.03, hindAhead: hocks(1.05, 0.33, round), hocks: 1, lift: -0.2, wrap: 0.85 },
-    lie: { ...STAND, front: 0.42, back: 0.32, arch: 0.1, neck: 0.1, foreOut: 0.02, foreAhead: shoulderZ - elbow + lower + hand * 0.9 - foreZ, arms: 1, hindOut: 0.12, hindAhead: hocks(0.42, 0.32, 0.1), hocks: 1, wrap: 0.5 },
-    loaf: { ...STAND, front: 0.42, back: 0.36, arch: 0.25, neck: 0.15, foreOut: -0.05, foreAhead: shoulderZ - elbow + lower * 0.5 - foreZ, tuck: 1, hindOut: 0.05, hindAhead: hocks(0.42, 0.36, 0.25), hocks: 1, wrap: 1 },
+    sit: { ...STAND, front: 1.05, back: 0.38, arch: round, neck: -0.05, hindOut: 0.03, hindAhead: hocks(1.05, 0.38, round), hocks: 1, lift: -0.2, wrap: 0.85 },
+    lie: { ...STAND, front: 0.42, back: 0.36, arch: 0.1, neck: 0.1, foreOut: 0.02, foreAhead: shoulderZ - elbow + lower + hand * 0.9 - foreZ, arms: 1, hindOut: 0.12, hindAhead: hocks(0.42, 0.36, 0.1), hocks: 1, wrap: 0.5 },
+    loaf: { ...STAND, front: 0.42, back: 0.39, arch: 0.25, neck: 0.15, foreOut: -0.05, foreAhead: shoulderZ - elbow + lower * 0.5 - foreZ, tuck: 1, hindOut: 0.05, hindAhead: hocks(0.42, 0.39, 0.25), hocks: 1, wrap: 1 },
     crouch: { ...STAND, front: 0.8, back: 0.86, neck: -0.25 },
     bow: { ...STAND, front: 0.46, lean: -0.1 * shoulder, neck: 0.35, foreOut: 0, foreAhead: 0.75 * lower, arms: 0.9, lift: 0.5 },
   };
 }
 
-/** The ground: height at a point near a height. */
-export type Surface = (x: number, y: number, z: number) => number;
+/** The ground. */
+export interface Surface {
+  /** At a point near a height. */
+  height(x: number, y: number, z: number): number;
+  /** How far beside a point a paw had better come down. */
+  beside(x: number, z: number): readonly [number, number];
+}
 
 interface Paw {
   /** Where it left the ground and where it comes down. */
   from: [number, number, number];
   to: [number, number, number];
+  /** Metres it goes out of its way for that, off an edge. */
+  aside: [number, number];
   /** Of the way between, 1 on the ground. */
   t: number;
   /** Seconds in the air. */
@@ -87,7 +94,7 @@ export class Stride {
   constructor(readonly rig: Rig, private readonly surface: Surface, private readonly lithe = 0) {
     this.holds = holdsOf(rig, lithe);
     this.held = { ...STAND };
-    this.paws = rig.homes.map(() => ({ from: [0, 0, 0], to: [0, 0, 0], t: 1, time: 1 }));
+    this.paws = rig.homes.map(() => ({ from: [0, 0, 0], to: [0, 0, 0], aside: [0, 0], t: 1, time: 1 }));
   }
 
   /** Stand somewhere at once, holding still in a pose. */
@@ -100,7 +107,7 @@ export class Stride {
     for (let i = 0; i < 4; i++) {
       const paw = this.paws[i]!;
       const [hx, hz] = this.home(i, x, z, yaw);
-      paw.to = [hx, this.surface(hx, y, hz), hz];
+      paw.to = [hx, this.surface.height(hx, y, hz), hz];
       paw.t = 1;
     }
     p.fore = (this.paws[0]!.to[1] + this.paws[1]!.to[1]) / 2;
@@ -120,11 +127,22 @@ export class Stride {
     return [x + u * c + v * s, z - u * s + v * c];
   }
 
+  /** The ground lies differently now. */
+  land(): void {
+    for (const { to } of this.paws) to[1] = this.surface.height(to[0], to[1], to[2]);
+    this.settle(0);
+  }
+
   /** Metres a paw is from where it belongs. */
   private off(i: number): number {
     const { pose: p } = this;
     const [x, z] = this.home(i, p.x, p.z, p.yaw);
     return hypot(x - this.paws[i]!.to[0], z - this.paws[i]!.to[2]);
+  }
+
+  /** Whether a paw stands on the ground. */
+  down(i: number): boolean {
+    return this.paws[i]!.t >= 1;
   }
 
   /** All paws are down and nothing changes any more. */
@@ -189,7 +207,10 @@ export class Stride {
         const ahead = (1 - paw.t) * paw.time + (going ? (period * duty) / 2 : 0);
         const yaw = p.yaw + w * ahead * 0.5;
         const [x, z] = this.home(i, p.x + sin(yaw) * v * ahead, p.z + cos(yaw) * v * ahead, p.yaw + w * ahead);
-        paw.to = [x, this.surface(x, p.y, z), z];
+        const nearer = 1 - Math.exp(-dt * 25);
+        this.surface.beside(x, z).forEach((v, k) => (paw.aside[k]! += (v - paw.aside[k]!) * nearer));
+        const [tx, tz] = [x + paw.aside[0], z + paw.aside[1]];
+        paw.to = [tx, this.surface.height(tx, p.y, tz), tz];
       }
     }
     this.settle(dt, trot, going ? period : 0);
@@ -197,6 +218,7 @@ export class Stride {
 
   private lift(paw: Paw, time: number): void {
     paw.from = [...paw.to];
+    paw.aside = [0, 0];
     paw.t = 0;
     paw.time = time;
   }
@@ -218,7 +240,7 @@ export class Stride {
         const [low, up] = [min(from[1], to[1]), max(from[1], to[1])];
         // Over an edge early, off it late.
         const edge = to[1] > from[1] ? ease(0, 0.45, t) : ease(0.55, 1, t);
-        y = max(mix(from[1], to[1], edge) + arc, this.surface(x, p.y, z) + arc * 0.5 * (up - low > 0.02 ? 1 : 0));
+        y = max(mix(from[1], to[1], edge) + arc, this.surface.height(x, p.y, z) + arc * 0.5 * (up - low > 0.02 ? 1 : 0));
         fold = sin(Math.PI * t ** 0.8) ** 1.5 * (hind ? 0.75 : 0.9);
       }
       p.paws[i * 3] = x;

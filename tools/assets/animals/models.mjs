@@ -1,4 +1,5 @@
-// Where the joints of each model are, in metres, standing on y = 0 and looking along +z; left is +x. Read off cuts through the meshes.
+// What there is to know about each model besides where its joints are.
+import { readFileSync } from 'node:fs';
 
 /** Bones and the bone each hangs from; rig.ts has the same list. */
 export const BONES = [
@@ -9,25 +10,17 @@ export const BONES = [
 ];
 export const BONE = Object.fromEntries(BONES.map(([n], i) => [n, i]));
 
-const mirror = (chain) => chain.map(([x, y, z]) => [-x, y, z]);
-const both = (chain) => [chain, mirror(chain)];
-
 /**
  * spine: pelvis, loin, chest, neck, head and the tip of the nose. fore: shoulder, elbow, wrist, knuckles and the tip of the toes, left then right. hind: hip, knee, hock, toes, tip.
  * tail: from its root to its tip. ears: root and tip. skull: its middle and radius. hair: metres on body, neck, head, legs, tail and ears.
  * nose: its middle, seen from the tip, and radius. eyes: of the left one x, y, the radius of the ball and of what shows of it, and how far it looks aside; or `painted`: x, y and radius of each in the picture.
  * whiskers: where they start on the left and their length. collar: how far up the neck, its width, thickness and how deep the hair around it is.
  */
-export const MODELS = {
+const TRAITS = {
   /** 3d modelling my cat: Fripouille. */
   frip: {
     withers: 0.27, tris: [6400, 2200, 560],
     source: { set: 'cat011', loose: true, skip: /eye|whisk/i, flip: true, yaw: 'long', head: -1 },
-    spine: [[0, 0.262, -0.1], [0, 0.272, -0.055], [0, 0.27, 0.02], [0, 0.262, 0.185], [0, 0.318, 0.262], [0, 0.297, 0.357]],
-    fore: both([[0.04, 0.215, 0.215], [0.034, 0.138, 0.184], [0.03, 0.042, 0.196], [0.029, 0.014, 0.214], [0.029, 0.008, 0.238]]),
-    hind: both([[0.034, 0.238, -0.085], [0.036, 0.152, -0.03], [0.028, 0.095, -0.132], [0.026, 0.016, -0.116], [0.025, 0.008, -0.08]]),
-    tail: [[0, 0.262, -0.135], [0, 0.238, -0.205], [0, 0.19, -0.262], [0, 0.135, -0.318], [0, 0.098, -0.366]],
-    ears: [[[0.043, 0.352, 0.292], [0.055, 0.385, 0.308]], [[-0.043, 0.352, 0.292], [-0.055, 0.385, 0.308]]],
     skull: [0, 0.322, 0.302, 0.06],
     nose: { at: [0, 0.002, -0.002], r: 0.008 },
     eyes: { at: [0.0228, 0.318, 0.34], r: 0.0115, rim: 0.0092, out: 0.3 },
@@ -39,11 +32,6 @@ export const MODELS = {
   kitten: {
     withers: 0.2, tris: [9000, 2200, 560],
     source: { set: 'cat305', yaw: 180, skip: /^material$/ },
-    spine: [[0, 0.15, -0.095], [0, 0.152, -0.06], [0, 0.152, -0.015], [0, 0.158, 0.05], [0, 0.198, 0.072], [0, 0.188, 0.157]],
-    fore: both([[0.045, 0.114, 0.054], [0.046, 0.074, 0.026], [0.048, 0.03, 0.033], [0.048, 0.011, 0.046], [0.048, 0.007, 0.063]]),
-    hind: both([[0.042, 0.126, -0.096], [0.047, 0.086, -0.076], [0.047, 0.053, -0.123], [0.048, 0.013, -0.114], [0.048, 0.007, -0.092]]),
-    tail: [[0, 0.178, -0.118], [0, 0.21, -0.138], [0, 0.237, -0.148], [0, 0.262, -0.142], [0, 0.284, -0.125]],
-    ears: [[[0.052, 0.24, 0.103], [0.058, 0.27, 0.117]], [[-0.052, 0.24, 0.103], [-0.058, 0.27, 0.117]]],
     skull: [0, 0.205, 0.1, 0.07],
     nose: { at: [0, -0.003, -0.002], r: 0.007 },
     eyes: { at: [0.0194, 0.1994, 0.14], r: 0.0088, rim: 0.0076, out: 0.2 },
@@ -54,17 +42,6 @@ export const MODELS = {
   doberman: {
     withers: 0.68, tris: [9000, 2400, 600],
     source: { set: 'dog029', yaw: 0, skip: /eyeClear/ },
-    spine: [[0, 0.55, -0.25], [0, 0.57, -0.17], [0, 0.57, -0.04], [0, 0.63, 0.19], [-0.008, 0.835, 0.295], [0.028, 0.79, 0.515]],
-    fore: [
-      [[0.085, 0.475, 0.235], [0.074, 0.335, 0.148], [0.079, 0.115, 0.157], [0.088, 0.035, 0.176], [0.093, 0.012, 0.218]],
-      [[-0.095, 0.475, 0.25], [-0.11, 0.335, 0.176], [-0.116, 0.115, 0.198], [-0.122, 0.035, 0.222], [-0.126, 0.012, 0.266]],
-    ],
-    hind: [
-      [[0.075, 0.5, -0.235], [0.098, 0.335, -0.222], [0.11, 0.195, -0.4], [0.125, 0.035, -0.365], [0.128, 0.012, -0.313]],
-      [[-0.075, 0.5, -0.25], [-0.094, 0.345, -0.285], [-0.072, 0.21, -0.47], [-0.078, 0.035, -0.485], [-0.083, 0.012, -0.436]],
-    ],
-    tail: [[0, 0.585, -0.32], [0, 0.585, -0.34], [0, 0.583, -0.357], [0, 0.58, -0.372], [0, 0.575, -0.388]],
-    ears: [[[0.032, 0.87, 0.305], [0.018, 0.965, 0.32]], [[-0.068, 0.87, 0.305], [-0.062, 0.965, 0.32]]],
     skull: [0, 0.83, 0.37, 0.09],
     nose: { at: [0, -0.004, -0.01], r: 0.036 },
     eyes: { painted: [[0.041, 0.841, 0.0085], [-0.032, 0.8375, 0.0085]] },
@@ -75,11 +52,6 @@ export const MODELS = {
   boxer: {
     withers: 0.6, tris: [9500, 2400, 600],
     source: { set: 'dog175', yaw: 0 },
-    spine: [[0, 0.46, -0.24], [0, 0.47, -0.16], [0, 0.475, -0.04], [0, 0.58, 0.16], [0, 0.755, 0.255], [0, 0.72, 0.45]],
-    fore: both([[0.085, 0.4, 0.215], [0.088, 0.248, 0.1], [0.104, 0.085, 0.148], [0.107, 0.035, 0.178], [0.108, 0.02, 0.232]]),
-    hind: both([[0.075, 0.42, -0.27], [0.095, 0.3, -0.28], [0.093, 0.165, -0.418], [0.104, 0.04, -0.378], [0.108, 0.02, -0.296]]),
-    tail: [[0, 0.5, -0.32], [0, 0.51, -0.34], [0, 0.517, -0.357], [0, 0.522, -0.372], [0, 0.526, -0.386]],
-    ears: [[[0.055, 0.8, 0.3], [0.055, 0.85, 0.297]], [[-0.055, 0.8, 0.3], [-0.055, 0.85, 0.297]]],
     skull: [0, 0.755, 0.34, 0.095],
     nose: { at: [0, 0.01, -0.008], r: 0.028 },
     eyes: { painted: [[0.0304, 0.7626, 0.0105], [-0.0304, 0.7626, 0.0105]], brown: true },
@@ -90,11 +62,6 @@ export const MODELS = {
   shepherd: {
     tris: [9000, 2230, 600],
     source: { fbx: 'Dog_GermanShepard_01.fbx' },
-    spine: [[0, 0.54, -0.23], [0, 0.575, -0.15], [0, 0.585, -0.02], [0, 0.575, 0.24], [0, 0.705, 0.45], [0, 0.66, 0.68]],
-    fore: both([[0.067, 0.471, 0.33], [0.087, 0.288, 0.257], [0.103, 0.12, 0.264], [0.109, 0.038, 0.285], [0.109, 0.012, 0.352]]),
-    hind: both([[0.068, 0.5, -0.23], [0.088, 0.3, -0.209], [0.091, 0.184, -0.342], [0.085, 0.045, -0.365], [0.085, 0.012, -0.29]]),
-    tail: [[0, 0.53, -0.311], [0, 0.396, -0.421], [0, 0.27, -0.5], [0, 0.165, -0.585], [0, 0.135, -0.7]],
-    ears: [[[0.075, 0.785, 0.492], [0.105, 0.87, 0.54]], [[-0.075, 0.785, 0.492], [-0.105, 0.87, 0.54]]],
     skull: [0, 0.725, 0.53, 0.1],
     nose: { at: [0, -0.025, -0.008], r: 0.034 },
     eyes: { painted: [[0.0467, 0.714, 0.013], [-0.0453, 0.714, 0.013]] },
@@ -102,3 +69,5 @@ export const MODELS = {
     hair: { body: 0.022, neck: 0.03, head: 0.008, legs: 0.009, tail: 0.035, ears: 0.004 },
   },
 };
+/** With their joints, read off cuts through the meshes: metres, standing on y = 0 and looking along +z; left is +x. */
+export const MODELS = Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL('../../../src/engine/actors/animals/joints.json', import.meta.url)))).map(([name, joints]) => [name, { ...joints, ...TRAITS[name] }]));

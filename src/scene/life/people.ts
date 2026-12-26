@@ -286,6 +286,14 @@ export class People implements Streets {
     return this.throng.room(cart, reach);
   }
 
+  /** Calls for everybody in the streets within `r`, with half their width. */
+  readonly about = (x: number, z: number, r: number, each: (x: number, z: number, r: number) => void): void => {
+    const { walkers: w } = this.crowd;
+    const { others: o } = this;
+    for (let i = 0; i < w.high; i++) if (Math.abs(w.x[i]! - x) < r && Math.abs(w.z[i]! - z) < r) each(w.x[i]!, w.z[i]!, BODY);
+    for (let i = 0; i < o.count; i++) if (Math.abs(o.x[i]! - x) < r && Math.abs(o.z[i]! - z) < r) each(o.x[i]!, o.z[i]!, BODY);
+  };
+
   still(x: number, z: number): number {
     return this.throng.kept(x, z) ? Infinity : this.throng.still(x, z);
   }

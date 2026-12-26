@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
 import type { Drawing, Engine, PropRef } from '../src/engine';
+import { BREEDS, JOINTS } from '../src/engine/actors/animals/assets';
+import { Rig } from '../src/engine/actors/animals/rig';
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
 import { matsOf } from '../src/engine/scene-gpu/cityGeometry';
@@ -28,9 +30,17 @@ class Crowd {
   readonly wear = this.begin;
 }
 
+/** Cats and dogs that nobody draws. */
+class Beasts {
+  readonly rigs = Object.fromEntries(BREEDS.map((b) => [b, new Rig(JOINTS[b])]));
+  readonly cast = () => {};
+  readonly spray = this.cast;
+  readonly update = this.cast;
+}
+
 // Files may share their modules, and the others want the real ones.
 vi.resetModules();
-vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
+vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts, Moths: mute, Birds: mute, ContactShadows: mute }));
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
 const { discs, footing } = await import('../src/scene/architecture/floor');

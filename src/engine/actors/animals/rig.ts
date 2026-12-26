@@ -362,7 +362,7 @@ export class Rig {
       const from0 = joints[26 + k]!;
       const to = joints[27 + k]!;
       let down = sin(up) * l;
-      const thick = 0.12 * l + 0.012;
+      const thick = 0.155 * this.tall[0];
       down = max(down, clamp(floor + thick - from0[1]!, -l, l));
       if (p.wrap > 0) down += (clamp(floor + thick - from0[1]!, -l, l) - down) * p.wrap;
       const flat = sqrt(max(0, l * l - down * down)) * (cos(up) < 0 ? -1 : 1);

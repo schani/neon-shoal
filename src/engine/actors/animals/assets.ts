@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { download } from '../../download';
-import { unpack } from '../people/assets';
+import { type Levels, unpack } from '../people/assets';
 import type { Joints } from './rig';
 import joints from './joints.json';
 
@@ -50,4 +50,31 @@ export async function loadAnimals(): Promise<AnimalAssets> {
     }),
   ) as AnimalAssets['shapes'];
   return { hair: info.hair, shapes };
+}
+
+export type Bird = 'gull' | 'pigeon';
+
+/** `scale`: skeleton units that a stored position of 1 stands for. One geometry per level of detail. */
+export async function loadBirds(): Promise<{ scale: number; shapes: Readonly<Record<Bird, readonly BufferGeometry[]>> }> {
+  const [info, bundle] = await Promise.all([download(`${ROOT}birds.json`, (r) => r.json()), download(`${ROOT}birds.bin`, (r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+  const stream = unpack(info.streams, bundle);
+  const index = new BufferAttribute(new Uint32Array(stream('index').buffer), 1);
+  const shapes = Object.fromEntries(
+    Object.entries(info.models as Record<Bird, Levels>).map(([name, levels]) => {
+      const attributes = {
+        position: new BufferAttribute(new Int16Array(stream(`${name}.position`).buffer), 4, true),
+        normal: new BufferAttribute(new Int8Array(stream(`${name}.normal`).buffer), 4, true),
+        uv: new BufferAttribute(new Uint16Array(stream(`${name}.uv`).buffer), 2, true),
+        rig: new BufferAttribute(stream(`${name}.rig`), 4),
+      };
+      return [name, levels.map(([first, count]) => {
+        const g = new BufferGeometry();
+        for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
+        g.setIndex(index);
+        g.setDrawRange(first, count);
+        return g;
+      })];
+    }),
+  ) as Record<Bird, BufferGeometry[]>;
+  return { scale: info.scale, shapes };
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Builds public/assets/people from the Rocketbox originals.
- *   node tools/assets/people/fetch.mjs <raw>            download into <raw>/av, <raw>/anim, <raw>/fabric and <raw>/beasts
- *   node tools/assets/people/build.mjs <raw> <out> motion | bodies | textures [names…] | shared | beasts [shapes]
+ *   node tools/assets/people/fetch.mjs <raw>            download into <raw>/av, <raw>/anim and <raw>/fabric
+ *   node tools/assets/people/build.mjs <raw> <out> motion | bodies | textures [names…] | shared
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,10 +10,9 @@ import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS, SOON } from './avatars.mjs';
-import { beastTextures, bird, cat, dog } from './beasts.mjs';
 import { bakeBody, girth, Region, spans } from './bodies.mjs';
 import { bakeClip, CLIPS, REACH } from './clips.mjs';
-import { ahead, bundle, Indices, optimize, packBeast, pick, POSITION_SCALE, Vertices } from './pack.mjs';
+import { ahead, bundle, Indices, optimize, pick, POSITION_SCALE, Vertices } from './pack.mjs';
 import { BONES, MOVED, PARENT } from './rig.mjs';
 import { avif, bakeFabrics, bakeShared, bakeTextures } from './textures.mjs';
 import * as wardrobe from './wardrobe.mjs';
@@ -121,20 +120,4 @@ if (what === 'motion') {
 } else if (what === 'shared') {
   bakeShared(out, await sew());
   bakeFabrics(join(raw, 'fabric'), out);
-} else if (what === 'beasts') {
-  const SCALE = 0.5;
-  const indices = new Indices();
-  const streams = {};
-  const models = {};
-  for (const [name, m] of Object.entries({ dog: dog(join(raw, 'beasts', 'Dog_GermanShepard_01.fbx')), cat: cat(), gull: bird(true), pigeon: bird(false) })) {
-    const { order, lists } = optimize(m.count, m.lods);
-    const packed = packBeast(pick(m, order, { pos: 3, nrm: 3, uv: 2, rig: 3, part: 1, ao: 1 }), SCALE);
-    for (const [k, v] of Object.entries(packed)) streams[`${name}.${k}`] = v;
-    models[name] = lists.map((l) => indices.add(l, 0));
-    console.log(name, order.length, lists.map((l) => l.length / 3).join(' '));
-  }
-  const { table, data } = bundle({ ...streams, index: indices.stream(4) });
-  save('beasts.bin', data);
-  save('beasts.json', JSON.stringify({ scale: SCALE, streams: table, models }));
-  if (!names.includes('shapes')) beastTextures(join(raw, 'beasts'), out, avif);
 }

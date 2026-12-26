@@ -2,8 +2,8 @@
 /**
  * Builds public/assets/animals from the models that fetch.mjs downloads.
  *   node tools/assets/animals/fetch.mjs <raw>
- *   node tools/assets/animals/build.mjs <raw> <out> [shapes]
- * `shapes` leaves the pictures alone.
+ *   node tools/assets/animals/build.mjs <raw> <out> [shapes | birds]
+ * `shapes` leaves the pictures alone, `birds` everything else.
  */
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { Bvh } from '../people/bvh.mjs';
 import { bundle, Indices, optimize } from '../people/pack.mjs';
 import { random } from '../people/shell.mjs';
 import { avif } from '../people/textures.mjs';
+import { birds } from './birds.mjs';
 import { bodyOf } from './body.mjs';
 import { collar, eyes, Part, whiskers } from './extras.mjs';
 import { MODELS } from './models.mjs';
@@ -89,7 +90,7 @@ function together(parts) {
 }
 
 const [vertices, indices, models] = [new Vertices(), new Indices(), {}];
-for (const [name, model] of Object.entries(MODELS)) {
+for (const [name, model] of only === 'birds' ? [] : Object.entries(MODELS)) {
   const mesh = readModel(raw, model);
   // One picture in place of tiles.
   const body = { ...bodyOf(model, mesh), part: Part.skin };
@@ -103,12 +104,10 @@ for (const [name, model] of Object.entries(MODELS)) {
   const lists = { near: [...body.lods[0], ...(of.eyes ?? [])], middle: [...body.lods[1], ...(of.beads ?? [])], far: body.lods[2], shells: body.lods[1], ...(of.whiskers && { whiskers: of.whiskers }), ...(of.collar && { collar: of.collar }) };
   const packed = optimize(all.count, Object.values(lists));
   const [first, from] = [vertices.add(all, packed.order), indices.count];
-  const { spine, fore, hind, tail, ears } = model;
   models[name] = {
     parts: Object.fromEntries(Object.keys(lists).map((k, i) => [k, [indices.add(packed.lists[i], first)[0] - from, packed.lists[i].length]])),
     vertices: [first, packed.order.length],
     indices: [from, indices.count - from],
-    joints: { spine, fore, hind, tail, ears: ears.map(([root]) => [root]) },
   };
   console.log(name, packed.order.length, packed.lists.map((l) => l.length / 3).join(' '));
   if (only !== 'shapes') {
@@ -117,6 +116,11 @@ for (const [name, model] of Object.entries(MODELS)) {
     avif(px, SIZE, SIZE, join(out, `${name}.s`), { quality: 65, scale: 0.25 });
   }
 }
-const { table, data } = bundle({ ...vertices.streams(), index: indices.stream(2) });
-save('animals.bin', data);
-save('animals.json', JSON.stringify({ hair: HAIR, streams: table, models }));
+if (only !== 'birds') {
+  const { table, data } = bundle({ ...vertices.streams(), index: indices.stream(2) });
+  save('animals.bin', data);
+  save('animals.json', JSON.stringify({ hair: HAIR, streams: table, models }));
+}
+const flock = birds();
+save('birds.bin', flock.data);
+save('birds.json', JSON.stringify(flock.info));
