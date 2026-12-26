@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
-import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import type { DeckCtx, UnderCtx, WallCtx } from '../../context';
 import { area } from '../../floor';
 import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
@@ -106,7 +106,7 @@ function litter(w: MeshWriter, x: number, z: number, r: number, seed: number): v
 }
 
 /** Harbour wall with whatever hangs from its coping. */
-export function quay(w: MeshWriter, c: QuayCtx): void {
+export function quay(w: MeshWriter, c: WallCtx): void {
   standardQuay(w, c, { builds: ['cast', 'timber', 'brick', 'granite'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));

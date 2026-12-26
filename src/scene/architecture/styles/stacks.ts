@@ -1,8 +1,8 @@
 import { Mat } from '../../../engine';
 import type { StyleBuilder } from '../context';
-import { batten, centreFrame, spanOf, standardQuay, streetDeck, underside, wire } from '../parts/common';
+import { batten, buildingOf, centreFrame, spanOf, standardQuay, streetDeck, underside, wire } from '../parts/common';
 import { blockOf, standing, STRUCTURES, worn } from '../parts/stacks/building';
-import { stacksRoof } from '../parts/stacks/roof';
+import { stacksFlat, stacksPitch, stacksRoof } from '../parts/stacks/roof';
 import { layout } from '../parts/stacks/rules';
 import { signKey } from '../parts/stacks/signs';
 import { plinth, street, streetLayout } from '../parts/stacks/street';
@@ -27,6 +27,8 @@ export const stacks: StyleBuilder = {
     w.surface(wall.mat, wall.color, worn(wall));
   },
   roof: stacksRoof,
+  pitch: (town, cell, level) => stacksPitch(buildingOf(town, cell, level), level),
+  flat: (town, cell, level) => stacksFlat(buildingOf(town, cell, level), level),
   under(w, c) {
     const { slab } = blockOf(c);
     underside(w, c, { mat: Mat.stainedConcrete, color: slab, beam: slab });

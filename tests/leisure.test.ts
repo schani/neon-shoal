@@ -16,7 +16,7 @@ const street = [
   { kind: 'seat', ...at(decks[1]!), dx: 0, dz: 1, part: 0 },
   { kind: 'lamp', ...at(decks[0]!), dx: 0, dz: 1, part: 0 },
 ];
-world.rebuild([], { street, places: [], fields: { glow: new Float32Array(town.rooms.length) } } as never);
+world.rebuild([], { street, places: [], fields: { glow: new Float32Array(town.rooms.length) }, flat: () => true } as never);
 
 describe('pastimes', () => {
   const home = nodeId(decks[0]!, 0);

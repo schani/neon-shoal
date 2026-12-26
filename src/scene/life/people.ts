@@ -932,7 +932,7 @@ export class People implements Streets {
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
     if (walking && !p.lead) {
-      p.stuck = p.stuck < 0 ? Math.min(0, p.stuck + dt) : Math.hypot(p.x - x0, p.z - z0) < 0.25 * p.speed * dt ? p.stuck + dt : 0;
+      p.stuck = p.stuck < 0 ? Math.min(0, p.stuck + dt) : (p.x - x0) * Math.sin(p.yaw) + (p.z - z0) * Math.cos(p.yaw) < 0.25 * p.speed * dt ? p.stuck + dt : Math.max(0, p.stuck - dt);
       if (p.stuck > PATIENCE) {
         // Something they cannot get round: on along the other side of the street.
         Object.assign(p, { stuck: -SQUEEZE, lane: -p.lane });

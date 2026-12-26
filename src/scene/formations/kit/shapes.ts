@@ -22,7 +22,7 @@ export function bar(w: MeshWriter, a: V3, b: V3, wide: number, deep = wide): voi
 }
 
 /** Turned shape: rings of [radius, height] from the bottom up, smooth round the axis and creased where the profile bends sharply. */
-export function lathe(w: MeshWriter, x: number, y: number, z: number, profile: readonly (readonly [number, number])[], seg = 12, turn = 0): void {
+export function lathe(w: MeshWriter, x: number, y: number, z: number, profile: readonly (readonly [number, number])[], seg = 12): void {
   for (let j = 0; j + 1 < profile.length; j++) {
     const [r0, y0] = profile[j]!;
     const [r1, y1] = profile[j + 1]!;
@@ -31,7 +31,7 @@ export function lathe(w: MeshWriter, x: number, y: number, z: number, profile: r
     const [nr, ny] = [(y1 - y0) / l, (r0 - r1) / l];
     const base = w.count;
     for (let i = 0; i <= seg; i++) {
-      const a = turn + (i / seg) * Math.PI * 2;
+      const a = (i / seg) * Math.PI * 2;
       const [c, s] = [Math.cos(a), Math.sin(a)];
       const u = (i / seg) * Math.PI * 2 * Math.max(r0, r1);
       w.vertex(x + c * r0, y + y0, z + s * r0, c * nr, ny, s * nr, u, y0);

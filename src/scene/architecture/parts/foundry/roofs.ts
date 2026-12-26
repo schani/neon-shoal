@@ -1,14 +1,14 @@
 import { Mat, type MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
+import { hash, type Town } from '../../../../model';
 import type { RoomCtx, RoofCtx } from '../../context';
-import { centreFrame, edgeOut } from '../common';
+import { centreFrame, edgeOut, type Form, houseRoof, pitchOf } from '../common';
 import { arc, plan, type Pt } from '../spire/outline';
 import { crane, reachOver } from './crane';
 import { dark, type Look, lookAt, MERCURY, pipe, sheet, SODIUM, steel, zinc } from './look';
 import { stack } from './services';
 import { column, flood } from './steelwork';
 import { flare, tankTop } from './tanks';
-import { isFoundry, isTank, shopOf } from './works';
+import { isFoundry, isTank, type Shop, shopOf, type Works } from './works';
 
 type V3 = readonly [number, number, number];
 
@@ -24,7 +24,7 @@ interface Saw {
   sin: number;
 }
 
-function sawOf(c: RoofCtx): Saw {
+function sawOf(c: Pick<RoofCtx, 'town' | 'cell' | 'level'>): Saw {
   const { b } = shopOf(c.town, c.cell, c.level);
   // Square to the walls of the building's first cell.
   const { quads, verts } = c.town.grid;
@@ -42,8 +42,15 @@ const across = (s: Saw, q: Pt): number => -q.x * s.sin + q.z * s.cos;
 /** Roof height; at a ridge, `towards` picks the side. */
 const rise = (s: Saw, u: number, towards: number): number => LOW + (s.ridge - LOW) * ((u - Math.floor(towards / s.period) * s.period) / s.period);
 
-/** The others lie under flat decks. */
-const sawtooth = (k: Look): boolean => k.works === 'mill' || k.works === 'brick';
+const sawtooth = ({ works }: { works: Works }): boolean => works === 'mill' || works === 'brick';
+/** Halls of sheet lie under one span; the others carry their machinery on flat decks. */
+const spanned = ({ works, b }: Shop): Form => (works === 'plate' ? 'barrel' : works !== 'box' ? 'flat' : b.rnd(383) < 0.5 ? 'slope' : 'ridge');
+/** Height of a roof above the walls. */
+export function hallPitch(town: Town, cell: number, level: number): number {
+  if (isTank(town, cell, level)) return RIDGE;
+  const shop = shopOf(town, cell, level);
+  return sawtooth(shop) ? sawOf({ town, cell, level }).ridge : pitchOf(shop.b, spanned(shop));
+}
 
 /** Keep the part of a polygon with sign * (u - at) <= 0. */
 function cut(s: Saw, poly: readonly Pt[], at: number, sign: number): Pt[] {
@@ -71,6 +78,12 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
       w.frame(c.cx, c.y, c.cz);
       stack(w, k, 0.5 + 0.2 * c.crnd(98), 6 + c.crnd(94) * 5, { brick: k.works === 'brick' });
     }
+    return;
+  }
+  const form = c.reserved ? 'flat' : spanned(shopOf(c.town, c.cell, c.level));
+  if (form !== 'flat') {
+    const laid = { as: 'sheet', mat: form === 'barrel' ? Mat.galvanised : k.patch, color: form === 'barrel' ? 0x8f9594 : k.patchColor } as const;
+    houseRoof(w, c, form, { wall: { mat: k.skin, color: k.color, wear: k.wear }, slab: 0x6f7274, paint: k.steel, frame: 0x3a3f40, laid, joins: (n) => !isTank(c.town, n, c.level) });
     return;
   }
   w.surface(Mat.bitumen, 0x565554, { wear: 0.8 }).slab(plan(c.town, c.cell, c.level), c.y);

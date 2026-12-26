@@ -78,7 +78,7 @@ export function groundFloor(w: MeshWriter, c: WallCtx, k: Look, p: Path): void {
     const n = b - a > 4.4 ? 2 : 1;
     for (let i = 0; i < n; i++) {
       const x = a + ((b - a) * (i + 0.5)) / n;
-      if (r(i + 4) < 0.7) small(x - 0.6, x + 0.6, 1.2, 2.35, r(i + 2), r(i) < 0.4);
+      if (r(i + 4) < 0.88) small(x - 0.6, x + 0.6, 1.2, 2.35, r(i + 2), r(i) < 0.4);
     }
   }
   if (curved) {
