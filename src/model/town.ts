@@ -10,9 +10,14 @@ export interface Edit {
 
 type TownListener = (edits: readonly Edit[]) => void;
 
-/** The whole mutable state of a city: one byte per (cell, level). */
+/** The whole mutable state of a city: one byte per (cell, level), and who must not be driven out. */
 export class Town {
   readonly rooms: Uint8Array;
+  /** Counts the changes of `rooms`. */
+  version = 0;
+  /** Rooms somebody lives in, as cell * LEVELS + level: they stay fit to live in, whatever is built around them. To be set before the rooms change. */
+  homes: ReadonlySet<number> = new Set();
+  private count = 0;
   private readonly listeners = new Set<TownListener>();
   private readonly undoStack: Edit[][] = [];
   private readonly redoStack: Edit[][] = [];
@@ -51,9 +56,12 @@ export class Town {
   }
 
   roomCount(): number {
-    let n = 0;
-    for (const r of this.rooms) if (r) n++;
-    return n;
+    return this.count;
+  }
+
+  private put(i: number, to: number): void {
+    this.count += (to ? 1 : 0) - (this.rooms[i] ? 1 : 0);
+    this.rooms[i] = to;
   }
 
   /** Apply a batch as one undo step, or as part of the previous one when `join` is set. No-op edits are dropped. Returns the edits applied. */
@@ -62,7 +70,7 @@ export class Town {
     for (const { cell, level, to } of changes) {
       const from = this.get(cell, level);
       if (from === to || cell < 0 || level < 0 || level >= LEVELS) continue;
-      this.rooms[cell * LEVELS + level] = to;
+      this.put(cell * LEVELS + level, to);
       edits.push({ cell, level, from, to });
     }
     if (edits.length) {
@@ -121,12 +129,21 @@ export class Town {
       const to = rooms[i] ?? 0;
       const from = this.rooms[i]!;
       if (from !== to) edits.push({ cell: Math.floor(i / LEVELS), level: i % LEVELS, from, to });
-      this.rooms[i] = to;
+      this.put(i, to);
     }
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.forgone = [];
     if (edits.length) this.emit(edits);
+  }
+
+  /** Become a copy of another town after one more edit, untold to anybody. */
+  mirror(other: Town, { cell, level, to }: Pick<Edit, 'cell' | 'level' | 'to'>): void {
+    this.rooms.set(other.rooms);
+    this.count = other.count;
+    this.put(cell * LEVELS + level, to);
+    this.homes = other.homes;
+    this.version++;
   }
 
   onChange(fn: TownListener): () => void {
@@ -136,12 +153,13 @@ export class Town {
 
   private replay(edits: readonly Edit[]): readonly Edit[] {
     this.forgone = [];
-    for (const e of edits) this.rooms[e.cell * LEVELS + e.level] = e.to;
+    for (const e of edits) this.put(e.cell * LEVELS + e.level, e.to);
     this.emit(edits);
     return edits;
   }
 
   private emit(edits: readonly Edit[]): void {
+    this.version++;
     for (const fn of this.listeners) fn(edits);
   }
 }

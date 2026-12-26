@@ -17,6 +17,8 @@ export class Sight {
   private readonly side: number;
   /** Height of the solid block over each square, metres. */
   private readonly tall: Float32Array;
+  /** Of the highest. */
+  private crest = 0;
   private readonly from = { x: 1e9, y: 0, z: 0 };
   private turn = 0;
   private street: Pavement | null = null;
@@ -41,11 +43,13 @@ export class Sight {
     const { town, half, side, tall } = this;
     const { quads, verts, cellCount } = town.grid;
     tall.fill(0);
+    this.crest = 0;
     for (let c = 0; c < cellCount; c++) {
       if (!town.has(c, 1)) continue;
       let floors = 1;
       while (town.has(c, floors + 1)) floors++;
       const height = DECK_Y + floors * FLOOR_H;
+      this.crest = Math.max(this.crest, height);
       const xs = [0, 1, 2, 3].map((k) => verts[quads[c * 4 + k]! * 2]!);
       const zs = [0, 1, 2, 3].map((k) => verts[quads[c * 4 + k]! * 2 + 1]!);
       for (let j = Math.floor(Math.min(...zs) / STEP); j <= Math.max(...zs) / STEP; j++)
@@ -84,13 +88,17 @@ export class Sight {
 
   /** Nothing between the eye and a head at this point, by default of a street. */
   clear(x: number, z: number, y = DECK_Y + 2): boolean {
-    const { from, half, side, tall } = this;
-    const [dx, dy, dz] = [from.x - x, from.y - y, from.z - z];
-    const l = Math.hypot(dx, dz);
-    const n = Math.ceil(l / STEP);
-    for (let i = 1; i < n; i++) {
+    const { from, half, side, tall, crest } = this;
+    const dx = from.x - x;
+    const dy = from.y - y;
+    const dz = from.z - z;
+    const n = Math.ceil(Math.sqrt(dx * dx + dz * dz) / STEP);
+    // Nothing blocks a line that has risen above every roof.
+    const end = dy > 0 ? Math.min(n, ((crest - y) / dy) * n) : n;
+    for (let i = 1; i < end; i++) {
       const t = i / n;
-      const [a, b] = [Math.floor((x + dx * t) / STEP) + half, Math.floor((z + dz * t) / STEP) + half];
+      const a = Math.floor((x + dx * t) / STEP) + half;
+      const b = Math.floor((z + dz * t) / STEP) + half;
       if (a < 0 || b < 0 || a >= side || b >= side) return true;
       if (tall[b * side + a]! > y + dy * t) return false;
     }

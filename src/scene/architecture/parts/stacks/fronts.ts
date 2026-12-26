@@ -252,7 +252,6 @@ export const gallery: Draw = (w, c, o, f) => {
     else infill(w, o, f, o.x1 - part, o.x1, (k) => taken.r(102 + k));
   }
   aired(w, o, r);
-  if (c.wall.edge === 0) w.anchor('perch', (o.x0 + o.x1) / 2, o.y0, o.z);
 };
 
 /** Strip of steel windows, each trade behind it with a mind of its own. */

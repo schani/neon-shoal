@@ -151,7 +151,7 @@ export class People implements Streets {
   private wanted = 0;
   /** Streets where nobody lives; and of the cast, who is on their feet, who works there, and who sits. */
   private docks: NodeId[] = [];
-  private readonly about = { roam: 0, work: 0, sit: 0 };
+  private readonly tally = { roam: 0, work: 0, sit: 0 };
   /** The walking player, or null. */
   private looker: Looker | null = null;
   /** A whole town arrived before the bodies did. */
@@ -230,8 +230,8 @@ export class People implements Streets {
     }
     if (fresh) {
       this.count();
-      for (let k = this.goal(tier) - this.about.roam; k > 0 && this.spawn(null); k--);
-      for (let k = hands(this.docks.length, world.houses) - this.about.work; k > 0; k--) this.hire(null);
+      for (let k = this.goal(tier) - this.tally.roam; k > 0 && this.spawn(null); k--);
+      for (let k = hands(this.docks.length, world.houses) - this.tally.work; k > 0; k--) this.hire(null);
       for (const s of world.spots) if (this.rng.next() < this.full(tier) * world.lived[s.node]!) this.seat(s);
     }
     yield;
@@ -280,7 +280,7 @@ export class People implements Streets {
   /** People the streets hold now, besides the cast. */
   private bustle(tier: number, street: Pavement | null): number {
     if (!this.world.houses) return 0;
-    const { roam, sit } = this.about;
+    const { roam, sit } = this.tally;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
     return Math.round(Math.max(0, Math.min(this.crowd.walkers.low, wish * this.share(tier), this.out(tier) - roam - sit)));
   }
@@ -296,6 +296,14 @@ export class People implements Streets {
   room(cart: Cart, reach: number): number {
     return this.throng.room(cart, reach);
   }
+
+  /** Calls for everybody in the streets within `r`, with half their width. */
+  readonly about = (x: number, z: number, r: number, each: (x: number, z: number, r: number) => void): void => {
+    const { walkers: w } = this.crowd;
+    const { others: o } = this;
+    for (let i = 0; i < w.high; i++) if (Math.abs(w.x[i]! - x) < r && Math.abs(w.z[i]! - z) < r) each(w.x[i]!, w.z[i]!, BODY);
+    for (let i = 0; i < o.count; i++) if (Math.abs(o.x[i]! - x) < r && Math.abs(o.z[i]! - z) < r) each(o.x[i]!, o.z[i]!, BODY);
+  };
 
   still(x: number, z: number): number {
     return this.throng.kept(x, z) ? Infinity : this.throng.still(x, z);
@@ -329,7 +337,7 @@ export class People implements Streets {
 
   /** Who of the cast does what. */
   private count(): void {
-    const about = Object.assign(this.about, { roam: 0, work: 0, sit: 0 });
+    const about = Object.assign(this.tally, { roam: 0, work: 0, sit: 0 });
     for (const p of this.people) {
       if (p.home >= 0 && !p.actor) about.work++;
       if (p.helm || p.actor || stays(p)) continue;
@@ -340,7 +348,7 @@ export class People implements Streets {
 
   /** Share of the seats taken at this hour, while there are people for them. */
   private full(tier: number): number {
-    return this.about.sit < this.out(tier) * SIT ? SEATED * hourShare(G.hour.value) : 0;
+    return this.tally.sit < this.out(tier) * SIT ? SEATED * hourShare(G.hour.value) : 0;
   }
 
   /** Somebody already sits here, if it is a free seat. */
@@ -348,7 +356,7 @@ export class People implements Streets {
     if (s.kind !== 'seat' || s.taken || this.people.length >= CAST - 40) return;
     const { rng } = this;
     s.taken = true;
-    this.about.sit++;
+    this.tally.sit++;
     this.enter(Object.assign(this.make(s.node, rng.next(), 'walker'), { x: s.x, y: s.y, z: s.z, tx: s.x, tz: s.z, yaw: s.yaw, face: s.yaw, doing: 'sit', spot: s, timer: rng.range(20, 90), presence: 1, settled: true }));
   }
 
@@ -780,7 +788,7 @@ export class People implements Streets {
     }
     if (this.tick % 12 === 0) {
       this.count();
-      const { roam, work } = this.about;
+      const { roam, work } = this.tally;
       const crew = hands(this.docks.length, this.world.houses);
       const goal = this.goal(tier) + crew;
       if (roam < goal && work < crew) this.hire(view);

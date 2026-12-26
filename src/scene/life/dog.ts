@@ -1,159 +1,112 @@
-import { type Beasts, G, pawStrideOf } from '../../engine';
-import { groundAt, Rng, slide } from '../../model';
-import { type Point, Spring, wrap } from './motion';
-import { damp, facing, type World } from './world';
+import { type Beast, type Beasts, type Breed, G, type Posture, type View } from '../../engine';
+import { DECK_Y, Rng } from '../../model';
+import { Bearing, type Manner } from './bearing';
+import type { Footing } from './footing';
+import { type Point, wrap } from './motion';
+import { Roamer } from './roamer';
+import { damp, facing } from './world';
 
-/** A shepherd's height at the shoulder over a cat's. */
-const SIZE = 2.37;
-/** Metres between remembered footsteps of the player. */
-const CRUMB = 0.7;
+const BREED: Breed = 'shepherd';
+/** Metres it keeps from the player, sets out after them, and gives them up for lost. */
+const [HEEL, LOST, GONE] = [1.7, 2.7, 24];
+/** Metres around the player where it turns up again, unseen. */
+const RETURN = [3.5, 11] as const;
 
 /** The dog: trots along behind the walking player, sits when they stop, and shakes off the rain. */
-export class Dog {
+export class Dog implements Beast {
   out = false;
-  private readonly at: Point = { x: 0, y: 0, z: 0 };
-  private readonly trail: Point[] = [];
+  readonly roam: Roamer;
+  readonly pose: Posture;
+  closed = 0;
+  private readonly bearing = new Bearing(0.62, false);
   private readonly rng = new Rng(12);
-  private yaw = 0;
-  private speed = 0;
-  private turn = 0;
-  private phase = 0;
-  private presence = 0;
-  private sit = 0;
-  private shake = 0;
-  private wag = 0;
+  private readonly aim = { x: 0, z: 0, timer: 0 };
+  /** Seconds the player has stood still, and without a way to them. */
   private idle = 0;
-  private damped = 0;
+  private lost = 0;
+  private wet = 0;
   private shaking = 0;
-  private climb = 0;
-  private air = 0;
-  private look = 0;
-  private readonly nod = new Spring();
+  private shake = 0;
 
-  constructor(
-    private readonly beasts: Beasts,
-    private readonly world: World,
-  ) {}
-
-  /** Where it is, once it is really there. */
-  position(): Point | null {
-    return this.out && this.presence > 0.5 ? this.at : null;
+  constructor(private readonly beasts: Beasts, private readonly footing: Footing, number: number) {
+    beasts.cast(number, BREED, { gear: 'collar', light: [1, 0.36, 0.06, 5] });
+    this.roam = new Roamer(beasts.rigs[BREED], footing, 1, 0);
+    this.pose = this.roam.stride.pose;
   }
 
-  update(dt: number, player: Point | null): void {
-    const { at, trail, world, rng } = this;
-    const { town } = world;
-    if (!player) {
-      this.presence = Math.max(0, this.presence - dt * 3);
-      this.out = this.presence > 0;
-      trail.length = 0;
-      if (this.out) this.write();
-      return;
-    }
-    const ground = groundAt(town, player.x, player.z, player.y, 0.7);
-    if (ground !== null && Math.abs(ground - player.y) < 0.4) {
-      const last = trail.at(-1);
-      if (!last || Math.hypot(last.x - player.x, last.z - player.z) > CRUMB || Math.abs(last.y - ground) > 0.5) trail.push({ x: player.x, y: ground, z: player.z });
-      if (trail.length > 60) trail.shift();
-    }
-    if (!trail.length) return;
-    const gap = Math.hypot(player.x - at.x, player.z - at.z);
-    if (this.presence <= 0 || gap > 26 || (Math.abs(player.y - at.y) > 1.5 && gap < 4)) {
-      // Catch up out of sight: reappear a few steps back on their trail.
-      if (this.presence > 0) {
-        this.presence = Math.max(0, this.presence - dt * 4);
-        if (this.presence > 0) return this.write();
-      }
-      const back = trail[Math.max(0, trail.length - 5)]!;
-      if (Math.abs(back.y - player.y) > 1.5) return;
-      Object.assign(at, back);
-      if (trail.length < 3) {
-        const a = rng.next() * 6.28;
-        const s = slide(town, at.x, at.z, at.y, 0.3, Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0.8);
-        if (groundAt(town, s.x, s.z, at.y, 0.1) === at.y) [at.x, at.z] = [s.x, s.z];
-      }
-      this.dry();
-      this.yaw = facing(player.x - at.x, player.z - at.z);
-      this.speed = 0;
-      this.presence = 0.02;
-    }
-    this.out = true;
-    this.presence = Math.min(1, this.presence + dt * 3);
+  /** Where it is. */
+  position(): Point | null {
+    return this.out ? this.pose : null;
+  }
 
-    // Aim for the freshest footprint in plain sight, else the oldest not yet passed.
-    while (trail.length > 1 && Math.hypot(trail[0]!.x - at.x, trail[0]!.z - at.z) < 0.9) trail.shift();
-    const straight = gap < 7 && Math.abs(player.y - at.y) < 0.5 && !world.shore((at.x + player.x) / 2, at.y, (at.z + player.z) / 2) && !slide(town, at.x, at.z, at.y, 0.28, (player.x - at.x) * 0.8, (player.z - at.z) * 0.8, 0.8).hit;
-    const goal = straight ? player : trail[0]!;
-    const dx = goal.x - at.x;
-    const dz = goal.z - at.z;
-    const left = Math.hypot(dx, dz);
-    const far = straight ? gap - 1.7 : left + 1;
-    let want = far < 0.15 ? 0 : Math.min(6.2, 0.9 + far * 1.5);
-    this.idle = want === 0 ? this.idle + dt : 0;
+  /** The ground changed. */
+  settle(): void {
+    const { roam, footing } = this;
+    if (this.out && footing.passable(roam.x, roam.z, roam.girth)) roam.stride.land();
+    else this.out = false;
+  }
+
+  update(dt: number, player: Point | null, view: View): void {
+    const { roam, footing, aim, pose: p } = this;
+    const heeled = player && Math.abs(player.y - DECK_Y) < 0.6 ? player : null;
+    let gap = heeled ? Math.hypot(heeled.x - p.x, heeled.z - p.z) : 0;
+    if (heeled && (!this.out || gap > GONE || this.lost > 3) && !(this.out && this.seen(view))) {
+      this.out = this.join(heeled, view) || this.out;
+      gap = Math.hypot(heeled.x - p.x, heeled.z - p.z);
+    }
+    if (!this.out) return this.beasts.spray(0, 0, 0, 0);
+
+    // After the player, looking for the way anew now and then.
+    aim.timer -= dt;
+    if (heeled && gap > (roam.going ? HEEL : LOST)) {
+      if (aim.timer <= 0 || (!roam.going && aim.timer < 0.3)) {
+        aim.timer = 0.4;
+        if (!roam.going || Math.hypot(heeled.x - aim.x, heeled.z - aim.z) > 0.6) {
+          this.lost = roam.head(heeled.x, heeled.z, HEEL * 0.8) ? 0 : this.lost + 0.4;
+          Object.assign(aim, { x: heeled.x, z: heeled.z });
+        }
+      }
+    } else if (roam.going) roam.halt();
+    this.idle = roam.going ? 0 : this.idle + dt;
 
     // Rain soaks it; it shakes once things are quiet.
-    this.damped = Math.min(1, this.damped + G.rain.value * dt * 0.09);
-    if (this.shaking <= 0 && this.damped > 0.85 && this.idle > 0.8) {
-      this.shaking = 1.5;
-      this.damped = 0;
-    }
-    if (this.shaking > 0) {
-      this.shaking -= dt;
-      want = 0;
-    }
+    this.wet = Math.min(1, this.wet + G.rain.value * dt * 0.09);
+    if (this.shaking <= 0 && this.wet > 0.85 && this.idle > 0.8) [this.shaking, this.wet] = [1.5, 0];
+    this.shaking -= dt;
     this.shake += ((this.shaking > 0.25 ? 1 : 0) - this.shake) * damp(dt, 10);
 
-    const toPlayer = wrap(facing(player.x - at.x, player.z - at.z) - this.yaw);
-    const off = want > 0 ? wrap(facing(dx, dz) - this.yaw) : Math.abs(toPlayer) > 0.5 ? toPlayer * 0.7 : 0;
-    if (Math.abs(off) > 1) want *= 0.35;
-    if (this.sit > 0.4) want = Math.min(want, 0.02);
-    this.turn += (Math.max(-6, Math.min(6, off * 5)) - this.turn) * damp(dt, 10);
-    this.yaw = wrap(this.yaw + this.turn * dt);
-    this.speed += (want - this.speed) * damp(dt, want > this.speed ? 3.5 : 6);
-    const go = this.speed * dt;
-    if (go > 1e-5) {
-      const s = slide(town, at.x, at.z, at.y, 0.28, Math.sin(this.yaw) * go, Math.cos(this.yaw) * go, 0.8);
-      const y = groundAt(town, s.x, s.z, at.y, 0.6);
-      if (y !== null || this.air > 0.3) [at.x, at.z] = [s.x, s.z];
-      else this.speed = 0;
-      this.dry();
+    const towards = heeled ? wrap(facing(heeled.x - p.x, heeled.z - p.z) - p.yaw) : 0;
+    const rests = this.idle > 2 && this.shaking <= 0 && footing.fits(roam.rig, 1, p.x, p.z, p.yaw, roam);
+    roam.stride.hold = !rests ? 'stand' : !heeled || this.idle > 25 ? 'lie' : 'sit';
+    roam.update(dt, Math.min(5.4, 0.8 + Math.max(0, gap - HEEL) * 1.3), heeled && gap < 6 && this.idle < 2.5 && this.idle > 0.3 && Math.abs(towards) > 0.9 ? facing(heeled.x - p.x, heeled.z - p.z) : null);
+    const manner: Partial<Manner> = { wag: gap < 3.2 && heeled ? 0.8 : 0.25, lift: heeled ? 0.5 : 0.1, shake: this.shake, breath: roam.speed > 1.5 ? 2.2 : 0.5 };
+    if (heeled && gap < 7 && Math.abs(towards) < 1.9) {
+      manner.look = Math.max(-1.2, Math.min(1.2, towards)) * (roam.going ? 0.4 : 1);
+      manner.nod = roam.going ? 0 : Math.min(0.55, Math.atan2(1, Math.max(gap, 0.9)) * 0.6);
     }
-    // Drops off ledges with its paws out.
-    const floor = groundAt(town, at.x, at.z, at.y, 0.6) ?? at.y;
-    if (at.y > floor + 0.02) {
-      this.climb -= 16 * dt;
-      at.y = Math.max(floor, at.y + this.climb * dt);
-    } else {
-      this.climb = 0;
-      at.y = floor;
-    }
-    this.air += ((this.climb < -1 ? 1 : 0) - this.air) * damp(dt, 12);
-
-    const gait = Math.max(this.speed, Math.min(0.5, Math.abs(this.turn) * 0.13)) / SIZE;
-    this.phase = (this.phase + (gait * dt) / pawStrideOf(gait)) % 1;
-    const settle = this.idle > 2.2 && this.shaking <= 0 && Math.abs(this.turn) < 0.4;
-    this.sit += ((settle ? 1 : 0) - this.sit) * damp(dt, settle ? 3.5 : 7);
-    this.wag += ((gap < 3.2 ? 0.85 : 0.3) - this.wag) * damp(dt, 2);
-    this.look += (Math.max(-1.1, Math.min(1.1, toPlayer)) * (gap < 6 ? 1 : 0) - this.look) * damp(dt, 5);
-    this.nod.update(want === 0 && gap < 3 ? -0.42 : -this.speed * 0.02, dt, 9, 0.5);
-    this.write();
+    this.bearing.update(dt, roam.stride, manner);
+    this.closed = this.bearing.closed;
+    this.beasts.spray(p.x, p.fore + 0.42, p.z, this.shake);
   }
 
-  /** Goes round a pond, not through it. */
-  private dry(): void {
-    const { at } = this;
-    [at.x, at.z] = this.world.shore(at.x, at.y, at.z) ?? [at.x, at.z];
+  private seen(view: View): boolean {
+    const { x, z } = this.pose;
+    return view.sees(x, DECK_Y + 0.4, z, 0.7);
   }
 
-  private write(): void {
-    const { rig, dog } = this.beasts;
-    const y = this.at.y + this.world.ground.relief(this.at.x, this.at.y, this.at.z);
-    const grow = this.presence * this.presence * (3 - 2 * this.presence);
-    rig.set(dog, 0, this.at.x, y, this.at.z, this.yaw);
-    rig.set(dog, 1, this.phase, Math.max(this.speed, Math.min(0.5, Math.abs(this.turn) * 0.13 * (1 - this.sit))), this.turn, 0.62);
-    rig.set(dog, 2, this.look, this.nod.value, SIZE, grow);
-    rig.set(dog, 3, this.sit, 0, 0, this.shake);
-    this.beasts.spray(this.at.x, y + 0.42, this.at.z, this.shake);
-    rig.set(dog, 4, this.wag, this.air, this.climb * 0.3, 0);
+  /** Turns up near the player where they do not look. */
+  private join(player: Point, view: View): boolean {
+    const { rng, footing, roam } = this;
+    for (let i = 0; i < 6; i++) {
+      const [a, d] = [rng.range(0, Math.PI * 2), rng.range(...RETURN)];
+      const [x, z] = [player.x + Math.sin(a) * d, player.z + Math.cos(a) * d];
+      const yaw = facing(player.x - x, player.z - z);
+      if (view.sees(x, DECK_Y + 0.4, z, 0.7) || !footing.fits(roam.rig, 1, x, z, yaw, roam) || !footing.way(x, z, player.x, player.z, roam.girth, HEEL)) continue;
+      roam.place(x, z, yaw, 'stand');
+      this.bearing.set({});
+      this.idle = this.lost = 0;
+      return true;
+    }
+    return false;
   }
 }

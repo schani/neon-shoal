@@ -159,7 +159,7 @@ function cladding(w: MeshWriter, f: Bay, holes: readonly Part[], deep: number): 
     for (const [a, b] of hole ? [[0, hole.x0], [hole.x1, p.w]] : [[0, p.w]]) if (b! - a! > 0.05) bar(w, a!, b!, base - 0.02, base + 0.06, 0, 0.05, 0.01);
   }
   if (brick) w.surface(Mat.brick, k.brick, { wear: 0.8 });
-  else if (s.clad === 'patch' || s.clad === 'open') w.surface(k.patch, k.patchColor, { wear: 0.9 });
+  else if (s.clad === 'patch') w.surface(k.patch, k.patchColor, { wear: 0.9 });
   else if (s.clad === 'sheet') w.surface(Mat.corrugated, k.color, { wear: 0.85 });
   else sheet(w, k);
   wall(base, h);

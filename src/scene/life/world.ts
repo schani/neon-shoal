@@ -8,7 +8,7 @@ import { bustling } from './abroad';
 /** What the city offers its inhabitants, gathered by the scene after each edit. */
 export interface Surroundings {
   fields: Fields;
-  /** Doors, lamps, perches and places to stop at, built into the architecture. */
+  /** Doors, lamps and places to stop at, built into the architecture. */
   street: readonly StreetAnchor[];
   /** Where people can be seen above the streets. */
   outlooks: readonly StreetAnchor[];
@@ -78,7 +78,6 @@ export class World {
   /** Walls to lean on. */
   readonly backsAt = new Map<NodeId, StreetAnchor[]>();
   lamps: StreetAnchor[] = [];
-  perches: StreetAnchor[] = [];
   /** Along the quays: moorings, rocks, and steps down to the water. */
   berths: StreetAnchor[] = [];
   rocks: StreetAnchor[] = [];
@@ -127,7 +126,6 @@ export class World {
     this.backsAt.clear();
     for (const a of around?.backs ?? []) push(this.backsAt, this.nodeAt(a.x + a.dx, a.y, a.z + a.dz), a);
     this.lamps = street.filter((a) => a.kind === 'lamp');
-    this.perches = street.filter((a) => a.kind === 'perch');
     this.berths = street.filter((a) => a.kind === 'berth');
     this.rocks = street.filter((a) => a.kind === 'rocks');
     this.landings = street.filter((a) => a.kind === 'landing');
@@ -198,8 +196,9 @@ export class World {
   /** The nearest dry point for someone who stands in a pond, null for everyone else. */
   shore(x: number, y: number, z: number): [number, number] | null {
     for (const a of this.ponds) {
-      const [dx, dz] = [x - a.x, z - a.z];
-      const d = Math.hypot(dx, dz) || 1;
+      const dx = x - a.x;
+      const dz = z - a.z;
+      const d = dist(dx, dz) || 1;
       const r = a.radius * 1.22 + 0.3;
       if (d < r && Math.abs(y - a.y) < 1) return [a.x + (dx / d) * r, a.z + (dz / d) * r];
     }

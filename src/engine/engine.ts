@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, type WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
@@ -19,6 +19,7 @@ import { gauge } from './pipeline/gauge';
 import { drawNoise } from './pipeline/noise';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { FEATURES } from './pipeline/quality';
+import { Renderer } from './pipeline/renderer';
 import { ambientOcclusion } from './pipeline/screenLight';
 import { Props } from './props/props';
 import { ask, patience, type Trouble } from './pulse';
@@ -113,6 +114,8 @@ export class Engine {
   private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
+  /** When the script of this frame began. */
+  private began = 0;
   /** Nobody sees the picture: frames may take long. */
   hidden = true;
   private silent = (_: boolean): void => {};
@@ -137,7 +140,7 @@ export class Engine {
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready, drawNoise().catch(missing));
-    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
+    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths, this.anim);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
       const near = this.geometry.measure(sight);
@@ -169,7 +172,7 @@ export class Engine {
     if (!adapter) throw new Error('no-webgpu' satisfies Trouble);
     if (LEAST_LIMITS.some(([k, least]) => adapter.limits[k] < least)) throw new Error('gpu-weak' satisfies Trouble);
     const requiredLimits = Object.fromEntries(WANTED_LIMITS.map(([k, v]) => [k, Math.min(v, adapter.limits[k])]));
-    const renderer = new WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
+    const renderer = new Renderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', requiredLimits });
     await ask(renderer.init(), silent);
     const { device } = renderer.backend as unknown as { device?: GPUDevice };
     // Without a device three falls back to WebGL.
@@ -341,6 +344,12 @@ export class Engine {
     gi.irradiance = (pos, normal) => irradiance(pos, normal).mul(ambientOcclusion());
   }
 
+  /** Whether this beat of the screen gets a picture. To be asked on every one of them. */
+  due(now: number): boolean {
+    this.began = performance.now();
+    return this.pipeline.pace.due(now) || this.hidden;
+  }
+
   frame(dt: number): void {
     if (this.busy) return;
     const t0 = performance.now();
@@ -372,7 +381,7 @@ export class Engine {
     this.jumped = false;
     this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
-    this.pipeline.endTiming(dt, !this.hidden);
+    this.pipeline.endTiming(dt, performance.now() - this.began, !this.hidden);
     this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
