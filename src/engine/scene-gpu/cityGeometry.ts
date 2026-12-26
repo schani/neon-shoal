@@ -233,9 +233,10 @@ export class CityGeometry {
     near.fill(0);
     for (const { row, mats, boxes } of this.units.values()) {
       const most = sight.scale(spheres[row * 4]!, spheres[row * 4 + 1]!, spheres[row * 4 + 2]!, spheres[row * 4 + 3]!);
-      mats.forEach((m, i) => {
-        if (near[m]! < most) near[m] = Math.max(near[m]!, sight.box(boxes, i * 6));
-      });
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i]!;
+        if (near[m]! < most) near[m] = Math.max(near[m]!, sight.box(boxes, i * 6, near[m]!));
+      }
     }
     return near;
   }

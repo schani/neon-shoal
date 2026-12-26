@@ -242,7 +242,7 @@ class School implements Shoal {
         if (o === f) continue;
         const dx = o.x - f.x;
         const dz = o.z - f.z;
-        const d = Math.hypot(dx, dz) || 1e-3;
+        const d = Math.sqrt(dx * dx + dz * dz) || 1e-3;
         if (d > L * 5) continue;
         if (d < L * 1.1) {
           ax -= (dx / d) * (1.6 - d / L);
