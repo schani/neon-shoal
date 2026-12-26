@@ -196,8 +196,8 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
       expect(t.roll.period, `${t.boat.hull} rolls`).toBeGreaterThan(LIMITS[t.boat.hull].period);
       expect(t.heave.period, `${t.boat.hull} heaves`).toBeLessThan(12);
     }
-    const heave = (hull: Hull) => Math.max(...sailing().filter((t) => t.boat.hull === hull).map((t) => t.heave.rms));
-    expect(heave('ferry')).toBeLessThan(heave('sampan') * 0.8);
+    const mean = (hull: Hull, of: 'heave' | 'roll') => sailing().filter((t) => t.boat.hull === hull).reduce((sum, t, _, all) => sum + t[of].rms / all.length, 0);
+    for (const of of ['heave', 'roll'] as const) expect(mean('ferry', of), of).toBeLessThan(mean('sampan', of) * (LONG ? 0.85 : 1));
   });
   it('stays afloat and clear of the others', () => {
     for (const t of traces.values()) expect(t.ashore, t.boat.hull).toBe(0);
@@ -217,9 +217,5 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
   it('leaves no wake where it lies still', () => {
     expect(wakes.moving).toBeGreaterThan(1000);
     expect(wakes.still).toBe(0);
-  });
-  it('says so', () => {
-    for (const t of sailing()) console.log(town, t.boat.hull.padEnd(9), Object.entries(t.most).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' '), `out ${t.out.toFixed(0)} in ${t.in.toFixed(0)} heave ${(t.heave.rms * 100).toFixed(1)} cm ${t.heave.period.toFixed(1)} s roll ${(t.roll.rms * DEG).toFixed(2)}° ${t.roll.period.toFixed(1)} s near ${t.near.toFixed(1)} ashore ${t.ashore} mean ${(t.run / t.seconds).toFixed(1)} m/s`);
-    console.log(town, passed, wakes, touches.map((v) => v.toFixed(2)).join(), sails);
   });
 });

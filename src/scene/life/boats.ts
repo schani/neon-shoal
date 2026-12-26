@@ -104,7 +104,7 @@ const FEEL = 0.1;
 const OFF = 1.8;
 const IN = 0.32;
 /** Room on a curve that a hull does not need, but its helmsman likes. */
-const SPARE = 1.5;
+const SPARE = 1.45;
 
 /** Metres from the middle of the bay to where boats turn back. */
 const EDGE = 165;

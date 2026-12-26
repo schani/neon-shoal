@@ -38,7 +38,7 @@ export const HULLS: Record<Hull, Build> = {
     draught: 1.7, roll: 6.2, cruise: 3.9, room: 13, weight: 8, wash: 0.44, line: { bow: 12.87, stern: 12.86, beam: 4.25, entry: 0.27, tail: 0.4 },
   },
   barge: {
-    how: { length: 29.2, beam: 9.6, top: 3.6, thrust: 0.07, answer: 3, gain: 0.95, lag: 1.5, helm: 0.61, swing: 0.07, shove: 0.02, twist: 0.0025, tender: 0.04 },
+    how: { length: 29.2, beam: 9.6, top: 3.6, thrust: 0.07, answer: 3, gain: 1, lag: 1.5, helm: 0.61, swing: 0.07, shove: 0.02, twist: 0.0025, tender: 0.04 },
     draught: 2.1, roll: 6.8, cruise: 2.4, room: 16, weight: 10, wash: 0.38, line: { bow: 14.3, stern: 14.7, beam: 4.86, entry: 0.02, tail: 1 },
   },
 };
