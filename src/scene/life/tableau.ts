@@ -96,6 +96,8 @@ const CLOSE = [
   [2, 2.6, 0.58, 0.74],
   [3.5, 4.4, -0.32, -0.2],
 ] as const;
+/** Where else, on either side, if there is no room. */
+const ELSEWHERE = [2.1, 4.2, 0.25, 0.7] as const;
 /** How far, in radians, they turn from the way the player looks towards the scene. */
 const TURNED = [0.1, 0.8];
 /** Half as wide as somebody, and as the head of whoever is looked at, metres. */
@@ -112,10 +114,11 @@ export function closeBy(street: Pavement, town: Town, player: Looker, { host, gu
   const faces = [host, guest].map(({ x, z }) => [slope(x, z), HEAD / Math.hypot(x - player.x, z - player.z)] as const);
   const side = Math.sign(faces[0]![0] + faces[1]![0]) || 1;
   const out: Stand[] = [];
-  for (const [near, far, from, to] of CLOSE.slice(0, many))
-    for (let k = 0; k < DRAWS; k++) {
+  for (const place of CLOSE.slice(0, many))
+    for (let k = 0; k < 2 * DRAWS; k++) {
+      const [near, far, from, to] = k < DRAWS ? place : ELSEWHERE;
       const d = near + (far - near) * roll();
-      const at = (from + (to - from) * roll()) * side;
+      const at = (from + (to - from) * roll()) * (k < DRAWS || roll() < 0.5 ? side : -side);
       if (faces.some(([face, half]) => Math.abs(face - at) < BULK / d + half)) continue;
       const [x, z] = [player.x + (dx - dz * at) * d, player.z + (dz + dx * at) * d];
       const cell = street.at(town, x, z);

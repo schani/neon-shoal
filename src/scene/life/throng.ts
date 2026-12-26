@@ -223,7 +223,7 @@ export class Throng {
   readonly alike: Lookalikes;
   alive = 0;
   /** Broad daylight. */
-  day = false;
+  day = true;
   street: Pavement | null = null;
   private world: World | null = null;
   private readonly size: number;
