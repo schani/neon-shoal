@@ -275,8 +275,9 @@ function rocks(w: MeshWriter, c: WallCtx): void {
   w.stream('detail');
   for (let i = 0; i < n; i++) {
     const [s, t] = [c.frnd(k, 60 + i), c.frnd(k, 80 + i)];
-    const name = (['rock_mossy_a', 'boulder', 'rock_mossy_b', 'boulder_block', 'rock_mossy_c'] as const)[Math.floor(s * 5)]!;
-    w.prop(name, (c.w * (i + 0.5)) / n, SEA - 0.75 + t * 0.3, 0.5 + s * 0.9, { yaw: t * 6.3, scale: name.startsWith('boulder') ? 0.5 + t * 0.2 : 0.9 + t * 0.5, seed: s, tint: 0x9a9a92, wear: 0.9 });
+    // Scales at which each stands well out of the water.
+    const [name, size] = ([['rock_mossy_a', 1.05], ['boulder', 0.68], ['rock_mossy_b', 1.65], ['boulder_block', 0.85], ['rock_mossy_c', 2.15]] as const)[Math.floor(s * 5)]!;
+    w.prop(name, (c.w * (i + 0.5)) / n, SEA - 0.75 + t * 0.3, 0.5 + s * 0.9, { yaw: t * 6.3, scale: size * (1 + t * 0.3), seed: s, tint: 0x9a9a92, wear: 0.9 });
   }
 }
 

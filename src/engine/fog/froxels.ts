@@ -3,6 +3,7 @@ import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, m
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { finite, type N, u } from '../nodes';
+import { sided } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
 
@@ -166,10 +167,10 @@ export class Froxels {
           // Dust glows towards a low sun and around lamps, and drifts between ochre and ash.
           const shine: N = SKY.glow.mul(ray.dot(SKY.sunPos).max(0).pow(3).mul(0.5)).mul(SKY.dust);
           const hue: N = mix(vec3(1), mix(vec3(0.8, 0.96, 1.12), vec3(1.18, 1, 0.8), smoothstep(0.35, 0.65, big)), SKY.dust);
-          // The far side of town fades: into blue air by day, at night into what its own lamps light up.
+          // The far side of town fades: into blue air by day, at night into what its own lamps light up. Little of that drifts out over the water.
           const town: N = gi.town.at(pos).toConst();
-          const thin: N = SKY.aerial.add(SKY.murk.mul(town.a)).mul(smoothstep(-40, 80, behind)).toConst();
-          const distant: N = mix(G.fogColor.mul(BLUE_AIR), air.add(town.rgb), G.night);
+          const thin: N = SKY.aerial.add(SKY.murk.mul(town.a).mul(sea.mul(-0.7).add(1))).mul(smoothstep(-40, 80, behind)).toConst();
+          const distant: N = mix(G.fogColor.mul(BLUE_AIR).mul(sided(ray)), air.add(town.rgb), G.night);
           const out: N = vec4(air.add(beam).add(shine).mul(airTint).mul(hue).add(lamps.mul(mix(vec3(1), vec3(1.12, 0.92, 0.5), SKY.dust)).mul(SKY.dust.mul(G.night.mul(G.night)).mul(1.5).add(1)).mul(dawn.mul(-0.7).add(1))).mul(sigma).add(distant.mul(thin)), sigma.add(thin));
           const past = before(seen);
           textureStore(this.fresh, uvec3(id), finite(mix(out, past.old, past.known.select(float(0.88), float(0)))));
