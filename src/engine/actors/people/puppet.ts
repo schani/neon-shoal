@@ -109,7 +109,7 @@ export class Puppet {
     for (const t of [this.a, this.b]) {
       const c = this.clips[t.clip]!;
       // Feet follow the ground; within reason, or slow walkers would moonwalk.
-      const rate = c.speed > 0 ? Math.min(1.7, Math.max(this.speed > 0.02 ? 0.35 : 0, this.speed / this.paceOf(t.clip))) : 0.9 + this.seed * 0.2;
+      const rate = c.speed > 0 ? Math.min(1.7, Math.max(this.speed > 0.02 ? 0.35 : 0, this.speed / this.paceOf(t.clip))) : 0.85 + this.seed * 0.3;
       t.frame = (t.frame + dt * c.fps * rate) % c.count;
     }
     const w = this.arms;

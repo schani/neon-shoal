@@ -18,7 +18,8 @@ const SHADOWS = 0.82;
 const NIGHT_SHADOWS = 0.5;
 /** That range, in stops around middle grey. */
 const FLOOR = -3.6;
-const DAY_FLOOR = -3.2;
+/** The same by day, in the street and from above. */
+const DAY_FLOOR = [-3.2, -2.6] as const;
 const CEILING = 0.6;
 /** Where the shade gets back what the sun held down, in stops around middle grey: not at all, and fully. */
 const SHADE = [0.8, -2] as const;
@@ -71,7 +72,7 @@ export class LocalExposure {
     area.addAssign(lift);
     const soft = (x: N): N => x.add(sqrt(x.mul(x).add(0.6))).mul(0.5);
     const burn: N = soft(area.sub(CEILING)).mul(mix(mix(float(DAY_HIGHLIGHTS - 1), float(HIGHLIGHTS - 1), G.night), float(STREET_HIGHLIGHTS - 1), OVERHEAD)).mul(smoothstep(...SHINING, own.add(gain)).mul(smoothstep(...APART, own.sub(line.z))).mul(mix(float(SPARED[0]), float(SPARED[1]), OVERHEAD)).oneMinus());
-    const dodge: N = soft(mix(float(DAY_FLOOR), float(FLOOR), G.night).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
+    const dodge: N = soft(mix(mix(float(DAY_FLOOR[0]), float(DAY_FLOOR[1]), G.aloft), float(FLOOR), G.night).sub(area)).min(3).mul(mix(float(1 - SHADOWS), float(1 - NIGHT_SHADOWS), G.street.max(G.night)));
     return exp2(burn.add(dodge).add(lift));
   }
 

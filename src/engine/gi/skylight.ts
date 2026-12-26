@@ -11,7 +11,9 @@ const deck = (): N => SKY.cloudSun.mul(SKY.gloom.mul(-0.6).add(1)).mul(0.12);
 /** The visible sky is printed darker than it lights: by day it fills shade to two or three stops under the sun, as reflectors on a set do, and with less of its blue. */
 const FILL = 1.8;
 const PALE = 0.2;
-const filled = (open: N): N => mix(mix(open, vec3((luminance as N)(open)), PALE).mul(FILL), open, G.night);
+/** From above shade is lighter and bluer, or whole fronts would go black. */
+const ALOFT = [2.9, 3.1, 3.4] as const;
+const filled = (open: N): N => mix(mix(mix(open, vec3((luminance as N)(open)), PALE).mul(FILL), open.mul(vec3(...ALOFT)), G.aloft), open, G.night);
 const clouded = (open: N): N => mix(filled(open), open.mul(0.5).add(deck()), smoothstep(0.1, 0.8, SKY.cover));
 /** Lights of the far city on the underside of low cloud: what still shows walls and ground where no lamp reaches. */
 const afterglow = (): N => vec3(0.074, 0.091, 0.115).mul(G.night.mul(G.night)).mul(SKY.cover.mul(0.6).add(0.4)).mul(SKY.dust.oneMinus());

@@ -1,4 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
+import { DAYTIME } from '../../globals';
 import { commonWgsl } from '../wgsl/common';
 import { NEON_FALL, NEON_TEXELS } from './figureField';
 import { BAND_STEPS, GLASS, NEON_DRAWINGS, NEON_HOOP, NEON_SHEET, ROD_STEP, STAND } from './figures';
@@ -32,7 +33,7 @@ fn neonBar(p: vec2f, ring: bool, half_: f32) -> vec2f {
 /** Tubes on a quad `STAND` before their wall: their light, the glass, and the shine on the wall behind; premultiplied. */
 export const neonArt = wgslFn(
   /* wgsl */ `
-fn neonArt(N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, sky: vec4f, time: f32, room: vec3f, mirrored: vec3f, sheet: texture_2d_array<f32>, sheetS: sampler) -> vec4f {
+fn neonArt(N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: vec2f, dy: vec2f, tint: vec4f, data: vec4f, sky: vec4f, sun: f32, time: f32, room: vec3f, mirrored: vec3f, sheet: texture_2d_array<f32>, sheetS: sampler) -> vec4f {
   let art = u32(round(data.z * 255.0)); let more = round(data.w * 255.0); let house = pow(max(tint.rgb, vec3f(0)), vec3f(2.2));
   let flat_ = cross(px, py); let k = 1.0 / max(dot(flat_, flat_), 1e-24); let a = cross(py, flat_) * k; let b = cross(flat_, px) * k;
   let U = a * dx.x + b * dy.x; let W = a * dx.y + b * dy.y; let size = 1.0 / max(length(U), 1e-6);
@@ -61,7 +62,7 @@ fn neonArt(N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: vec2f, dx: v
   // Closest that the eye's ray gets to the axis of the tube, which runs across the slope of the field.
   let lean = (gx * v.x + gy * v.y) / max(sqrt(gx * gx + gy * gy), vec4f(1e-7)); let near = d * vz / sqrt(vz * vz + lean * lean);
   let pixel = 0.5 * (length(cross(px, V)) + length(cross(py, V))); let r = max(${GLASS}, 0.6 * pixel);
-  let damp = 1.0 + 0.6 * max(sky.y, sky.z); let power = max(tint.a * tint.a * 32.0, 1.2) * cBurn(sky.x);
+  let damp = 1.0 + 0.6 * max(sky.y, sky.z); let power = max(tint.a * tint.a * 32.0, 1.2) * cBurn(sky.x, ${DAYTIME.neon}) * sun;
   var o = vec4f(0);
   for (var i = 0u; i < 4u; i++) {
     let g = groups[i]; if (g == 0u) { continue; }

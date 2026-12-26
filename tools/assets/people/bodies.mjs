@@ -5,7 +5,8 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS } from './avatars.mjs';
 import { Bvh, occlusion } from './bvh.mjs';
 import { hairOn } from './hair.mjs';
-import { pixels, sample, toLinear } from './pix.mjs';
+import { locks } from './locks.mjs';
+import { pixels, sample, smooth, toLinear } from './pix.mjs';
 import { BONES, FACE, HEM, INDEX, keeper, loadFbx, THREE } from './rig.mjs';
 import { cross, random, settle, unit } from './shell.mjs';
 
@@ -26,10 +27,10 @@ const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2
 /** How many times more detail heads get than the rest, per level. */
 const HEADS = [1, 1.7, 1.9, 1.6, 1.4, 1.4];
 
-/** How far above solid hair stray strands lie, in metres, per level: skins that are mostly holes. */
-const FUZZ = [[0.003, 0.0065], [0.003, 0.0065], [0.005]];
+/** How far above solid hair stray strands lie, in metres, from the third level on: a skin that is mostly holes. */
+const FUZZ = 0.005;
 /** Single hairs per level: those that stand off the head, and short ones along the hairline; and the number of their shell. */
-const WISPS = [[240, 220], [150, 130]];
+const WISPS = [[80, 220], [50, 130]];
 const WISP = 3;
 /** Who has the lashes of a doll, and nothing else that is cut out. */
 const DOLL = 'Female_Adult_10';
@@ -165,10 +166,7 @@ export async function bakeBody(dir, name) {
   });
   mesh.shell = new Array(mesh.part.length).fill(0);
   air(mesh, lods);
-  if (!tex.capped) {
-    for (const [l, heights] of FUZZ.entries()) lods[l][1] = Uint32Array.from([...lods[l][1], ...heights.flatMap((h, k) => fuzz(mesh, lods[l][0], h, k + 1))]);
-    wisps(mesh, tris, crown).forEach((own, l) => (lods[l][1] = Uint32Array.from([...lods[l][1], ...own])));
-  }
+  if (!tex.capped) loosen(name, mesh, lods, tris, crown, eyes[0][1], tex.head.color);
 
   // Bind pose of the shared skeleton.
   const p = new THREE.Vector3();
@@ -316,6 +314,22 @@ export function air({ region, ao }, lods) {
     const around = [...set].map((w) => was[w]).sort((a, b) => a - b);
     ao[v] = Math.max(was[v], around[around.length >> 1] * 0.5);
   }
+}
+
+/** Hair is no helmet: locks and single hairs make its outline, and what is solid lies deeper. */
+export function loosen(name, mesh, lods, tris, crown, eye, picture) {
+  const { pos, nrm, region, part } = mesh;
+  const hair = (list, kind) => Array.from({ length: list.length / 3 }, (_, i) => Array.from(list.slice(i * 3, i * 3 + 3))).filter((t) => t.every((v) => region[v] === kind));
+  // Not from beards, lashes and brows.
+  const grows = (v) => region[v] === Region.scalp && (pos[v * 3 + 1] > eye + 0.035 || pos[v * 3 + 2] < crown[2]);
+  const own = wisps(mesh, tris, crown);
+  const { depth, levels } = locks(name, mesh, hair(tris[0], Region.scalp).filter((t) => grows(t[0])), hair(tris[1], Region.hair), crown, eye, pixels(picture, 1024));
+  const skin = [...new Set(tris[0])].filter((v) => part[v] === 1 && region[v] !== Region.scalp);
+  for (const v of new Set(lods.slice(0, 3).flatMap(([solid]) => [...solid]).filter(grows))) {
+    const bare = Math.sqrt(skin.reduce((m, s) => Math.min(m, (pos[s * 3] - pos[v * 3]) ** 2 + (pos[s * 3 + 1] - pos[v * 3 + 1]) ** 2 + (pos[s * 3 + 2] - pos[v * 3 + 2]) ** 2), 1));
+    for (let k = 0; k < 3; k++) pos[v * 3 + k] -= nrm[v * 3 + k] * depth * smooth(0.002, 0.03, bare);
+  }
+  [[], [], fuzz(mesh, lods[2][0], FUZZ, 1)].forEach((some, l) => (lods[l][1] = Uint32Array.from([...lods[l][1], ...some, ...(own[l] ?? []), ...levels[l]])));
 }
 
 /** A copy of the hair among some triangles, `off` above it. */

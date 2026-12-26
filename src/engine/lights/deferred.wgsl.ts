@@ -1,7 +1,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { bodyWgsl } from './body.wgsl';
 import { BUFFERS, head, INDOORS, KIND, lampsWgsl, OIL, SHADOWS } from './lamps.wgsl';
-import { FLAKE_ROUGH, FLAKES } from './light';
+import { FLAKE_ROUGH, FLAKES, TINTED } from './light';
 
 /** Rougher surfaces than this show one highlight for all lamps together. */
 const SMOOTH = 0.6;
@@ -17,6 +17,8 @@ const STAGED = 1.2;
 const LOWER = 0.45;
 /** He also puts a net before a lamp that would burn a face out: all of it together lights a grey card no more than this many times as bright as middle grey. */
 const HOT = 2;
+/** Share of a neon colour that skin and hair take on: more of it turns heads into flat masks. */
+export const ON_HEAD = 0.4;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
 const CATCH = 1.6;
@@ -139,7 +141,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   if (sum.a <= 0.0) { return mat4x4f(vec4f(0, 0, 0, 1), vec4f(0, 0, 0, -1), vec4f(0), vec4f(0)); }
   let near = way.w / sum.a; seen /= sum.a;
   let light = sum.rgb / sum.a; let R = way.xyz / sum.a; let lum = dot(light, L); if (lum <= 0.0) { return mat4x4f(vec4f(0, 0, 0, near), seen, vec4f(0), vec4f(0)); }
-  rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
+  rest /= sum.a; let D = R + N * rest; let hue = mix(vec3f(1), light / lum, select(1.0, mix(${ON_HEAD.toFixed(1)}, 1.0, smoothstep(${TINTED.join(', ')}, min(light.r, light.g) / max(light.r, max(light.g, light.b)))), skin || hair > 0.0)); let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
   let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let face = (${KEY} + ${STAGED} * staged) * f32(skin || hair > 0.0);

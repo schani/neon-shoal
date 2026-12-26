@@ -90,11 +90,11 @@ export const inPicture = (p: N): N => {
 /** Brightness across a ribbon. */
 export const tent = (): N => uv().x.sub(0.5).abs().mul(-2).add(1);
 
-/** Light a falling drop catches: at night only that of the strongest `lamps` near it, by day also the sky and the sun behind it. */
+/** Light a falling drop catches: at night that of the strongest `lamps` near it and a little of the glow in the air, by day that of the sky and the sun behind it. */
 export function caught(gi: RadianceVolume, p: N, lamps: number): N {
   const ray: N = p.sub(cameraPosition).normalize().toVar();
   const back: N = ray.dot(G.sunDir).max(0).pow(6).mul(0.5).add(0.05);
-  return gi.lamps.air(p, ray, float(0.4), lamps).mul(5.5).add(G.skyHorizon.mul(G.night.oneMinus().mul(0.3))).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.3));
+  return gi.lamps.air(p, ray, float(0.4), lamps).mul(9).add(gi.inscatter(p).mul(G.night)).add(G.skyHorizon.mul(G.night.oneMinus().mul(0.3))).add(G.sunColor.mul(back).mul(0.3)).add(vec3(0.6, 0.7, 1).mul(G.flash).mul(0.3));
 }
 
 /** How much brighter than what is behind it water gets that splashes or drips. */
