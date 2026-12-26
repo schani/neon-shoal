@@ -10,7 +10,7 @@ import { exp2, float, int, log2, luminance, mix, smoothstep, sqrt, texture, vec2
 /** Contrast between large areas above and below the comfortable range; detail inside them is untouched. */
 const HIGHLIGHTS = 0.62;
 /** At night from above streets are small and would be white. */
-const STREET_HIGHLIGHTS = 0.42;
+const STREET_HIGHLIGHTS = 0.36;
 /** By day sun and shade stay apart. */
 const DAY_HIGHLIGHTS = 0.88;
 const SHADOWS = 0.82;

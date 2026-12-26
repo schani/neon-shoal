@@ -104,7 +104,7 @@ export function tallScreen(w: MeshWriter, f: Front, x0: number, x1: number, y1: 
   if (a > 0) shelf(w.rect(m - half, 0, m + half, a, z), m - half, m + half, a, z - deep, z, true);
   if (b < y1) shelf(w.rect(m - half, b, m + half, y1, z), m - half, m + half, b, z - deep, z, false);
   w.surface(Mat.screen, 0xffffff, { glow: 0.38, seed: screenSeed(programme, r(2)) }).rect(m - half, a, m + half, b, z - deep, [0, (from + a - lo) / (hi - lo), 1, (from + b - lo) / (hi - lo)]);
-  shining(w, m - half, a, m + half, b, z + 0.02, screenLight(programme, 2 * half), 0.3, 0.6, { shadow: 0.6 });
+  shining(w, m - half, a, m + half, b, z + 0.02, screenLight(programme, Math.min(2 * half, hi - lo)), 0.3, 0.6, { shadow: 0.6 });
 }
 
 /** What stands between two columns: stone bench on a line of light, trough of reeds, steel posts. */

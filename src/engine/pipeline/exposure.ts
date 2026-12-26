@@ -23,9 +23,9 @@ const SETTLED = 24;
 
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night: from above, and down in the streets. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = [-0.75, -1.6] as const;
-/** The same for a city from above. A hamlet is small in a black sea and stays brighter. */
-const CITY_KEY = -1.35;
+const NIGHT_KEY = [-0.85, -1.6] as const;
+/** The same for a large town from above. A small one lies in a black sea and stays brighter. */
+const CITY_KEY = -1.05;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
@@ -52,7 +52,7 @@ const SKY_FROM = 400;
 const DARKEST = 0.01;
 const DAY_ANCHOR = 0.5;
 const NIGHT_ANCHOR = 0.7;
-const ROOF_ANCHOR = 0.4;
+const ROOF_ANCHOR = 0.25;
 const ANCHORED = [-5.5, -3.8, -2.2] as const;
 
 /** 1 for a night seen from above, once lamps are its light. */

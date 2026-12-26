@@ -14,8 +14,8 @@ const clouded = (open: N): N => mix(open.mul(FILL), open.mul(0.5).add(deck()), s
 /** Lights of the far city on the underside of low cloud: what still shows walls and ground where no lamp reaches. */
 const afterglow = (): N => vec3(0.074, 0.091, 0.115).mul(G.night.mul(G.night)).mul(SKY.cover.mul(0.6).add(0.4)).mul(SKY.dust.oneMinus());
 /** What low cloud and dust send back down of the lamps on both shores: slate, or amber. */
-const CLOUD = [0.58, 0.72, 0.9] as const;
-const AMBER = [1.1, 0.75, 0.4] as const;
+const CLOUD = [0.25, 0.31, 0.38] as const;
+const AMBER = [0.72, 0.49, 0.26] as const;
 /** Dust colours the air in front of things far more than the light that falls on them. */
 const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));
 
