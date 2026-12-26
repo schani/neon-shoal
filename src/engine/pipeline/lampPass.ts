@@ -2,7 +2,7 @@ import { FloatType, HalfFloatType } from 'three/webgpu';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import { ON_SKIN } from '../lights/deferred.wgsl';
+import { ON_HEAD } from '../lights/deferred.wgsl';
 import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
@@ -82,7 +82,7 @@ export class LampPass {
         const passing: N = body.select(mix(float(1), mix(float(PASSING), float(1), linearDepth(d).smoothstep(...PAST).max(staged)), G.street.mul(G.night)), float(1));
         const bounced: N = around.mul(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror)).toVar();
         const pale: N = albedo.mul(luminance(bounced).div(luminance(albedo).max(1e-4)));
-        bounced.assign(mix(bounced, pale, kind.greaterThanEqual(KIND.skin).and(kind.lessThan(KIND.hair)).select(G.night.mul(1 - ON_SKIN), float(0))));
+        bounced.assign(mix(bounced, pale, kind.greaterThanEqual(KIND.skin).select(G.night.mul(1 - ON_HEAD), float(0))));
         out.rgb.assign(passing.mul(lamps.rgb.add(bounced)));
       });
       return out.rgb;
