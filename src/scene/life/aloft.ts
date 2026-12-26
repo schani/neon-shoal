@@ -1,4 +1,4 @@
-import type { Anchor, View, Walkers } from '../../engine';
+import { type Anchor, Going, type View, type Walkers } from '../../engine';
 import { blocked, hash, LEVELS, levelTop, roomStyle, type Town } from '../../model';
 import type { Lookalikes } from './lookalikes';
 import { smooth } from '../rig/smooth';
@@ -246,8 +246,8 @@ export class Aloft {
     this.back[r] = kind === 'window' ? Math.max(BACK, tailor.toes(who) - wall) : 0;
     this.place(r);
     w.yaw[who] = yaw;
-    w.still[who] = 1;
-    w.speed[who] = w.step[who] = w.glance[who] = w.nod[who] = w.talk[who] = w.clasp[who] = w.seen[who] = 0;
+    w.going[who] = Going.stand;
+    w.speed[who] = w.glance[who] = w.nod[who] = w.talk[who] = w.clasp[who] = w.seen[who] = 0;
   }
 
   /** Up from below, or out of the wall. */
