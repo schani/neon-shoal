@@ -75,7 +75,7 @@ const NO_ROOM = 'No room left to save in this browser';
 const MANY = 200;
 
 /** Vertical degrees of a lens on a frame 24 mm tall. */
-export const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
+const angle = (mm: number): number => (Math.atan(12 / mm) * 360) / Math.PI;
 
 const floorName = (level: number): string => {
   const tail = level % 10 === 1 && level !== 11 ? 'st' : level % 10 === 2 && level !== 12 ? 'nd' : level % 10 === 3 && level !== 13 ? 'rd' : 'th';
@@ -392,7 +392,7 @@ export class Game implements GameApi {
       speech: walking ? this.stroll.speech : null,
       stick: this.pointer.stick,
       hint: mode === 'build' ? this.describeHint() : null,
-      probe: mode === 'build' ? this.readProbe(dt) : null,
+      probe: mode === 'build' ? this.readProbe() : null,
       lesson: mode === 'build' && this.teachable && !this.focus.admiring ? this.coach.current : null,
     });
     this.statsIn -= dt;
@@ -760,7 +760,7 @@ export class Game implements GameApi {
   }
 
   /** The room the pointer rests on; at once while a lens is up. */
-  private readProbe(dt: number): Probe | null {
+  private readProbe(): Probe | null {
     const { cursor, focus } = this;
     if (!cursor || this.gestures.steering || this.builder.stroking || this.scene.travelling || (this.view.device !== 'mouse' && !this.view.lens)) return null;
     if (!this.view.lens) {

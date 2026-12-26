@@ -127,11 +127,6 @@ export class Life {
     return this.people.nearestActor(x, y, z, reach);
   }
 
-  /** Where a resident is right now, at their feet. */
-  whereIs(id: string): { x: number; y: number; z: number } | null {
-    return this.people.whereIs(id);
-  }
-
   /** Nobody sits here or is on the way to. */
   seatFree(x: number, z: number): boolean {
     return !this.seatAt(x, z)?.taken;

@@ -110,7 +110,7 @@ function plan(c: WallCtx, h: Parcel, i: number, trade: Trade): Pick<Front, 'eye'
   const width = b - a;
   const flip = h.r(21) < 0.5;
   const top = HEAD - 0.06 + 0.2 * h.r(22);
-  const left = (n: number, y1 = top): Hole => ({ x0: flip ? b - n : a, x1: flip ? b : a + n, y0: 0, y1 });
+  const left = (n: number): Hole => ({ x0: flip ? b - n : a, x1: flip ? b : a + n, y0: 0, y1: top });
   if (width < 0.9) return { holes: [] };
   if (trade === 'counter') return { holes: [{ x0: a, x1: b, y0: 0, y1: top + 0.16 }] };
   if (trade === 'sliding') return { holes: [left(Math.min(width, 1.6 + 1 * h.r(23)))] };

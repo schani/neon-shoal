@@ -6,7 +6,7 @@ import { mixColor, shade } from './colors';
 import { edgeOut } from './frames';
 import { festoon, TUNGSTEN } from './lamps';
 import { dish, ventPipe } from './rooftop';
-import { type Choices, choose, leadOf } from './variety';
+import { type Choices, choose, leadOf, pick } from './variety';
 
 /** A piece of a roof, in metres of the frame in its middle. */
 interface Plot {
@@ -16,7 +16,7 @@ interface Plot {
   z1: number;
 }
 /** Something on a roof: where, and stable 0..1 values of its own. */
-export interface Stand<K> {
+interface Stand<K> {
   use: K;
   plot: Plot;
   r(n: number): number;
@@ -78,7 +78,6 @@ export function roofPlan<K extends string>(c: RoofCtx, family: RoofFamily<K>, hx
   });
 }
 
-const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))]!;
 type Rnd = (n: number) => number;
 
 /** Frame in the middle of a plot, x along its longer side. Gives half its size. Pop when done. */
@@ -149,7 +148,8 @@ export function strungLights(w: MeshWriter, hx: number, hz: number, r: Rnd, colo
   to.forEach((p, i) => festoon(w, from, p, 0.25 + 0.3 * r(63 + i), r(65 + i), color));
 }
 
-const legs = (w: MeshWriter, a: number, b: number, tall: number, t = 0.035): void => {
+const legs = (w: MeshWriter, a: number, b: number, tall: number): void => {
+  const t = 0.035;
   w.stream('detail').surface(Mat.rust, 0x6d5748, { wear: 0.9 });
   for (const [x, z] of [[-a, -b], [a, -b], [a, b], [-a, b]] as const) w.box(x - t, 0, z - t, x + t, tall, z + t, 'tb');
   if (tall < 0.9) return;

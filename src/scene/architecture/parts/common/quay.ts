@@ -5,6 +5,7 @@ import { stretchAt } from './character';
 import { shade } from './colors';
 import { downlight, SODIUM, TUNGSTEN } from './lamps';
 import { band, block, raised } from './shapes';
+import { edgeLength } from './variety';
 
 /** Poured concrete, granite courses, brick, driven sheet piles, or timber. */
 type Build = 'cast' | 'granite' | 'brick' | 'steel' | 'timber';
@@ -37,10 +38,7 @@ const useOf = (cell: number, k: number, hamlet: boolean): Use => {
 };
 
 /** Room for a boat and its lines. */
-const long = ({ grid: { quads, verts } }: Town, cell: number, k: number): boolean => {
-  const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) & 3)]! * 2];
-  return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!) > 4.9;
-};
+const long = (town: Town, cell: number, k: number): boolean => edgeLength(town.grid, cell, k) > 4.9;
 
 /** The first platform: a cell for a house and three around its corner towards `eye`, with a berth and steps to the water if possible. */
 export function landingStage(town: Town, cell: number, eye: { x: number; z: number }): number[] {

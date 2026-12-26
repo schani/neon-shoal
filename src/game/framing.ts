@@ -2,7 +2,7 @@ import { footing, lowest, restPitch, shown } from '../scene/rig/orbitRig';
 import { CELL, edgeNormal, levelBase, levelTop, type Town } from '../model';
 
 /** A view for the orbit camera; `distance` as if through its usual lens. */
-export interface Shot {
+interface Shot {
   x: number;
   y: number;
   z: number;

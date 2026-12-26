@@ -32,6 +32,9 @@ export const inDistrict = (style: StyleId) => (town: Town, cell: number, level: 
 /** Which of the cells next door have a platform, for keys of rooms higher up. */
 export const platformsBy = (town: Town, cell: number): number => [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.has(town.neighbor(cell, k), 0) ? 1 : 0), 0);
 
+/** A digest `h` with `v` stirred in, for keys. */
+export const stir = (h: number, v: number): number => Math.imul(h ^ (h >>> 15) ^ v, 0x01000193);
+
 /** Whether anything stands higher than `level` next door, edge by edge, for keys of roofs. */
 export const towersOver = (town: Town, cell: number, level: number): number =>
   town.has(cell, level + 1) ? 0 : [0, 1, 2, 3].reduce((a, k) => a * 2 + (town.top(town.neighbor(cell, k)) > level ? 1 : 0), 0);
@@ -187,6 +190,12 @@ export function outward({ quads, verts }: Grid, cell: number, edge: number): [nu
   return [dz / l, -dx / l];
 }
 
+/** Length of a cell's edge. */
+export function edgeLength({ quads, verts }: Grid, cell: number, edge: number): number {
+  const [a, b] = [quads[cell * 4 + edge]! * 2, quads[cell * 4 + ((edge + 1) % 4)]! * 2];
+  return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!);
+}
+
 function aspectsOf(grid: Grid, cell: number, home: number, rnd: (salt: number) => number): Building['aspects'] {
   const [fx, fz] = outward(grid, home, Math.floor(rnd(1) * 4));
   // Corner houses have two fronts, some houses in a row have a second one at the back.
@@ -231,6 +240,9 @@ export function spanOf(b: Building, level: number, salt: number, share: number, 
   }
   return null;
 }
+
+/** The entry of a list for `t` in 0..1. */
+export const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))]!;
 
 export type Choices<T> = readonly (readonly [T, number])[];
 

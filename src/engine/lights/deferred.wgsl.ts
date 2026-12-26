@@ -98,7 +98,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
 );
 
 /** For pictures at half the resolution, of which texel k was taken at pixel 2k + shift. */
-export const halfWgsl = wgsl(/* wgsl */ `
+const halfWgsl = wgsl(/* wgsl */ `
 struct HalfTexel { at: vec2i, weight: f32, N: vec3f }
 /**
  * One of the four texels around a pixel (i = 0..3): its place, what it counts for a surface at view depth z with normal N, and its own normal.
@@ -147,7 +147,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
     let own = pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0); let side = dot(N, key);
     diffuse = hue * (own * clamp(abs(nr) + reach.x + open, 0.0, 1.0) + ${KEY.toFixed(1)} * pure * bodyEdge(side, reach + ${ROUND}) * clamp(abs(side) + ${ROUND} + open, 0.0, 1.0));
   }
-  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.analytic = 1.0;
+  var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open;
   // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
   let blunt = select(select(smoothstep(${(SMOOTH - 0.15).toFixed(2)}, ${SMOOTH.toFixed(2)}, rough), 0.0, body), 1.0, hair > 0.0); let seem = lampTrue(1.0, max(rough, hair)); var spec = vec3f(0);
   if (blunt > 0.0 && nl > 0.0) {

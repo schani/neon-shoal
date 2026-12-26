@@ -4,7 +4,7 @@ import { G } from '../globals';
 import type { N } from '../nodes';
 import { POSE_LIB } from './poses';
 
-export const PALETTE = 8;
+const PALETTE = 8;
 
 /**
  * Skeletons posed on the GPU. The CPU writes a handful of motion channels per actor; one compute pass turns them

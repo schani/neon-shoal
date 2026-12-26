@@ -23,7 +23,7 @@ export interface Block {
 }
 
 /** Stair heads, tanks, chillers and masts: what makes a roof line. */
-export function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number): void {
+function clutter(k: Kit, rnd: Random, { a, b, w, d, y, h }: Block, tint: number): void {
   const top = y + h;
   const n = 1 + Math.floor(rnd() * Math.min(4, (w * d) / 160));
   for (let i = 0; i < n; i++) {
@@ -123,8 +123,8 @@ function braced(k: Kit, p: readonly [number, number, number], q: readonly [numbe
 }
 
 /** Ship-to-shore crane on the quay edge at `a`, its boom over the water or folded up. */
-export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number, folded: boolean, flood = 0.6): void {
-  const paint: Paint = { ...plain(tint, 0.4), flood };
+export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number, folded: boolean): void {
+  const paint: Paint = { ...plain(tint, 0.4), flood: 0.6 };
   const [front, back, half] = [b, b + 17, 9];
   const [sill, deck, apex] = [y + 11, y + 34, y + 53];
   for (const s of [-half, half]) {
@@ -144,8 +144,8 @@ export function quayCrane(k: Kit, a: number, b: number, y: number, tint: number,
   k.beam([a, deck + 1, front], tip, 2.6, 2.2, paint);
   k.beam([a, apex, front + 2], [a, deck + 2, back + 14], 0.6, 0.6, paint);
   for (const t of [0.5, 0.95]) k.beam([a, apex, front + 2], [a, deck + 2 + (tip[1] - deck - 1) * t, front + (tip[2] - front) * t], 0.5, 0.5, paint);
-  k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood });
-  k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood });
+  k.box(a, back + 7, 8, 11, deck + 2.4, deck + 7.6, { ...plain(0xb9bab4), flood: 0.6 });
+  k.box(a + 3, front - (folded ? -3 : 9), 2.6, 3.2, deck - 3.4, deck - 0.4, { skin: Skin.offices, tint: 0xd8d8d0, seed: 0.9, flood: 0.6 });
   for (const s of [-half, half]) k.lamp(a + s, front - 0.8, deck - 1.4, 1, lamp(SODIUM, 0.55));
   k.lamp(a, front + 2, apex + 1.2, 1.1, RED);
 }
@@ -169,11 +169,11 @@ export function towerCrane(k: Kit, a: number, b: number, y: number, high: number
 export const boxes = (rnd: Random, flood: number): Paint => ({ skin: Skin.boxes, tint: 0x8a4a3a, seed: rnd(), flood });
 
 /** Stacks of containers, `n` long and `rows` wide, no two bays equally high. */
-export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, rows: number, y: number, most: number, flood = 0.8): void {
+export function stacks(k: Kit, rnd: Random, a: number, b: number, n: number, rows: number, y: number, most: number): void {
   for (let i = 0; i < n; i++)
     for (let j = 0; j < rows; j += 2) {
       const high = Math.floor(rnd() * (most + 1));
       if (!high) continue;
-      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, boxes(rnd, flood));
+      k.box(a + (i - (n - 1) / 2) * 12.6, b + (j - rows / 2 + 1) * 2.5, 12.2, 4.9, y, y + high * 2.6, boxes(rnd, 0.8));
     }
 }

@@ -1,10 +1,6 @@
 // Hair as strands: which way it runs and how it lies in locks is read off the photograph, every strand is drawn anew.
-import { toLinear } from './pix.mjs';
+import { smooth, toLinear } from './pix.mjs';
 
-const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 /** Black hair is not black. */
 const DARKEST = 0.024;
 

@@ -1,5 +1,6 @@
 import { Mat, screenLight, screenSeed } from '../../../../engine';
 import { face } from '../common';
+import { edgeLength } from '../common/variety';
 import { screened } from './design';
 import { dark, metal, plane } from './look';
 import { rail, sweep } from './outline';
@@ -13,11 +14,7 @@ export const showing = ({ c, d, t, p }: Front): boolean => p.w > 4 && c.opposite
 /** Whether the screen carries on round the left and the right end of this wall, and the part of the picture shown here, 0..1. */
 function part({ c, t, p }: Front): { left: boolean; right: boolean; u0: number; u1: number } {
   const { town, cell, level, wall: { edge } } = c;
-  const { quads, verts } = town.grid;
-  const wide = (k: number) => {
-    const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) % 4)]! * 2];
-    return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!);
-  };
+  const wide = (k: number) => edgeLength(town.grid, cell, k);
   const on = (k: number) => t.aspects[k] === 'front' && !town.has(town.neighbor(cell, k), level);
   const [l, r] = [(edge + 1) % 4, (edge + 3) % 4];
   const [left, right] = [on(l) && p.left.kind === 'convex', on(r) && p.right.kind === 'convex'];

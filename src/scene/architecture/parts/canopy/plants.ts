@@ -1,5 +1,7 @@
 import { type LeafKind, leafSeed, Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
+import { slackAt } from '../common/shapes';
+import { pick } from '../common/variety';
 
 /**
  * Plants put together from scanned leaf cards. Each grows from (x, y, z) in the writer's current frame, is stable for a
@@ -7,29 +9,27 @@ import { hash } from '../../../../model';
  * to 'detail'; the writer is left on 'detail'.
  */
 
-export const GREENS = [0x69944f, 0x74944f, 0x5a8954, 0x728c4f, 0x518157, 0x6d9255] as const;
+const GREENS = [0x69944f, 0x74944f, 0x5a8954, 0x728c4f, 0x518157, 0x6d9255] as const;
 const BLOOMS = [0xa85c78, 0xb98f5c, 0xb5abae, 0x8a7299, 0xa35a4e, 0x9c9dab] as const;
 const BARK = 0x6a5c50;
 
 /** How far v has come from a to b, 0..1. */
 const between = (a: number, b: number, v: number): number => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const r = (seed: number, k: number): number => hash(Math.round(seed * 8191) | 0, k, 41);
-const pick = <T>(xs: readonly T[], t: number): T => xs[Math.floor(t * xs.length) % xs.length]!;
 export const green = (seed: number): number => pick(GREENS, r(seed, 90));
 
 /** Species on the leaf cards, by kind. */
 export const HAND = 0;
 const BUSH = 1;
 const CREEPER = 2;
-export const FERN = 0;
+const FERN = 0;
 const PALM = 1;
-export const BROAD = 2;
-export const HEART = 0;
-export const LOBED = 1;
+const HEART = 0;
+const LOBED = 1;
 const FLOWERING = 2;
 
-export function leafSurface(w: MeshWriter, kind: LeafKind, seed: number, color: number, glow = 0): void {
-  w.surface(Mat.leaf, color, { seed: leafSeed(kind, seed - Math.floor(seed)), glow });
+export function leafSurface(w: MeshWriter, kind: LeafKind, seed: number, color: number): void {
+  w.surface(Mat.leaf, color, { seed: leafSeed(kind, seed - Math.floor(seed)) });
 }
 /** One species of a kind, with `seed` varying its colour. */
 const species = (n: number, seed: number): number => (n + 0.04 + 0.9 * (seed - Math.floor(seed))) / 3;
@@ -56,9 +56,9 @@ function leafCard(w: MeshWriter, x: number, y: number, z: number, yaw: number, l
 }
 
 /** Tuft of blades, 0.5 m. 6 triangles. */
-export function grassTuft(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = green(seed)): void {
+export function grassTuft(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1): void {
   w.stream('foliage');
-  leafSurface(w, 'grass', r(seed, 1), color);
+  leafSurface(w, 'grass', r(seed, 1), green(seed));
   const a = r(seed, 2) * 3;
   for (let i = 0; i < 3; i++) leafCard(w, x, y - 0.03, z, a + i * 1.05 + (i & 1) * Math.PI, 0.2, 0.62 * size, (0.42 + 0.25 * r(seed, i + 3)) * size);
   w.stream('detail');
@@ -79,11 +79,11 @@ export function bush(w: MeshWriter, x: number, y: number, z: number, seed: numbe
 }
 
 /** Arching fronds, 1.1 m across. 54 triangles. */
-export function fern(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = green(seed)): void {
+export function fern(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1): void {
   w.stream('foliage');
   const a = r(seed, 2) * 6.3;
   for (let i = 0; i < 9; i++) {
-    leafSurface(w, 'frond', species(FERN, r(seed, i + 10)), color);
+    leafSurface(w, 'frond', species(FERN, r(seed, i + 10)), green(seed));
     const young = i % 3 === 2;
     frond(w, x, y, z, a + i * 0.698 + r(seed, i) * 0.5, (young ? 0.5 : 0.75) * size, 0.27 * size, young ? 1.1 : 0.55 + 0.4 * r(seed, i + 30), 3);
   }
@@ -91,7 +91,7 @@ export function fern(w: MeshWriter, x: number, y: number, z: number, seed: numbe
 }
 
 /** Bent leaf: rises, then droops. `fold` lifts its two halves into a V. */
-export function frond(w: MeshWriter, x: number, y: number, z: number, yaw: number, long: number, wide: number, rise: number, segs = 2, fold = 0): void {
+function frond(w: MeshWriter, x: number, y: number, z: number, yaw: number, long: number, wide: number, rise: number, segs = 2, fold = 0): void {
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
   const [c, s] = [Math.cos(fold) * wide * 0.5, Math.sin(fold) * wide * 0.5];
@@ -122,9 +122,9 @@ export function frond(w: MeshWriter, x: number, y: number, z: number, yaw: numbe
 }
 
 /** Clump of a flowering creeper or weed, 0.5 m. 6 triangles. */
-export function flower(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color: number = pick(BLOOMS, r(seed, 91))): void {
+function flower(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1): void {
   w.stream('foliage');
-  leafSurface(w, 'blossom', species(FLOWERING, r(seed, 1)), color);
+  leafSurface(w, 'blossom', species(FLOWERING, r(seed, 1)), pick(BLOOMS, r(seed, 91)));
   const a = r(seed, 2) * 3;
   for (let i = 0; i < 3; i++) leafCard(w, x, y - 0.04, z, a + i * 2.1, 0.35, 0.55 * size, 0.55 * size);
   w.stream('detail');
@@ -346,7 +346,7 @@ export function overgrow(w: MeshWriter, x0: number, z0: number, x1: number, z1: 
 }
 
 /** Round, bending limb through its points. 2 × seg triangles a joint. */
-export function limb(w: MeshWriter, pts: readonly (readonly [number, number, number])[], r0: number, r1: number, seg: number): void {
+function limb(w: MeshWriter, pts: readonly (readonly [number, number, number])[], r0: number, r1: number, seg: number): void {
   const base = w.count;
   let along = 0;
   pts.forEach((p, k) => {
@@ -368,38 +368,6 @@ export function limb(w: MeshWriter, pts: readonly (readonly [number, number, num
     }
 }
 
-/** Bent, tapering trunk; returns its top. */
-export function trunk(w: MeshWriter, x: number, y: number, z: number, h: number, r0: number, bend: number, yaw: number, color = BARK): [number, number, number] {
-  w.stream('detail').surface(Mat.bark, color, { wear: 0.6 });
-  const dx = Math.sin(yaw) * bend;
-  const dz = Math.cos(yaw) * bend;
-  limb(w, [0, 0.12, 0.5, 1].map((t) => [x + dx * t * t, y + h * t, z + dz * t * t] as const), r0 * 1.25, r0 * 0.6, 7);
-  return [x + dx, y + h, z + dz];
-}
-
-/** Mass of foliage built of loose clumps with gaps between them, `r0` in radius. 6 triangles per clump. */
-export function crown(w: MeshWriter, x: number, y: number, z: number, r0: number, tall: number, seed: number, clumps: number, color = green(seed), bloom = 0): void {
-  w.stream('foliage');
-  const s = Math.min(0.95, r0 * 0.85);
-  const kind = r(seed, 60) < 0.5 ? BUSH : HAND;
-  for (let i = 0; i < clumps; i++) {
-    // Golden-angle spiral over a dome.
-    const t = (i + 0.5) / clumps;
-    const a = seed * 40 + i * 2.4;
-    const d = r0 * (0.45 + 0.5 * r(seed, i + 70)) * Math.sqrt(1 - t * t * 0.85);
-    const px = x + Math.sin(a) * d;
-    const pz = z + Math.cos(a) * d;
-    const py = y + tall * t - s * 0.35;
-    const petals = bloom && r(seed, i + 50) < 0.5;
-    leafSurface(w, petals ? 'blossom' : 'cluster', petals ? species(FLOWERING, r(seed, i + 9)) : species(kind, r(seed, i + 9)), petals ? bloom : color);
-    const q = s * (0.75 + 0.5 * r(seed, i + 30));
-    leafCard(w, px - Math.sin(a) * 0.3 * q, py, pz - Math.cos(a) * 0.3 * q, a, 0.45 + 0.6 * t, q, q);
-    leafCard(w, px, py - 0.05, pz, a + 1.5, 0.2, q, q);
-    leafCard(w, px - Math.sin(a) * 0.45 * q, py + 0.5 * q, pz - Math.cos(a) * 0.45 * q, a + 0.7, 1.3, q, q);
-  }
-  w.stream('detail');
-}
-
 const TREES = [['tree_broad', 5], ['tree_slender', 4.55], ['tree_broad', 5], ['tree_gnarled', 3.4]] as const;
 /** Scanned tree, `tall` metres high. */
 export function tree(w: MeshWriter, x: number, y: number, z: number, tall: number, seed: number): void {
@@ -408,7 +376,7 @@ export function tree(w: MeshWriter, x: number, y: number, z: number, tall: numbe
 }
 
 /** Coconut palm, 6 m tall, with a skirt of dead fronds. About 330 triangles. */
-export function palm(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1, color = 0x758a50): void {
+export function palm(w: MeshWriter, x: number, y: number, z: number, seed: number, size = 1): void {
   const h = (4.6 + 1.9 * r(seed, 1)) * size;
   const yaw = r(seed, 2) * 6.3;
   const bend = (0.3 + 0.9 * r(seed, 4)) * size;
@@ -421,7 +389,7 @@ export function palm(w: MeshWriter, x: number, y: number, z: number, seed: numbe
   const n = 15;
   for (let i = 0; i < n; i++) {
     const t = i / n;
-    leafSurface(w, 'frond', species(PALM, r(seed, i + 40)), color);
+    leafSurface(w, 'frond', species(PALM, r(seed, i + 40)), 0x758a50);
     frond(w, tx, ty, tz, yaw + i * 2.4, (2.35 - 0.55 * t + 0.3 * r(seed, i + 20)) * size, 0.72 * size, 0.12 + 1.05 * t + 0.2 * r(seed, i + 30), 4, 0.5);
   }
   for (let i = 0; i < 4; i++) {
@@ -439,7 +407,7 @@ export function pot(w: MeshWriter, x: number, y: number, z: number, size = 1, co
 }
 
 /** Mixed growth along x0..x1 on a ledge at height y, depth z: thick in some places, bare in others. About 30 triangles per metre. */
-export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: number, seed: number, size = 1, bloom = 0.035): void {
+export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: number, seed: number, size = 1): void {
   const n = Math.max(1, Math.round((x1 - x0) / (0.42 * size)));
   for (let i = 0; i < n; i++) {
     const thick = 0.5 + 0.5 * Math.sin(seed * 11 + i * 0.9);
@@ -448,7 +416,7 @@ export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: nu
     const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
     const zz = z + (r(seed, i + 60) - 0.5) * 0.12;
     const k = size * (0.6 + 0.6 * thick);
-    if (s < bloom) flower(w, x, y, zz, seed + i * 0.13, k);
+    if (s < 0.035) flower(w, x, y, zz, seed + i * 0.13, k);
     else if (s < 0.4) grassTuft(w, x, y, zz, seed + i * 0.13, k);
     else if (s < 0.68) fern(w, x, y, zz, seed + i * 0.13, k * 0.75);
     else bush(w, x, y, zz, seed + i * 0.13, k * 0.72);
@@ -460,15 +428,14 @@ export function hedgeRow(w: MeshWriter, x0: number, x1: number, y: number, z: nu
  * About 40 triangles a metre.
  */
 export function garland(w: MeshWriter, a: Vec, b: Vec, sag: number, seed: number, lush: number): void {
-  const at = (t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
-  w.stream('detail').surface(Mat.rubber, 0x1b1b18).tube(Array.from({ length: 9 }, (_, i) => at(i / 8)), 0.01, 3);
+  w.stream('detail').surface(Mat.rubber, 0x1b1b18).tube(Array.from({ length: 9 }, (_, i) => slackAt(a, b, sag, i / 8)), 0.01, 3);
   const n = Math.max(3, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.32));
   const color = green(seed);
   const along = Math.atan2(a[2] - b[2], b[0] - a[0]);
   for (let i = 0; i < n; i++) {
     const cover = Math.max(0, 0.35 + 0.65 * Math.sin(seed * 7 + i * 0.42) + 0.5 * (lush - 0.6));
     if (cover < 0.08) continue;
-    const [x, y, z] = at((i + 0.5) / n);
+    const [x, y, z] = slackAt(a, b, sag, (i + 0.5) / n);
     w.push().translate(x, y, z).rotate('y', along + (i & 1 ? Math.PI : 0));
     if (r(seed, i + 200) < 0.55) vineCurtain(w, -0.2, 0.05, 0, 0.42, 0.3 + 1.5 * cover * lush * r(seed, i + 240), seed + i * 0.21, color);
     w.stream('foliage');

@@ -18,7 +18,7 @@ export { GRADES } from './looks';
 export { QUALITIES, type Quality } from './quality';
 
 /** Lens and film settings, animated by the camera rig and photo mode. */
-export interface Lens {
+interface Lens {
   /** Focus distance in metres; 0 follows whatever fills the middle of the frame, people first. */
   focus: number;
   /** T-stop on a large-format sensor. 0 keeps everything sharp. */

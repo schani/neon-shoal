@@ -1,16 +1,15 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, FrontSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type Side, StorageBufferAttribute, type StorageTexture, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, float, Fn, instanceIndex, mix, modelWorldMatrix, normalLocal, positionLocal, positionWorld, smoothstep, storage, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { G } from '../globals';
 import { LAYER_REFLECT } from '../layers';
-import type { N } from '../nodes';
+import { type N, u } from '../nodes';
 import { hash21, tile } from '../sky/noise';
 import { type Film, loadFilm, moment, tubeNormals } from './film';
 import { depthFade } from './hologram';
 import { Shafts } from './shafts';
 
 const F = Fn as N;
-const u = (v: unknown): N => (uniform as N)(v);
 /** Skins of light over one another: a glow within, the picture, a bright rim. */
 const SHELLS = 3;
 /** Between the first and the last of them, as a share of the height. */

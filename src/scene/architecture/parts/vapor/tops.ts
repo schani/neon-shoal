@@ -5,7 +5,7 @@ import { body, type Look, steel, trim } from './look';
 
 type V3 = readonly [number, number, number];
 /** An open roof; one with a stair head; a storey set back from the edge; rooms of sheet and boards; tiles. */
-export type Top = 'flat' | 'stairs' | 'pent' | 'shack' | 'tiled';
+type Top = 'flat' | 'stairs' | 'pent' | 'shack' | 'tiled';
 
 /** By what the roof is used for: guests, machines, tenants, bathers, nobody, power. */
 const TOPS: readonly Choices<Top>[] = [

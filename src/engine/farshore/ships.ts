@@ -12,7 +12,7 @@ const WARM = 0xfff0d8;
 const afloat = (paint: Paint): Paint => ({ ...paint, beat: 1 });
 const plain = (tint: number, seed?: number): Paint => afloat(ashore(tint, seed));
 /** Share of the cabins with a light on. */
-const cabin = (awake: number, tint = WHITE): Paint => ({ skin: Skin.cabin, tint, seed: awake });
+const cabin = (awake: number): Paint => ({ skin: Skin.cabin, tint: WHITE, seed: awake });
 
 type Spot = readonly [a: number, y: number, b: number];
 

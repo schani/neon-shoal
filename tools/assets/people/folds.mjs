@@ -1,7 +1,7 @@
 // Folds that all raincoats share, as one picture over the chart of one, taken from clothes people were scanned in.
 import { Region } from './bodies.mjs';
 import { Bvh } from './bvh.mjs';
-import { pixels } from './pix.mjs';
+import { pixels, smooth } from './pix.mjs';
 import { normalsOf, unit } from './shell.mjs';
 
 /** Texels along an edge; the trunk has the left half, a sleeve the right, each with a margin that repeats what lies beyond its seam. */
@@ -11,11 +11,7 @@ export const NECK = 1.47;
 const [HALF, WIDE, EDGE] = [FOLDS / 2, (FOLDS / 32) * 15, FOLDS / 64];
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const three = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]];
-const step = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+export const three = (a, v) => [a[v * 3], a[v * 3 + 1], a[v * 3 + 2]];
 /** Texel of a place on the chart; material.ts reads it by the same rule. */
 const texel = ([u, v], arm) => (arm ? [(u / 0.48) * WIDE + EDGE + HALF - 0.5, ((v * 2.2 - 0.16) / 0.88) * FOLDS - 0.5] : [(u / 0.96) * WIDE + EDGE - 0.5, ((v * 2.2 - 0.3) / 1.55) * FOLDS - 0.5]);
 
@@ -63,7 +59,7 @@ const noise = (x, y, round) => {
     return h - Math.floor(h);
   };
   const [i, j] = [Math.floor(x), Math.floor(y)];
-  const [u, v] = [step(0, 1, x - i), step(0, 1, y - j)];
+  const [u, v] = [smooth(0, 1, x - i), smooth(0, 1, y - j)];
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 };
 /** Where the folds of a hood start from the temples, round the head from its front, and how far they lean on their way to the shoulder. */
@@ -76,18 +72,18 @@ function hood(a, y) {
   for (const [from, lean] of FALLS) {
     const off = a - from - lean * (0.18 - up) * 3;
     const near = off - Math.round(off / (Math.PI * 2)) * Math.PI * 2;
-    h += 0.016 * Math.exp(-((near / 0.15) ** 2)) * step(0.2, 0.04, up) * step(-0.15, -0.05, up);
+    h += 0.016 * Math.exp(-((near / 0.15) ** 2)) * smooth(0.2, 0.04, up) * smooth(-0.15, -0.05, up);
   }
   const [x, z] = [a * 0.1, up + 0.005];
   const r = Math.hypot(x, z);
-  h += 0.003 * Math.sin(Math.atan2(x, -z) * 9) * step(0, 0.02, r) * Math.exp(-((r / 0.06) ** 2)) * step(0.01, -0.01, z);
-  h += 0.004 * Math.exp(-(((noise(a * 0.8 + 9, 3, 1e6) * 0.02 + up - 0.045) / 0.007) ** 2)) * step(2.1, 2.6, Math.abs(a));
-  h += 0.003 * Math.exp(-(((noise(a * 0.9 + 5, 7, 1e6) * 0.025 + up - 0.085) / 0.006) ** 2)) * step(2, 2.7, Math.abs(a));
+  h += 0.003 * Math.sin(Math.atan2(x, -z) * 9) * smooth(0, 0.02, r) * Math.exp(-((r / 0.06) ** 2)) * smooth(0.01, -0.01, z);
+  h += 0.004 * Math.exp(-(((noise(a * 0.8 + 9, 3, 1e6) * 0.02 + up - 0.045) / 0.007) ** 2)) * smooth(2.1, 2.6, Math.abs(a));
+  h += 0.003 * Math.exp(-(((noise(a * 0.9 + 5, 7, 1e6) * 0.025 + up - 0.085) / 0.006) ** 2)) * smooth(2, 2.7, Math.abs(a));
   const u = a / (Math.PI * 2);
   const bend = noise(u * 7, up * 9, 7);
   const ridge = (n) => (1 - Math.abs(n * 2 - 1)) ** 3;
   const [long, cross] = [ridge(noise(u * 26 + bend * 2.5, up * 6 + 3, 26)), ridge(noise(u * 9 + 4, up * 30 + bend * 3, 9))];
-  h += (0.0036 * long * step(0.35, 0.6, noise(u * 8 + 2, up * 12, 8)) + 0.0022 * cross * step(0.5, 0.75, noise(u * 10 + 5, up * 10 + 6, 10))) * step(-0.1, 0.05, up) * step(0.34, 0.27, up);
+  h += (0.0036 * long * smooth(0.35, 0.6, noise(u * 8 + 2, up * 12, 8)) + 0.0022 * cross * smooth(0.5, 0.75, noise(u * 10 + 5, up * 10 + 6, 10))) * smooth(-0.1, 0.05, up) * smooth(0.34, 0.27, up);
   return h;
 }
 
@@ -209,7 +205,7 @@ export function crease(models) {
       const [there, ...soft] = [make(1), sx, sy, sl].map((c, k) => blurred(k ? c : seen, k ? seen : make(1), first, k ? slow : slow.map((v) => v / 2.5)));
       const [fx, fy, fl] = [sx, sy, sl].map((c) => blurred(c, seen, first, quick));
       for (let i = 0; i < all.length; i++) {
-        const w = seen[i] * part[i] * step(0.5, 0.9, there[i]);
+        const w = seen[i] * part[i] * smooth(0.5, 0.9, there[i]);
         if (!w || i % FOLDS < first || i % FOLDS >= first + HALF) continue;
         x[i] += (fx[i] - soft[0][i]) * w;
         y[i] += (fy[i] - soft[1][i]) * w;
@@ -234,12 +230,12 @@ export function crease(models) {
         const [a, b] = [((k - EDGE + 0.5) / WIDE - 0.5) * Math.PI * 2, ((j + 0.5) / FOLDS) * 1.55 + 0.3];
         const h = hood(a, b);
         // What was scanned there wore no hood.
-        out[i] = Math.max(out[i], -0.05 * step(-0.12, -0.25, b - NECK)) + h;
+        out[i] = Math.max(out[i], -0.05 * smooth(-0.12, -0.25, b - NECK)) + h;
         x[i] -= (hood(a + 0.01, b) - hood(a - 0.01, b)) / 0.0021;
         y[i] -= (hood(a, b + 0.001) - hood(a, b - 0.001)) / 0.002;
         light[i] = Math.min(1.6, light[i] * (1 + h * 25));
         // Flat where sleeves are sewn in, for they have folds of their own.
-        const flat = step(0.75, 0.35, Math.abs(Math.abs(a) - Math.PI / 2)) * step(NECK - 0.32, NECK - 0.24, b) * step(NECK + 0.06, NECK, b);
+        const flat = smooth(0.75, 0.35, Math.abs(Math.abs(a) - Math.PI / 2)) * smooth(NECK - 0.32, NECK - 0.24, b) * smooth(NECK + 0.06, NECK, b);
         x[i] *= 1 - flat;
         y[i] *= 1 - flat;
         light[i] += (1 - light[i]) * flat;

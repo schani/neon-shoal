@@ -17,7 +17,7 @@ export interface Features {
 }
 
 /** A quality level: its features, what it gives up when even its lowest resolution is too slow, and its frame budget. */
-export interface Level extends Features {
+interface Level extends Features {
   /** Output pixels before the canvas itself is scaled down. */
   maxPixels: number;
   relief: readonly Features[];

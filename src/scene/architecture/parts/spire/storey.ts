@@ -28,7 +28,7 @@ function make(f: Front): Family {
 }
 
 /** All that will be built: openings, and what was added over them. */
-export interface Elevation {
+interface Elevation {
   family: Family;
   bays: readonly Bay[];
   added: readonly Piece[];

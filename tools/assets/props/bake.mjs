@@ -8,6 +8,7 @@ import { coarsest, compact, KIND, weld } from './lods.mjs';
 import { quarter, shared } from './materials.mjs';
 import { bounds } from './place.mjs';
 import { facing, picture, Sheet, TEX, trace } from './raster.mjs';
+import { cross, dot, unit } from './shapes.mjs';
 
 const SIDES = [
   { right: [1, 0, 0], up: [0, 1, 0] },
@@ -17,9 +18,6 @@ const SIDES = [
   { right: [1, 0, 0], up: [0, 0, -1] },
 ];
 const MARGIN = 4;
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v) => v.map((c) => c / (Math.hypot(...v) || 1));
 
 /** → { material, levels } for the recipe entry `e`, whose `parts` carry their materials. */
 export function bake(raw, e, parts) {
@@ -79,7 +77,7 @@ function shoot(sheet, parts, view) {
   const depth = (view.depth = new Float32Array(W * H).fill(-Infinity));
   const got = new Float32Array(W * H * 8);
   for (const s of parts) {
-    const { position: p, normal: nr, uv, index, material: m } = s;
+    const { position: p, normal: nr, uv, material: m } = s;
     const [color, normal, arm] = [m.files.color, m.files.normal, m.files.arm].map((f) => picture(f, 3));
     const flat = m.factor.slice(0, 3).map((c) => 255 * c ** (1 / 2.2));
     let last = -1;

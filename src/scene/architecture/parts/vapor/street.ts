@@ -327,7 +327,7 @@ function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
 function shop(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
   const make = b - a < 2.6 ? 0 : c.building.family(6) % 3;
   if (make === 1) return hatch(w, c, k, a, b, r, hole);
-  if (make === 2) return folding(w, c, k, a, b, r, hole);
+  if (make === 2) return folding(w, k, a, b, r, hole);
   const right = r(11) < 0.5;
   // The door gives way to the window.
   const m = c.w / 2 + (right ? -1 : 1) * 0.45 * r(24) * Math.min(1, Math.max(0, (b - a) / 2 - 1));
@@ -401,7 +401,7 @@ function hatch(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: 
 }
 
 /** Shop that is all front: glass from wall to wall in leaves that fold away. */
-function folding(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
+function folding(w: MeshWriter, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
   const half = Math.min(1.5 + 0.9 * r(24), (b - a) / 2 - 0.05);
   const m = (a + b) / 2;
   const [high, open] = [2.45 + 0.3 * r(19), r(12) < 0.75];
@@ -412,7 +412,7 @@ function folding(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i
 }
 
 /** Canvas on a folding frame, faded along the front, sagging between its arms. */
-export function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number): void {
+function awning(w: MeshWriter, x0: number, x1: number, y: number, reach: number, drop: number, color: number): void {
   const n = Math.max(2, Math.round((x1 - x0) / 0.55));
   w.stream('core');
   for (let i = 0; i < n; i++) {

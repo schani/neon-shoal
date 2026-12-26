@@ -76,7 +76,7 @@ const DISTRICT_BEDS: readonly (readonly (readonly [BedId, number, number, number
 ];
 
 /** Something that flies and can be heard passing. */
-export interface Flyer {
+interface Flyer {
   key: number;
   x: number;
   y: number;

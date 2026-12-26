@@ -49,7 +49,7 @@ export const DETAILED = 4;
 const FILL = 0.7;
 
 /** City light on skin, cloth and hair. */
-export class PeopleLighting extends CityLighting {
+class PeopleLighting extends CityLighting {
   constructor(
     private readonly surface: SurfaceVars,
     private readonly body: Body,

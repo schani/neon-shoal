@@ -424,36 +424,6 @@ export function patch(c: RoomCtx, inset: number, member: (cell: number) => boole
   return { q, joined, inner: enclosed };
 }
 
-/** Horizontal band between two four-cornered plans, up-facing. */
-export function band(w: MeshWriter, outer: ArrayLike<number>, inner: ArrayLike<number>, y: number, up = true): void {
-  w.push().frame(0, 0, 0);
-  for (let k = 0; k < 4; k++) {
-    const j = (k + 1) % 4;
-    const ox = outer[k * 2]!;
-    const oz = outer[k * 2 + 1]!;
-    const px = outer[j * 2]!;
-    const pz = outer[j * 2 + 1]!;
-    const qx = inner[j * 2]!;
-    const qz = inner[j * 2 + 1]!;
-    const rx = inner[k * 2]!;
-    const rz = inner[k * 2 + 1]!;
-    if ((px - ox) * (rz - oz) - (pz - oz) * (rx - ox) < 1e-3 && (qx - px) * (rz - pz) - (qz - pz) * (rx - px) < 1e-3) continue;
-    const ny = up ? 1 : -1;
-    const i = w.vertex(ox, y, oz, 0, ny, 0, ox, oz);
-    w.vertex(px, y, pz, 0, ny, 0, px, pz);
-    w.vertex(qx, y, qz, 0, ny, 0, qx, qz);
-    w.vertex(rx, y, rz, 0, ny, 0, rx, rz);
-    if (up) {
-      w.tri(i, i + 2, i + 1);
-      w.tri(i, i + 3, i + 2);
-    } else {
-      w.tri(i, i + 1, i + 2);
-      w.tri(i, i + 2, i + 3);
-    }
-  }
-  w.pop();
-}
-
 /**
  * Fill between rounded corner k and its sharp corner point: the piece of the storey below (up) or above (down)
  * that shows where only one of them is rounded.

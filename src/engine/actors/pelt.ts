@@ -25,7 +25,7 @@ const blink = (seed: N): N => {
   return max(a, b);
 };
 
-export interface PeltTextures {
+interface PeltTextures {
   color: TextureArray;
   relief: TextureArray;
   ready: Promise<unknown>;

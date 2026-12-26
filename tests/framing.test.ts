@@ -11,7 +11,7 @@ const load = (name: Parameters<typeof demoTown>[1]): Town => {
   return town;
 };
 /** Metres across the picture, see OrbitRig. */
-const width = (distance: number, aspect = 16 / 9): number => 2 * distance * Math.tan((17.5 * Math.PI) / 180) * aspect;
+const width = (distance: number): number => 2 * distance * Math.tan((17.5 * Math.PI) / 180) * (16 / 9);
 
 describe('framing', () => {
   it('fills the title with a small town, seen from a boat over open water', () => {

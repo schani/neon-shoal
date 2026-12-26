@@ -11,7 +11,6 @@ import { cross, random, settle, unit } from './shell.mjs';
 
 /** What a vertex is made of; those from the coat on belong to wardrobe.mjs. */
 export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, mouth: 6, hard: 7, hair: 8, coat: 9, canopy: 10, gear: 11, screen: 12, glow: 13, steel: 14, drop: 15, bag: 16, paper: 17, ember: 18, card: 19, wood: 20, cap: 21, rib: 22, news: 23 };
-export const PARTS = ['body', 'head', 'extra'];
 /** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
 const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
 /** How many times more detail heads get than the rest, per level. */
@@ -32,7 +31,7 @@ const files = (dir, tag) => {
   return f ? join(dir, f) : null;
 };
 /** `hard`: the material of a hat, a belt or an apron, which has the third picture in place of cut-out hair. `capped`: on the head. */
-export function texturesOf(dir) {
+function texturesOf(dir) {
   const set = (tag) => ({ color: files(dir, `${tag}_color`), normal: files(dir, `${tag}_normal`), gloss: files(dir, `${tag}_specular`) });
   const hard = ['hat', 'protection', 'equipment', 'tools', 'helmet'].find((tag) => files(dir, `_${tag}_color`)) ?? null;
   return { body: set('body'), head: set('head'), extra: hard ? set(hard) : { color: files(dir, 'opacity_color'), normal: null, gloss: null }, hard, capped: hard !== null && hard !== 'tools' };

@@ -3,11 +3,10 @@ import type { Cluster } from './clutter';
 import { facing, queue } from './gather';
 import { face, LED, NEUTRAL, nits, tubeLight, TUNGSTEN } from './lamps';
 import { printLine } from './letters';
+import { pick } from './variety';
 
 type Rnd = (i: number) => number;
 type V3 = readonly [number, number, number];
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 const STONES = [0x4a4c4e, 0x6f6c66, 0x2f3234, 0x86827a] as const;
 const DARK = 0x24272a;

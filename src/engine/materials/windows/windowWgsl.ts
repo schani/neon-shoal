@@ -99,7 +99,7 @@ fn glazingBars(p: vec2f, size: vec2f, across: f32, rail: f32, frame: f32, bar: f
   var b: Bars; let ax = abs(sx) - hx; let ay = abs(sy) - hy;
   b.cover = max(clamp(0.5 - ax / max(fw.x, 1e-4), 0.0, 1.0), clamp(0.5 - ay / max(fw.y, 1e-4), 0.0, 1.0)); b.edge = max(min(ax, ay), 0.0);
   // Rounded arrises.
-  b.tilt = vec2f(sign(sx) * smoothstep(-0.01, -0.001, ax) * step(ay, 0.0) * 0.0 + sign(sx) * smoothstep(-0.012, -0.002, ax) * step(0.0, ay + 0.002), sign(sy) * smoothstep(-0.012, -0.002, ay) * step(0.0, ax + 0.002));
+  b.tilt = vec2f(sign(sx) * smoothstep(-0.012, -0.002, ax) * step(0.0, ay + 0.002), sign(sy) * smoothstep(-0.012, -0.002, ay) * step(0.0, ax + 0.002));
   return b;
 }
 

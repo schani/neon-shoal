@@ -11,7 +11,7 @@ export const CHANNELS = 8;
  * Attachment points after the bones: umbrella, right palm, left palm, screen in hand, head, back, a bag that hangs from a hand, two drops falling
  * from the rim of the umbrella, the ground underfoot, a stick through both hands, what both hands hold in front, a bowl on the left palm.
  */
-export const SOCKETS = 13;
+const SOCKETS = 13;
 /** Bone of the left eye; the right one looks the same way. */
 export const EYE = 43;
 export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back: 5, bag: 6, drip: 7, drop: 8, ground: 9, tool: 10, front: 11, bowl: 12 } as const;

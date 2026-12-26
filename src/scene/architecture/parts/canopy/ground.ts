@@ -90,7 +90,7 @@ function treePit(w: MeshWriter, c: DeckCtx, s: number, tall: number): void {
 }
 
 /** Wet leaves lying on the ground. */
-export function litter(w: MeshWriter, x: number, z: number, r: number, seed: number): void {
+function litter(w: MeshWriter, x: number, z: number, r: number, seed: number): void {
   w.stream('foliage');
   const tones = [0x8a7a42, 0x6f7a48, 0x7a5f3a] as const;
   for (let i = 0; i < 4; i++) {

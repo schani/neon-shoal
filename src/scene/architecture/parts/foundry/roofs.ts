@@ -209,7 +209,7 @@ function yard(w: MeshWriter, c: RoofCtx, k: Look): void {
   const r = c.crnd(96);
   const over = tall && r < 0.16 ? reachOver(c) : -1;
   if (over >= 0) crane(w, c, k, over);
-  else if (k.works === 'silo') gantry(w, k, c, x, z);
+  else if (k.works === 'silo') gantry(w, k, c, x);
   else if (k.works === 'still') {
     if (tall && r < 0.5 && c.above + c.under >= 2) flare(w, k, 8 + 4 * c.crnd(94));
     else exchanger(w, k, c, x * 0.3, 0, z * 0.85);
@@ -229,7 +229,7 @@ function yard(w: MeshWriter, c: RoofCtx, k: Look): void {
 }
 
 /** Conveyor gallery over the cells of a silo: sheeted, on legs, with a hatch over every cell. */
-function gantry(w: MeshWriter, k: Look, c: RoomCtx, x: number, z: number): void {
+function gantry(w: MeshWriter, k: Look, c: RoomCtx, x: number): void {
   const [y0, y1, half] = [0.9 + 0.5 * c.crnd(122), 3.1, 0.75];
   steel(w, k);
   for (const s of [-0.8, 0.1, 0.8]) for (const q of [-1, 1]) w.box(x * s - 0.06, 0, half * 0.8 * q - 0.06, x * s + 0.06, y0, half * 0.8 * q + 0.06, 'tb');

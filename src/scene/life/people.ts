@@ -298,11 +298,6 @@ export class People implements Streets {
     return best;
   }
 
-  /** Where a resident is right now. */
-  whereIs(id: string): { x: number; y: number; z: number } | null {
-    return this.people.find((p) => p.actor?.id === id) ?? null;
-  }
-
   private goal(tier: number): number {
     const street = this.world.streets.length;
     if (!street || this.world.rooms < HAMLET) return 0;
@@ -402,21 +397,19 @@ export class People implements Streets {
     throng.alike.know(WALKERS + i, keysOf(avatar, look, p.colours, p.rainy));
   }
 
-  private spawn(instant: boolean, at?: NodeId): boolean {
+  private spawn(instant: boolean): boolean {
     const { world, rng } = this;
     if (this.people.length >= CAST || !world.streets.length) return false;
-    let node = at ?? -1;
+    let node = -1;
     let door: { x: number; y: number; z: number; dx: number; dz: number } | null = null;
-    if (node < 0) {
-      // Best of a few random picks: brighter places fill first.
-      let best = -1;
-      for (let i = 0; i < 4; i++) {
-        const from = !instant && world.doors.length ? rng.pick(world.doors) : null;
-        const n = from ? world.nodeAt(from.x, from.y, from.z) : rng.pick(world.streets);
-        const crowd = this.onNode.get(n)?.length ?? 0;
-        const score = (0.4 + world.heat[n]! * 1.4) * rng.next() - crowd * 1.5;
-        if (score > best) [best, node, door] = [score, n, from];
-      }
+    // Best of a few random picks: brighter places fill first.
+    let best = -1;
+    for (let i = 0; i < 4; i++) {
+      const from = !instant && world.doors.length ? rng.pick(world.doors) : null;
+      const n = from ? world.nodeAt(from.x, from.y, from.z) : rng.pick(world.streets);
+      const crowd = this.onNode.get(n)?.length ?? 0;
+      const score = (0.4 + world.heat[n]! * 1.4) * rng.next() - crowd * 1.5;
+      if (score > best) [best, node, door] = [score, n, from];
     }
     if (node < 0) return false;
     const p = this.make(node, rng.next(), 'walker');

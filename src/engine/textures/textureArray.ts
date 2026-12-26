@@ -29,7 +29,7 @@ import { type Picture, PictureQueue, type Tiers } from './pictureQueue';
 export type { TextureKind } from './blockEncoder';
 export type { Tiers } from './pictureQueue';
 
-export interface TextureArrayOptions {
+interface TextureArrayOptions {
   label: string;
   kind: TextureKind;
   /** Width and height, a power of two. */
