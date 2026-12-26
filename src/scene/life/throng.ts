@@ -69,6 +69,10 @@ const AISLE = 6.5;
 const OPEN = 1.3;
 const CLEARS = 1.1;
 const EARLY = 5;
+/** Metres beside that for others to pass, and those from the player where that is measured. */
+const LANE = 1.3;
+const GAUGES = [2, 4, 6];
+const GAUGE = 0.4;
 /** Nobody stands in the middle of the picture, this share of a metre to each side for every metre of distance, up to so many metres. */
 const MIDDLE = 0.17;
 const VISTA = 14;
@@ -284,8 +288,8 @@ export class Throng {
   private away = false;
   private missed = 0;
   private cue = 0;
-  /** What is kept open before the player: which way, how far, and how much wider it gets with every metre. */
-  private readonly aisle = { dx: 0, dz: 0, reach: AISLE, spread: 0 };
+  /** What is kept open before the player: which way, how far, how much wider it gets with every metre, and how wide it is at first to either side. */
+  private readonly aisle = { dx: 0, dz: 0, reach: AISLE, spread: 0, left: OPEN, right: OPEN };
   /** Time of the last cut. */
   private opened = -BLINK;
 
@@ -754,6 +758,7 @@ export class Throng {
     const d = dist(ox, oz);
     const level = dist(player.dx, player.dz) + 1e-6;
     Object.assign(aisle, { dx: player.dx / level, dz: player.dz / level, reach: AISLE, spread: 0 });
+    for (const side of [-1, 1]) aisle[side < 0 ? 'left' : 'right'] = Math.max(0, Math.min(OPEN, ...GAUGES.map((on) => this.beside(player, on, side) - LANE)));
     if (cut) {
       this.plays = false;
       for (let i = 0; i < this.walkers.high; i++) if (this.state[i] && marks.includes(this.post[i])) this.stroll(i);
@@ -796,6 +801,15 @@ export class Throng {
     this.away = false;
     this.missed = time;
     if (cut) this.direct(player, time, rain, false);
+  }
+
+  /** Metres from the line that the player looks along to the edge of the street, or a little more than one needs to know. */
+  private beside({ x, z }: Point, on: number, side: number): number {
+    const { dx, dz } = this.aisle;
+    const { town } = this.world!;
+    let room = 0;
+    while (room < OPEN + LANE && this.street!.at(town, x + dx * on + dz * side * (room + GAUGE), z + dz * on - dx * side * (room + GAUGE)) >= 0) room += GAUGE;
+    return room;
   }
 
   /** Two for the scene, who were not there before. */
@@ -886,10 +900,10 @@ export class Throng {
 
   /** Metres per second by which somebody so far from the player steps aside, so that nobody is between them and what they look at. (ux, uz): which way they go. Whoever comes towards the player does so in good time, and whoever crosses goes round behind. */
   aside(ox: number, oz: number, ux = 0, uz = 0): readonly [number, number] {
-    const { dx, dz, reach, spread } = this.aisle;
+    const { dx, dz, reach, spread, left, right } = this.aisle;
     const on = ox * dx + oz * dz;
     const across = ox * dz - oz * dx;
-    const wide = OPEN + Math.max(0, Math.min(reach, on)) * spread + 0.3 - Math.abs(across);
+    const wide = (across < 0 ? left : right) + Math.max(0, Math.min(reach, on)) * spread + 0.3 - Math.abs(across);
     if (on < -BEHIND_THEM || wide < 0) return [0, 0];
     const comes = -(ux * dx + uz * dz);
     const fade = on < reach ? 1 : comes > 0.3 ? 1 - (on - reach) / EARLY : 0;
@@ -1208,8 +1222,10 @@ export class Throng {
       }
       if (d < LONGEST + EARLY) {
         const [sx, sz] = this.aside(-ox, -oz, ux, uz);
-        push += sx;
-        shove += sz;
+        // Whoever gets no further goes through after all.
+        const k = Math.max(0, 1 - timer[i] * 0.3);
+        push += sx * k;
+        shove += sz * k;
       }
       if (d < SHY) this.avert(i, Math.atan2(ox, oz), dt);
       else if (alone) this.wander(i, time, dt);

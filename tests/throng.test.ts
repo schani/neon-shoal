@@ -100,7 +100,9 @@ describe('crowd', () => {
         expect(before(star)).toBeGreaterThan(4.5);
         expect(before(star)).toBeLessThan(8.5);
         const facing = (Math.sin(w.yaw[star]!) * (me.x - w.x[star]!) + Math.cos(w.yaw[star]!) * (me.z - w.z[star]!)) / before(star);
-        expect(facing).toBeGreaterThan(0.3);
+        // Seen from the side: neither their back nor their eyes.
+        expect(facing).toBeGreaterThan(0.1);
+        expect(facing).toBeLessThan(0.9);
       }
       for (const i of out()) if (before(i) > 0 && before(i) < 3) expect(w.speed[i]!).toBeGreaterThan(0.2);
       // They step aside; nobody is thrown.
