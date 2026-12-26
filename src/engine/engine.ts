@@ -82,6 +82,7 @@ export class Engine {
   readonly sun = new DirectionalLight();
   readonly gi: RadianceVolume;
   readonly fog: Fog;
+  private readonly views: Views;
   private readonly anim: PartAnim;
   private readonly roofs: Roofs;
   /** Data overlay, pings and restless windows, per part. */
@@ -124,7 +125,7 @@ export class Engine {
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
     this.refineLight(this.gi);
-    const views = new Views(renderer, this.scene);
+    const views = (this.views = new Views(renderer, this.scene));
     const depths = new DepthGrid(renderer, views);
     this.fog = new Fog(this.gi, depths.hid.bind(depths));
     this.anim = new PartAnim(partCount + SPARE_PARTS);
@@ -146,8 +147,6 @@ export class Engine {
       this.lights.shadows.refresh();
     };
     this.sky = new Sky(renderer, this.scene);
-    this.sky.fit(FEATURES[quality].coarser);
-    this.fog.fit(FEATURES[quality].coarser);
     this.farShore = new FarShore(this.scene, this.sky, this.fog);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
@@ -155,6 +154,7 @@ export class Engine {
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     this.scene.add(this.sun, this.sun.target, this.guides);
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
+    this.fit(quality);
   }
 
   /** `tell` hears of trouble with the graphics chip, and null when it is over. Without a `quality` the GPU's speed decides. */
@@ -200,10 +200,17 @@ export class Engine {
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     setTextureDetail(gpuDevice(this.renderer), FEATURES[q].coarser);
-    this.sky.fit(FEATURES[q].coarser);
-    this.fog.fit(FEATURES[q].coarser);
+    this.fit(q);
     this.pipeline.setQuality(q);
     this.resize(...this.size);
+  }
+
+  private fit(q: Quality): void {
+    const { coarser, loose, mirror } = FEATURES[q];
+    this.sky.fit(coarser);
+    this.fog.fit(coarser);
+    this.views.loose = loose;
+    this.water.fit(mirror);
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -320,7 +327,7 @@ export class Engine {
     this.farShore.update(this.camera);
     this.water.update(dt);
     this.weather.update(dt, this.camera);
-    this.fleet.update(this.camera, this.renderer.domElement.height);
+    this.fleet.update(this.camera, this.renderer.domElement.height, this.views.loose);
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
