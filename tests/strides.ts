@@ -39,8 +39,8 @@ export function standOf(channels: Float32Array, time: number): Stand {
   };
 }
 
-/** Below this height a sole touches the ground, and below that it surely stands: in between the slower of two feet does. */
-const [TOUCHES, STANDS] = [0.012, 0.004];
+/** Below this height a sole counts as put down. */
+const DOWN = 0.012;
 const share = (v: number[], p: number): number => v.sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0;
 const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
 
@@ -69,13 +69,12 @@ export class Judge {
     this.low.push(...over.map((s) => Math.max(0, -Math.min(...s))));
     this.high.push(Math.max(0, Math.min(...over.flat())));
     if (last) {
-      const moves = stand.soles.map((sole, f) => {
+      stand.soles.forEach((sole, f) => {
         const p = over[f]!.indexOf(Math.min(...over[f]!));
         const [a, b] = [sole[p]!, last.stand.soles[f]![p]!];
-        return { height: Math.max(over[f]![p]!, b[1]! - ground(b[0]!, b[2]!)), v: Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) / dt };
+        const was = b[1]! - ground(b[0]!, b[2]!);
+        if (over[f]![p]! < DOWN && was < DOWN) this.slide.push(Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) / dt);
       });
-      const slower = Math.min(...moves.filter((m) => m.height < TOUCHES).map((m) => m.v));
-      for (const m of moves) if (m.height < STANDS || (m.height < TOUCHES && m.v === slower)) this.slide.push(m.v);
       this.spin.push(Math.abs(Math.atan2(Math.sin(yaw - last.yaw), Math.cos(yaw - last.yaw))) / dt);
       this.snap.push(...stand.knees.map((k, f) => Math.abs(k - last.stand.knees[f]!) / dt));
       this.jump.push(Math.hypot(...v.map((c, k) => c - last.v[k]!)) / dt);
