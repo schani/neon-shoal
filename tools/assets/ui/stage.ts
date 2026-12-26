@@ -68,7 +68,7 @@ export async function faces(): Promise<Still[]> {
   const lamps = [lamp(0.8, 1.5, 48, 36, 24), lamp(-0.9, -1.2, 18, 32, 42)];
   game.begin();
   game.photoMode();
-  game.setPhoto({ lens: 85, aperture: 4, focus: 1.85 });
+  game.setPhoto({ lens: 85, aperture: 4, focus: 1.85, exposure: -0.9 });
   // New wishes would send the sitter away.
   game.placeActors = () => {};
   for (const { id, name, color, body } of CAST) {

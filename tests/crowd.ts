@@ -210,6 +210,7 @@ export function streets(rain: 0 | 1): void {
   it.runIf(rain)('wears something over the shirt', () => {
     const thin = who.filter((i) => ['summer', 'teen'].includes(avatars[w.gaits[i]!.avatar]!.role) && !on.get(CAST + i)?.includes('raincoat'));
     expect(thin.length / who.length).toBeLessThan(0.2);
+    expect(who.filter((i) => on.get(CAST + i)?.includes('clearCoat')).length / who.length).toBeLessThan(1 / 12);
   });
 
   it.runIf(!rain)('has neither hoods nor umbrellas up in dry weather', () => {
