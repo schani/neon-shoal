@@ -46,3 +46,12 @@ describe('what is tied up along the quays', () => {
   });
   it('is of every kind', () => expect(new Set(moored.map((b) => b.craft.model))).toEqual(new Set(['sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'waterTaxi'])));
 });
+
+it('leaves room at some of its steps for those who call', () => {
+  const sim = new Sim(4);
+  sim.edit([...Array(grid.cellCount).keys()].filter((c) => Math.hypot(grid.centers[c * 2]!, grid.centers[c * 2 + 1]!) < 45).map((cell) => ({ cell, level: 0, to: room })));
+  sim.run(1);
+  const { boats } = sim.life as unknown as { boats: { planning: unknown; rounds: ({ call: unknown } | null)[]; update(dt: number): void } };
+  for (let i = 0; i < 2000 && boats.planning; i++) boats.update(1 / 30);
+  expect(boats.rounds.some((r) => r?.call)).toBe(true);
+});
