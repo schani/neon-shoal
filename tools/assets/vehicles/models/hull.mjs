@@ -15,6 +15,11 @@ export function hull({ plan, sheer, keel, section, depth, rake = 0, ends = [], s
     skin,
     sheer: s,
     plan: p,
+    /** Half beam at a height. */
+    wide: (y, z) => {
+      const up = (y - k(z)) / depth;
+      return p(z + rake * (1 - Math.min(1, up))) * q(up);
+    },
     body: all([skin, ...ends]).and(bottom, 0.04).and(top, 0.02),
     /** Below / above a line `d` under the sheer. */
     under: (d) => field((_x, y, z) => `${y} - ${s(z)} + ${d}`, 0.97),

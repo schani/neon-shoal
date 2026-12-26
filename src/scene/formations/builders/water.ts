@@ -180,10 +180,6 @@ export function* pier(s: Stage): Generator<void> {
     s.spot('berth', 0, 0, 0, 1.2);
     w.pop();
   }
-  const boat = m + half + 0.95;
-  s.beat(0.45, ...w.point(boat, 0, 4.6));
-  w.prop('boat', boat, 0, 4.6, { yaw: 0.04, tint: 0x9a8f7c, wear: 0.9, seed: 0.6 });
-  rope(s, [boat - 0.1, 0.45, 6.2], [m + half, y + 0.05, long - 0.3], 0.12);
   w.prop('buoy', m - half - 3.4, 0, long + 2.4, { yaw: 1, wear: 0.9 });
 
   yield;

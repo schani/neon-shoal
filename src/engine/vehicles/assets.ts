@@ -1,13 +1,13 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { Coat } from './coats';
+import { Coat } from './coats.ts';
 
 /** The asset tools read this file without Vite. */
 const ROOT = `${import.meta.env?.BASE_URL}assets/vehicles/`;
 
-export const MODELS = ['sedan', 'taxi', 'police', 'van', 'bus', 'shuttle', 'tram', 'lifter', 'sampan', 'tug', 'waterTaxi', 'ferry', 'barge', 'courier', 'watcher', 'airship', 'scooter'] as const;
+export const MODELS = ['sedan', 'taxi', 'police', 'van', 'bus', 'shuttle', 'tram', 'lifter', 'sampan', 'tourSampan', 'freightSampan', 'kitchenSampan', 'tug', 'waterTaxi', 'ferry', 'barge', 'courier', 'watcher', 'airship', 'scooter'] as const;
 export type Model = (typeof MODELS)[number];
 /** Loaded once the first picture is on the screen. */
-export const LATE: ReadonlySet<Model> = new Set(['shuttle', 'tram', 'scooter']);
+export const LATE: ReadonlySet<Model> = new Set(['shuttle', 'tram', 'scooter', 'tourSampan', 'freightSampan', 'kitchenSampan']);
 
 export type LampKind = 'head' | 'tail' | 'lift' | 'jet' | 'raft' | 'sign' | 'strobe' | 'search' | 'beacon' | 'work' | 'cabin' | 'lantern' | 'mast' | 'port' | 'starboard' | 'deck' | 'beam' | 'stern' | 'marker' | 'screen';
 
@@ -24,7 +24,7 @@ export interface Lamp {
   colour?: Vec;
 }
 
-/** Where whoever steers a sampan sits, in its own frame: feet on the boards, the stern deck `seat` higher. */
+/** Where whoever steers a sampan of any kind sits, in its own frame: feet on the boards, the stern deck `seat` higher. */
 export const HELM = { y: 0.135, z: -2.82, seat: 0.47 } as const;
 
 /** The same on a scooter: feet on its floor, the saddle `seat` higher. */
