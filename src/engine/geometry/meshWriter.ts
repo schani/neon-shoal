@@ -305,7 +305,7 @@ export interface Anchor {
  */
 export type AnchorKind =
   | 'steam' | 'mist' | 'smoke' | 'flame' | 'sparks'
-  | 'door' | 'lamp' | 'perch' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
+  | 'door' | 'lamp' | 'seat' | 'counter' | 'stall' | 'queue' | 'lean' | 'shelter' | 'smokers' | 'game' | 'stop' | 'drop'
   | 'berth' | 'rocks' | 'landing' | 'block' | 'solid' | 'guard' | 'terrace' | 'rail' | 'window' | 'hall' | 'back';
 
 export interface Emitter {

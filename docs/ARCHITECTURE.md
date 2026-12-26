@@ -47,12 +47,19 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 
 ## People
 
-- `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
+- `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `abroad.ts` says how many are out, from the rooms above the decks, and where: near houses, hardly anybody 25 m from the nearest one, but for a few who work on the docks. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
 - `engine/actors/people/crowd.ts` draws both. Up to 1024 bodies are posed on the GPU (`poser.ts`: clips, blends, reach of hands and feet) and drawn in six levels from one set of buffers; everybody smaller is a picture taken at start (`far.ts`). In a throng simpler bodies begin nearer, which keeps the triangles within `BUDGET`.
 - `legs.ts` walks everybody the scene moves (`Walkers`: velocity, wanted velocity and yaw, `Going`). Within about 25 m it plays a graph of recorded clips, loops, starts, stops and turns, by ground covered or angle turned, picks the frame to enter at by where the feet are (`footwork.ts` reads that from the clips on the CPU), and pins each standing foot to its place in the world; `poser.ts` bends the legs to it. Further off it mixes walking and standing. The last row of `acts.bin` holds way, turn and contacts of each frame.
 - Shadows come from the simplest body, within `DETAILED` metres from a finer one.
 - `material.ts` is skin, cloth, hair, raincoats and belongings in one shader; hair on the skull has shells of strands around it (`strays`); `close.ts` streams the finest pictures of whoever stands near.
-- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`, `beasts`. `textures` adds to what `bodies` wrote. `shell.mjs` settles every level on the outline of the finest, `hair.mjs` finds hair, hats and mouths in the photographs of heads, `folds.mjs` takes the folds of raincoats from clothes people were scanned in. Simpler bodies (`cast/early.bin`) come first, finer ones (`cast/late.bin`) follow once people are drawn.
+- Built by `tools/assets/people/`: `fetch`, then `build` with `motion`, `bodies`, `textures`, `shared`. `textures` adds to what `bodies` wrote. `shell.mjs` settles every level on the outline of the finest, `hair.mjs` finds hair, hats and mouths in the photographs of heads, `folds.mjs` takes the folds of raincoats from clothes people were scanned in. Simpler bodies (`cast/early.bin`) come first, finer ones (`cast/late.bin`) follow once people are drawn.
+
+## Animals
+
+- `scene/architecture/underfoot.ts` keeps the ground as it is drawn: heights every 8 cm from the triangles and props of each drawing, laid anew with every edit. `Ground.surface(x, y, z)` reads it, `span(x, z, r)` tells the lowest and highest within a circle, or NaN where something stands.
+- `scene/life/footing.ts` says where an animal may rest (`fits`: even ground from nose to tail, nobody near) or pass, and finds ways round things. `stride.ts` plants each paw on that ground and keeps it there until the next step; `roamer.ts` follows a way and waits for whoever is on it; `bearing.ts` moves head, ears and tail; `strays.ts` and `dog.ts` decide what they do.
+- `engine/actors/animals/rig.ts` turns a posture into bones on the CPU, one skeleton for all breeds with the joints of `joints.json`. `fur.ts` is skin, eyes, whiskers, shells of hair and metal in one shader, `beasts.ts` draws them.
+- Built by `tools/assets/animals/`: `fetch`, then `build`. A new breed takes a model in `fetch.mjs`, traits in `models.mjs` and joints in `joints.json`; `machine.mjs` makes what is of metal.
 
 ## Light
 

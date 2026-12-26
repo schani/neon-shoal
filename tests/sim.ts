@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
 import type { Drawing, Engine, PropRef } from '../src/engine';
+import { BREEDS, JOINTS } from '../src/engine/actors/animals/assets';
+import { Rig } from '../src/engine/actors/animals/rig';
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
 import { matsOf } from '../src/engine/scene-gpu/cityGeometry';
@@ -29,9 +31,17 @@ class Crowd {
   readonly wear = this.begin;
 }
 
+/** Cats and dogs that nobody draws. */
+class Beasts {
+  readonly rigs = Object.fromEntries(BREEDS.map((b) => [b, new Rig(JOINTS[b])]));
+  readonly cast = () => {};
+  readonly spray = this.cast;
+  readonly update = this.cast;
+}
+
 // Files may share their modules, and the others want the real ones.
 vi.resetModules();
-vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
+vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts, Moths: mute, Birds: mute, ContactShadows: mute }));
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
 const { discs, footing } = await import('../src/scene/architecture/floor');
@@ -146,7 +156,7 @@ export class Sim {
     });
     for (const id of this.laid) if (!laid.includes(id)) architecture.ground.lay(id, null);
     this.laid = laid;
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'), outlooks: architecture.outlooks, backs: architecture.backs, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids], flat: (cell, level) => architecture.flat(cell, level) });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

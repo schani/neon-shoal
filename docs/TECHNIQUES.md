@@ -250,18 +250,18 @@ Of 345 techniques: **208 yes, 50 partly, 87 no**.
 | Control Rig | partly | [poser.ts](../src/engine/actors/people/poser.ts) | Hand and foot rules in the shader, no authoring rig |
 | IK (Inverse Kinematics) | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Two-bone arms and legs |
 | Full-Body IK | no |  | Limbs are solved one by one |
-| Foot IK / Foot Placement | partly | [poser.ts](../src/engine/actors/people/poser.ts), [puppet.ts](../src/engine/actors/people/puppet.ts) | Standing feet stay put; not fitted to uneven ground |
+| Foot IK / Foot Placement | yes | [poser.ts](../src/engine/actors/people/poser.ts), [stride.ts](../src/scene/life/stride.ts) | Standing feet stay put; paws are planted on the ground as drawn |
 | Motion Matching | no |  | Clips are chosen by activity |
 | Animation Blending | yes | [puppet.ts](../src/engine/actors/people/puppet.ts) | Cross-fades, gaits in step, arms apart |
 | Blend Spaces | no |  | One gait clip, scaled by speed |
-| State Machines | yes | [acting.ts](../src/scene/life/acting.ts), [cats.ts](../src/scene/life/cats.ts) |  |
+| State Machines | yes | [acting.ts](../src/scene/life/acting.ts), [strays.ts](../src/scene/life/strays.ts) |  |
 | Root Motion | no |  | The path moves people, clips follow |
 | Motion Warping | no |  | Only hands reach for targets |
-| Procedural Animation | yes | [animalPoses.ts](../src/engine/actors/animalPoses.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
+| Procedural Animation | yes | [rig.ts](../src/engine/actors/animals/rig.ts), [stride.ts](../src/scene/life/stride.ts), [poser.ts](../src/engine/actors/people/poser.ts) | Cats, dog, birds; breathing, glances |
 | Additive Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Lean, stoop, glance over any clip |
 | Ragdoll<br>Physical Animation | no |  | Nobody is knocked about |
 | Cloth Simulation | partly | [folds.mjs](../tools/assets/people/folds.mjs), [poser.ts](../src/engine/actors/people/poser.ts) | No solver: folds of raincoats come from scans, hems follow thighs and wind by formula |
-| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts) | Cards and shells of strands with anisotropic shine |
+| Hair / Groom | partly | [hair.mjs](../tools/assets/people/hair.mjs), [material.ts](../src/engine/actors/people/material.ts), [fur.ts](../src/engine/actors/animals/fur.ts) | Cards and shells of strands with anisotropic shine |
 | Strand Hair | no |  | Too costly for a crowd |
 | Facial Animation | yes | [poser.ts](../src/engine/actors/people/poser.ts) | Blinks, jaw, eye darts |
 | Blend Shapes / Morph Targets | no |  | Bones move the face |

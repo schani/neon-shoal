@@ -23,7 +23,6 @@ const jobs = [];
 for (const [name, folder] of AVATARS)
   for (const from of files) if (from.startsWith(`Assets/Avatars/${folder}/${name}/`) && !/\.png$|_facial\.fbx$/.test(from)) jobs.push([from, join(raw, 'av', name, basename(from).replace(/\.tga$/, '.png'))]);
 for (const clip of new Set(CLIPS.map(([, file]) => file))) jobs.push([files.filter((f) => f.endsWith(`/${clip}.max.fbx`)).sort((a, b) => b.includes('_xy/') - a.includes('_xy/'))[0], join(raw, 'anim', `${clip}.max.fbx`)]);
-for (const name of ['Export/Dog_GermanShepard_01.fbx', 'Textures/shepherd_dog_color.tga', 'Textures/shepherd_dog_bump.tga']) jobs.push([`Assets/Animals/Dog_GermanShepard_01/${name}`, join(raw, 'beasts', basename(name).replace(/\.tga$/, '.png'))]);
 
 const work = async () => {
   for (let job = jobs.pop(); job; job = jobs.pop()) {
