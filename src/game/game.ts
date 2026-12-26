@@ -59,6 +59,9 @@ const REST = 0.45;
 /** Seconds the pointer rests before the camera goes where the town is seen best, and before it comes down from building. */
 const PAUSE = 1;
 const GAZE = 7;
+/** Seconds without any input before the camera looks past a house in the way, and seconds it takes to turn. */
+const STILL = 8;
+const GLIDE = 3;
 /** Hour of the first evening. */
 const FIRST_HOUR = 20.15;
 /** Seconds that the outline of a street to be laid stays on each platform. */
@@ -120,6 +123,8 @@ export class Game implements GameApi {
   private lane: readonly number[] | null = null;
   /** This stroke has laid enough platforms for a street. */
   private paved = false;
+  /** Seconds since the last input of any kind. */
+  private still = 0;
   /** The camera is still ours to move. */
   private framed = false;
   private readonly found: Set<FormationKind>;
@@ -204,6 +209,7 @@ export class Game implements GameApi {
       used: (device) => this.set({ device }),
       locked: (pointerLocked) => this.set({ pointerLocked }),
     });
+    for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup']) addEventListener(type, () => this.stir(), { capture: true, passive: true });
     addEventListener('pagehide', () => this.leaving());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.leaving();
@@ -375,7 +381,9 @@ export class Game implements GameApi {
   // ---------------------------------------------------------------- the frame
 
   update(dt: number): void {
+    this.still += dt;
     this.pad.poll();
+    if (this.pad.active) this.stir();
     if (this.pad.active && this.view.device !== 'gamepad') this.set({ device: 'gamepad' });
     this.gestures.update(dt);
     this.moveCurtain(dt);
@@ -611,6 +619,11 @@ export class Game implements GameApi {
   /** Seconds a tapped jump is still held. */
   private jumpFor = 0;
 
+  private stir(): void {
+    this.still = 0;
+    this.scene.orbit.stir();
+  }
+
   private keyPressed(code: string): void {
     if (this.view.mode === 'walk' && code === 'KeyE') this.act();
     if (this.view.device === 'gamepad') this.set({ device: 'mouse' });
@@ -623,8 +636,10 @@ export class Game implements GameApi {
     const forward = keys.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']) - pad.ly;
     const shift = keys.has('ShiftLeft', 'ShiftRight');
     const invert = this.view.settings.invertY ? -1 : 1;
-    this.turning ||= !!(right || forward || keys.has('KeyQ', 'KeyE') || pad.rx || pad.ry || pad.lt || pad.rt);
+    const steered = !!(right || forward || keys.has('KeyQ', 'KeyE') || pad.rx || pad.ry || pad.lt || pad.rt);
+    this.turning ||= steered;
     if (mode === 'build') {
+      if (steered) this.framed = false;
       scene.orbit.drive(right, forward, keys.axis(['KeyE'], ['KeyQ']), dt);
       if (pad.rx || pad.ry) scene.orbit.rotate(pad.rx * 420 * dt, -pad.ry * 300 * dt * -invert);
       if (pad.lt || pad.rt) scene.orbit.zoom((pad.rt - pad.lt) * 1.5 * dt);
@@ -716,16 +731,25 @@ export class Game implements GameApi {
       this.site = null;
     }
     if (rest >= GAZE && rest - dt < GAZE) orbit.sink();
+    if (this.still >= STILL && this.still - dt < STILL && this.framed && !this.course?.length && !orbit.flying && !this.view.settings.reducedMotion) this.lookPast();
   }
 
-  /** Until the player takes the camera, it steps back as the first town grows, and aside when a house hides the rest. */
+  /** Until the player takes the camera, it steps back as the first town grows. */
   private keepFramed(): void {
     const { orbit } = this.scene;
-    const yaw = this.course ? orbit.yaw : heading(this.town, orbit.yaw, HOME_YAW);
-    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, yaw, (this.view.lesson === 'street' && this.course) || []);
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, orbit.yaw, (this.view.lesson === 'street' && this.course) || []);
     const aside = Math.hypot(x - orbit.target.x, z - orbit.target.z);
-    if (yaw === orbit.yaw && distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
-    orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), yaw, pitch);
+    if (distance < orbit.distance * 1.03 && aside < orbit.distance * 0.06) return;
+    orbit.flyTo(x, y, z, Math.max(distance, orbit.distance), orbit.yaw, pitch);
+  }
+
+  /** It turns a little where a house hides the street. */
+  private lookPast(): void {
+    const { orbit } = this.scene;
+    const yaw = heading(this.town, orbit.yaw, HOME_YAW);
+    if (yaw === orbit.yaw) return;
+    const { x, y, z, distance, pitch } = framing(this.town, this.aspect, yaw);
+    orbit.glide(x, y, z, Math.max(distance, orbit.distance), yaw, pitch, GLIDE);
   }
 
   /** Place of a platform on the screen, from -1 to 1 each way; null where a boat lies and beyond what a step back would show. */
@@ -1150,6 +1174,7 @@ export class Game implements GameApi {
 
   private showRoom(cell: number, level: number, color: number, f?: Formation): void {
     if (this.view.mode !== 'build') this.build();
+    this.framed = false;
     const { grid } = this.town;
     const { orbit } = this.scene;
     // Most of a crown stands above its roof.

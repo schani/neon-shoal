@@ -66,8 +66,9 @@ export function framing(town: Town, aspect: number, yaw: number, planned: readon
 
 /** Metres from the middle to the edge of the largest town that the camera turns to by itself. */
 const SMALL = 40;
-/** Headings tried, radians from the first one, and the share of the picture that a radian of turning must be worth. */
-const ASIDE = [-0.9, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5, 0.7, 0.9];
+/** Headings tried, radians from the first one, the furthest that one may be from the present one, and the share of the picture that a radian of turning must be worth. */
+const ASIDE = [-0.34, -0.17, 0.17, 0.34];
+const MOST = 0.349;
 const WAY = 0.02;
 /** Storeys of a house that shuts off what is behind it, and what each of them counts against the share of the streets. */
 const TOWER = 2;
@@ -110,6 +111,7 @@ export function heading(town: Town, yaw: number, home: number): number {
   };
   let [best, most] = [yaw, street(yaw) - SHUT * barred(yaw)];
   for (const by of ASIDE) {
+    if (Math.abs(home + by - yaw) > MOST) continue;
     const worth = street(home + by) - SHUT * barred(home + by) - WAY * Math.abs(home + by - yaw);
     if (worth > most) [best, most] = [home + by, worth];
   }

@@ -151,7 +151,9 @@ export function ferry(quick = 1) {
   const fascia = outset(roof, 0.03);
   const bed = outset(roof, -0.06);
   flat('cream', [...sidesOf(fascia).map((s) => wall(s, f3 - 0.16, f3 + 0.14)), ledge(fascia, bed, f3 + 0.14), lid(roof, () => f3 - 0.02, false), ledge(fascia, roof, f3 - 0.16, false)], 0.62);
-  flat('cream', lid(bed, (x) => f3 + 0.28 - 0.012 * x * x), 0.45);
+  // Cambered, and brought down to the gutter all round.
+  const inside = (x, z) => Math.min(...sidesOf(bed).map((s) => ((s[1][1] - s[0][1]) * (x - s[0][0]) - (s[1][0] - s[0][0]) * (z - s[0][1])) / lengthOf(s)));
+  flat('cream', lid(bed, (x, z) => f3 + 0.14 + Math.min(0.14 - 0.0088 * x * x, 2 * inside(x, z))), 0.45);
   flat('wood', [...batten(up, f2 + 0.82, 0.055, 0.03), ...batten(up, f2 + 0.1, 0.09, 0.02)], 0.25);
   flat('cream', batten(low, f2 - 0.2, 0.06, 0.035), 0.55);
   const sill = outset(low, 0.03);

@@ -68,7 +68,8 @@ const stubScene = (town: Town, settleAfter: number) => {
     casts: [] as { id: string; cell: number; level: number }[][],
     turns: 0,
     rises: 0,
-    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing, rise: () => void scene.rises++, sink: nothing },
+    glides: 0,
+    orbit: { target, yaw: 0, pitch: 0.5, distance: 60, tele: 1, drift: 0, snap: nothing, flyTo: nothing, release: nothing, rotate: () => void scene.turns++, pan: nothing, zoom: nothing, drive: nothing, rise: () => void scene.rises++, sink: nothing, glide: () => void scene.glides++, stir: nothing },
     walk: { yaw: 0, sensitivity: 1, sitting: false, riding: false, position: { x: 0, y: 1.6, z: 0 }, body: { swimming: false }, place: nothing, look: nothing },
     free: { focus: 10, fov: 40, look: nothing },
     walkInput: {},
@@ -202,6 +203,35 @@ describe('fingers and buttons', () => {
     expect(scene.rises).toBe(1);
     run(3);
     expect(scene.rises).toBe(1);
+  });
+
+  it('looks past a house in the way only after eight seconds without any input, and never once the player has turned the view', () => {
+    const mouse = { pointerType: 'mouse' };
+    const barred = () => {
+      const tab = open();
+      tab.game.begin();
+      tab.run(2);
+      const { orbit } = tab.scene;
+      const cell = (along: number, aside: number) => grid.cellAt(Math.sin(0.7) * along + Math.cos(0.7) * aside, Math.cos(0.7) * along - Math.sin(0.7) * aside);
+      orbit.yaw = 0.7;
+      for (const aside of [-9, -3, 3]) for (const [along, top] of [[0, 0], [-6, 0], [-12, 2]] as const) tower(tab.town, cell(along, aside), top);
+      tower(tab.town, cell(9, -3), 6);
+      pointer('pointermove', 1, 640, 360, mouse);
+      return tab;
+    };
+    const { run, scene } = barred();
+    run(7);
+    fire('keydown', { code: 'KeyZ', target: null, preventDefault: () => {} });
+    run(7.8);
+    expect(scene.glides).toBe(0);
+    run(0.4);
+    expect(scene.glides).toBe(1);
+    run(20);
+    expect(scene.glides).toBe(1);
+    const turned = barred();
+    for (const [i, type] of ['pointerdown', 'pointermove', 'pointermove', 'pointerup'].entries()) pointer(type, 1, 640 + i * 20, 360, { ...mouse, button: 2 });
+    turned.run(20);
+    expect(turned.scene.glides).toBe(0);
   });
 
   it('lets a pinch take back its stroke without touching what redo brings', () => {
