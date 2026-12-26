@@ -53,9 +53,9 @@ const FROM_WALL = 1.5;
 const BY_WALL = 0.3;
 /** Hands meet when a couple is no further than this from walking side by side. */
 const REACH = 0.15;
-/** So many at most are this near before the player when the picture opens; and the share of those further on who are left out after dark. */
+/** So many at most are this near before the player when the picture opens; and the share of those further on who are left out in the rain and on a dry night. */
 const FEW = 2;
-const SPARED = 0.3;
+const LEFT_OUT = [0.3, 0.75] as const;
 const NEAR = 3.6;
 /** Nobody stops this near to the player, nor comes towards them when the picture opens. */
 const QUIET = 3.5;
@@ -705,7 +705,7 @@ export class Throng {
       if (player) {
         this.map(others);
         this.direct(player, time, rain, true);
-        this.part(player);
+        this.part(player, rain);
       }
       heed.fill(1);
       this.opened = time;
@@ -831,14 +831,14 @@ export class Throng {
     this.missed = time;
     if (!cut) return;
     this.direct(player, time, rain, false);
-    if (this.dark) this.frames(player, mark);
+    if (this.dark) this.frames(player, mark, rain);
   }
 
   /** Has people stand close to the player, seen from behind, who frame a scene. */
-  private frames(player: Looker, mark: Mark): void {
+  private frames(player: Looker, mark: Mark, rain: number): void {
     const { posts } = this.street!;
     const open = (x: number, z: number): boolean => !this.still(x, z, BODY) && !this.carts.some((c) => c.passes?.(x, z));
-    closeBy(this.street!, this.world!.town, player, mark, () => this.rng.next(), open).forEach((at, k) => {
+    closeBy(this.street!, this.world!.town, player, mark, rain > 0.1 ? 3 : 2, () => this.rng.next(), open).forEach((at, k) => {
       const i = this.find(k % 2 ? 'hood' : 'brolly', at);
       if (i < 0) return;
       Object.assign(posts[this.close[k]!]!, at, { pose: Pose.wait });
@@ -901,7 +901,7 @@ export class Throng {
   }
 
   /** The player appears in the middle of the street: nobody stands where they do, or right before their eyes, and whoever is near has their back to them. */
-  private part(player: Looker): void {
+  private part(player: Looker, rain: number): void {
     const { walkers: w, state, street, world, marks, post, lead } = this;
     const scene = this.star < 0 ? null : street!.posts[marks[0]]!;
     const close = this.close.filter((p) => this.taken[p]).map((p) => street!.posts[p]!);
@@ -920,7 +920,7 @@ export class Throng {
       const clear = this.berth(i, along / d);
       const gone =
         // Few up close, and more the further one looks.
-        (along > 0.5 * d && d > clear && d < CALM && (d < NEAR ? ++few > FEW : this.rng.chance((0.75 - (d / CALM) * 0.65) * (this.dark ? SPARED : 1)))) ||
+        (along > 0.5 * d && d > clear && d < CALM && (d < NEAR ? ++few > FEW : this.rng.chance((0.75 - (d / CALM) * 0.65) * (!this.dark ? 1 : LEFT_OUT[rain > 0.1 ? 0 : 1])))) ||
         (d < QUIET && along > 0 && state[i] === State.stand) ||
         this.within(ox, oz, this.dark ? 0.3 : OPEN) ||
         (scene && dist(w.x[i] - scene.x, w.z[i] - scene.z) < 2) ||
@@ -1065,7 +1065,7 @@ export class Throng {
     const low = eye.y < DECK_Y + 14;
     const d = dist(sx[s * 4] - eye.x, sz[s * 4] - eye.z);
     const calm = low ? Math.exp(-((d / CALM) ** 2)) : 0;
-    const pull = low ? 0.6 + 1.25 * Math.exp(-((d / 50) ** 2)) - (this.dark ? 0.4 : 1.2) * calm : 1 + ABOVE * Math.exp(-((d / BELOW) ** 2));
+    const pull = low ? 0.6 + 1.25 * Math.exp(-((d / 50) ** 2)) - (this.dark ? 0.8 : 1.2) * calm : 1 + ABOVE * Math.exp(-((d / BELOW) ** 2));
     this.wanted[s] = Math.min(room[s] * FULL, (wish[s] * pull * goal) / this.total);
     this.tight[s] = 1 + 1.5 * calm;
   }

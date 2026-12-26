@@ -90,11 +90,11 @@ export interface Stand {
   yaw: number;
 }
 
-/** Those close by who frame a scene: metres from the player, and metres to the side for each of them, towards the scene and, below 0, away from it. The last is cut off by the picture. */
+/** Those close by who frame a scene: metres from the player, and metres to the side for each of them, towards the scene and, below 0, away from it. The second is cut off by the picture. */
 const CLOSE = [
   [2.5, 3.1, -0.52, -0.4],
-  [3.5, 4.4, -0.32, -0.2],
   [2, 2.6, 0.58, 0.74],
+  [3.5, 4.4, -0.32, -0.2],
 ] as const;
 /** How far, in radians, they turn from the way the player looks towards the scene. */
 const TURNED = [0.1, 0.8];
@@ -104,15 +104,15 @@ const DRAWS = 8;
 /** Metres between two of them. */
 const BETWEEN = 0.8;
 
-/** Places close to the player for people who are seen from behind, beside the faces of a scene and never before them. */
-export function closeBy(street: Pavement, town: Town, player: Looker, { host, guest }: Mark, roll: () => number, open: (x: number, z: number) => boolean): Stand[] {
+/** Places close to the player for so many people at most who are seen from behind, beside the faces of a scene and never before them. */
+export function closeBy(street: Pavement, town: Town, player: Looker, { host, guest }: Mark, many: number, roll: () => number, open: (x: number, z: number) => boolean): Stand[] {
   const { dx, dz } = player;
   // Metres to the right for every metre ahead.
   const slope = (x: number, z: number): number => ((z - player.z) * dx - (x - player.x) * dz) / ((x - player.x) * dx + (z - player.z) * dz);
   const faces = [host, guest].map(({ x, z }) => [slope(x, z), HEAD / Math.hypot(x - player.x, z - player.z)] as const);
   const side = Math.sign(faces[0]![0] + faces[1]![0]) || 1;
   const out: Stand[] = [];
-  for (const [near, far, from, to] of CLOSE)
+  for (const [near, far, from, to] of CLOSE.slice(0, many))
     for (let k = 0; k < DRAWS; k++) {
       const d = near + (far - near) * roll();
       const at = (from + (to - from) * roll()) * side;
