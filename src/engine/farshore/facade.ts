@@ -351,8 +351,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       const frame: N = fog.before(P).toVar();
       const left: N = frame.a.clamp(0.01, 0.99).toVar();
       const clear: N = smoothstep(0.32, 0.14, SKY.haze).mul(smoothstep(0.9, 0.4, G.night));
-      // Mist among the blocks thicker than at night lies before this shore as before the water.
-      const more: N = exp(far.div(mix(mix(mix(float(-MIST), float(-NIGHT), G.night), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).mul(smoothstep(0.05, 0.028, SKY.murk)).toVar();
+      const more: N = exp(far.div(mix(mix(mix(float(-MIST), float(-NIGHT), G.night), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
       seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));
