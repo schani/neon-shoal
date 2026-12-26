@@ -20,6 +20,8 @@ const afterglow = (): N => vec3(0.074, 0.091, 0.115).mul(G.night.mul(G.night)).m
 /** What low cloud and dust send back down of the lamps on both shores: slate, or amber. */
 const CLOUD = [0.1, 0.125, 0.155] as const;
 const AMBER = [0.72, 0.49, 0.26] as const;
+/** How many times as much cloud light a hamlet seen from above gets: few lamps of its own show its dark fronts. */
+const HAMLET = 4;
 /** Dust colours the air in front of things far more than the light that falls on them. */
 const settled = (c: N): N => mix(c, vec3((luminance as N)(c)), SKY.dust.mul(0.7));
 
@@ -33,7 +35,7 @@ export const skyRadiance = (dir: N): N => {
 
 /** Light from above on roofs, trees and fronts no lamp reaches at night. Not part of the sky, or sea and far shore would shine too. */
 export const returned = (dir: N): N =>
-  mix(vec3(...CLOUD).mul(SKY.cover.mul(0.6).add(0.4)), vec3(...AMBER), SKY.dust).mul(G.night.mul(G.night)).mul(dir.y.mul(8).add(0.5).saturate());
+  mix(vec3(...CLOUD).mul(SKY.cover.mul(0.6).add(0.4)).mul(G.homely.mul(G.street.oneMinus()).mul(HAMLET - 1).add(1)), vec3(...AMBER), SKY.dust).mul(G.night.mul(G.night)).mul(dir.y.mul(8).add(0.5).saturate());
 
 /** Irradiance / π of the open sky on a surface facing `n`. */
 export const skyIrradiance = (n: N): N => settled(mix(G.skyHorizon.mul(SEA), clouded(mix(G.skyZenith, G.skyHorizon, 0.3)).add(afterglow()), n.y.mul(0.5).add(0.5)));
