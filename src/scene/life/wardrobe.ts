@@ -1,4 +1,4 @@
-import { CAST, type Crowd, G, Hold, paceOf, type Piece } from '../../engine';
+import { cadenceOf, CAST, type Crowd, G, Hold, paceOf, type Piece } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
 import { BARE, carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, misplaced, outfit } from './cast';
@@ -294,6 +294,7 @@ export class Wardrobe implements Tailor {
     const pushes = going.right === Hold.bar;
     throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18) * (pushes ? 0.8 : 1);
     throng.load[i] = pushes ? TROLLEY : 0;
+    throng.cadence[i] = cadenceOf(clips[walk]!, body, look.size);
   }
 }
 

@@ -25,6 +25,10 @@ const PARTS = 3;
 /** Seconds somebody waits behind whoever stands in their way. */
 const PRESSED = 2;
 const STRIDE = 1;
+/** Steps of whoever walks slowly: how soon they are as short as they get, how much shorter that is, and see Walkers.short. */
+const SHORTER = 1.6;
+const SHORT = 0.38;
+const HALFWAY = 0.42;
 /** Ways through a street that somebody finds, a frame. */
 const EXPLORED = 1;
 /** What somebody pushes before them takes the room of two people, so many metres before and behind its middle. */
@@ -227,8 +231,9 @@ export interface Tailor {
  * around stalls and the player, and who queue, chat and wait. Flat arrays, a fixed cost per person, no allocation while running.
  */
 export class Throng {
-  /** Comfortable speed. Filled by the tailor. */
+  /** Comfortable speed, and step cycles per metre. Filled by the tailor. */
   readonly pace: Float32Array;
+  readonly cadence: Float32Array;
   /** Metres to the middle of what they push before them, or 0. Filled by the tailor. */
   readonly load: Float32Array;
   /** What everybody looks like: walkers, then the others. */
@@ -337,9 +342,9 @@ export class Throng {
   ) {
     const n = (this.size = walkers.x.length);
     const floats = (): Float32Array => new Float32Array(n);
-    [this.pace, this.load, this.lane, this.tx, this.tz, this.timer, this.right, this.back, this.ground, this.feltX, this.feltZ] = Array.from({ length: 11 }, floats) as Float32Array[] as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    [this.pace, this.cadence, this.load, this.lane, this.tx, this.tz, this.timer, this.right, this.back, this.ground, this.feltX, this.feltZ] = Array.from({ length: 12 }, floats) as Float32Array[] as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
     [this.vx, this.vz, this.heading] = [walkers.vx, walkers.vz, walkers.face];
-    walkers.ground = (i, x, z) => this.world!.ground.surface(x, walkers.y[i]!, z);
+    walkers.ground = (i, x, z) => DECK_Y + this.world!.rise(this.street!.nodes[this.cell[i]!]!, x, z);
     [this.cell, this.came, this.post, this.lead, this.via] = Array.from({ length: 5 }, () => new Int32Array(n).fill(-1)) as [Int32Array, Int32Array, Int32Array, Int32Array, Int32Array];
     this.nearest = floats();
     this.held = floats();
@@ -437,6 +442,7 @@ export class Throng {
         this.take(i, q);
         if (this.post[i]! < 0) continue;
         this.arrive(i);
+        w.still[i] = 1;
         w.yaw[i] = this.heading[i]!;
         n--;
         rest--;
@@ -489,6 +495,7 @@ export class Throng {
       this.pace[i] = this.pace[first];
       // Never in step.
       w.step[i] = (w.step[first] + 0.29 * (k + 1)) % 1;
+      this.cadence[i] *= 1 + 0.03 * (k + 1);
       this.state[i] = State.walk;
     }
     return more + 1;
@@ -571,7 +578,7 @@ export class Throng {
     w.z[i] = z;
     w.yaw[i] = this.heading[i] = rng.range(-3.14, 3.14);
     w.step[i] = rng.next();
-    w.speed[i] = w.glance[i] = w.nod[i] = w.talk[i] = w.seen[i] = 0;
+    w.still[i] = w.speed[i] = w.glance[i] = w.nod[i] = w.talk[i] = w.seen[i] = 0;
     this.vx[i] = this.vz[i] = this.timer[i] = this.guides[i] = this.coupled[i] = w.clasp[i] = 0;
     this.owed[i] = 0;
     this.feltX[i] = Infinity;
@@ -740,6 +747,7 @@ export class Throng {
     if (frame & 1) this.map(others);
     this.balance(goal, eye);
     const turn = damp(dt, 7);
+    const settle = damp(dt, 6);
     const late = Math.min(0.4, dt * 16);
     const most = dt * TURN;
     this.left += BEFORE;
@@ -773,6 +781,11 @@ export class Throng {
       const off = wrap(heading[i] - w.yaw[i]);
       w.yaw[i] = wrap(w.yaw[i] + (shown ? Math.max(-1, Math.min(1, (off * turn) / most)) * (this.load[i] ? most * HEAVY : most) : off));
       const v = w.speed[i];
+      // Slow walkers take shorter steps, but not as few as if they were long.
+      const slow = Math.max(0, Math.min(1, (1 - v / this.pace[i]) * SHORTER));
+      w.step[i] = (w.step[i] + (v * this.cadence[i] * h) / (1 - slow * SHORT)) % 1;
+      w.short[i] += (slow * HALFWAY - w.short[i]) * (shown ? settle : 1);
+      w.still[i] += ((v < 0.22 ? 1 : 0) - w.still[i]) * (shown ? settle : 1);
       w.going[i] = v < 0.22 ? (Math.abs(off) > 0.5 ? Going.turn : Going.stand) : state[i] === State.seek && w.left[i]! >= 0 ? Going.stop : Going.walk;
     }
   }
@@ -845,6 +858,7 @@ export class Throng {
       this.arrive(i);
       // Whoever comes into the picture must not look like them.
       this.walkers.seen[i] = 2;
+      this.walkers.still[i] = 1;
       this.walkers.yaw[i] = this.heading[i];
     });
     this.host = two[0];
@@ -868,6 +882,7 @@ export class Throng {
       if (this.post[i] < 0) return;
       this.arrive(i);
       this.walkers.seen[i] = 2;
+      this.walkers.still[i] = 1;
       this.walkers.yaw[i] = this.heading[i];
     });
   }

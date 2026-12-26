@@ -66,7 +66,7 @@ describe('street traffic', () => {
     sight.survey();
     sight.rebuild(street);
     const walkers = new Walkers();
-    const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, enrol: (i) => (throng.pace[i] = 1.3), pose: () => {}, change: () => {}, couple: () => false, plays: () => true, leave: () => {}, stops: () => true, toes: () => 0.2 }, 1);
+    const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true, leave: () => {}, stops: () => true, toes: () => 0.2 }, 1);
     throng.rebuild(world, street, 400, true);
     const m = middle(busy[0]!);
     const looker = { x: m.x, y: DECK_Y, z: m.z, dx: 0, dz: 1 };
