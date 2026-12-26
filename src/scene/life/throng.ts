@@ -636,7 +636,7 @@ export class Throng implements Troupe {
       const n = link[e]!;
       if (n < 0 || n === from || shut[e]) continue;
       const crush = (here[n]! / room[n]!) * tight[n]!;
-      const v = rng.next() * 1.3 - crush * 1.6 - Math.max(0, crush - 0.6) * 2 + (far[n * GOALS + g]! < far[s * GOALS + g]! ? LEADS_ON : 0) + LACK * Math.max(-1, 1 - here[n]! / (wanted[n]! + 0.5)) - (blind[n]! > blind[s]! ? ENDS : 0) - (n === this.beside ? OCCUPIED : 0);
+      const v = rng.next() * 1.3 - crush * 1.6 - Math.max(0, crush - 0.6) * 2 + (far[n * GOALS + g]! < far[s * GOALS + g]! ? LEADS_ON : 0) + LACK * Math.max(-1, (wanted[n]! - here[n]!) / (wanted[n]! + 0.5)) - (blind[n]! > blind[s]! ? ENDS : 0) - (n === this.beside ? OCCUPIED : 0);
       if (v > most) [best, most] = [e, v];
     }
     return best;
@@ -854,12 +854,17 @@ export class Throng implements Troupe {
     this.tight[s] = 1 + 1.5 * calm;
   }
 
+  /** The same in whole people: of ten streets that ask for a tenth of somebody one has them. */
+  private whole(s: number): number {
+    return Math.floor(this.wanted[s]! + ((s * 0.618) % 1));
+  }
+
   /** The player appears in a street, which is as full as it should be; those who come were where nobody looks. */
   private fillIn(goal: number, eye: Point): void {
     const { street, here, wanted, sight, cell, state } = this;
     for (let s = 0; s < street!.count; s++) this.share(s, goal, eye);
     for (let i = 0; i < this.walkers.high; i++) if (state[i] && !sight.seen[cell[i]!] && here[cell[i]!]! > wanted[cell[i]!]!) this.remove(i);
-    for (let s = 0; s < street!.count; s++) if (sight.seen[s]) this.people(s, Math.round(wanted[s]! - here[s]!));
+    for (let s = 0; s < street!.count; s++) if (sight.seen[s]) this.people(s, this.whole(s) - here[s]!);
   }
 
   /** People come and go out of sight, through doors otherwise, until every street has its share: more around somebody on foot. */
@@ -870,7 +875,7 @@ export class Throng implements Troupe {
     const lack = goal - this.alive;
     for (let k = Math.min(10, 2 + Math.floor(lack / 60)); k > 0 && this.alive < goal && this.left > 0; k--) {
       const s = rng.int(count);
-      if (!inView[s] && here[s]! < wanted[s]!) {
+      if (!inView[s] && here[s]! < this.whole(s)) {
         const c = this.somewhere(s);
         this.party(s, c.x, c.z);
         here[s]!++;
@@ -878,7 +883,7 @@ export class Throng implements Troupe {
     }
     for (let k = this.frame % 8 ? 0 : DOORBELLS; k > 0; k--) {
       const s = rng.int(count);
-      const doors = here[s]! < wanted[s]! ? world!.doorsAt.get(street!.nodes[s]!) : undefined;
+      const doors = here[s]! < this.whole(s) ? world!.doorsAt.get(street!.nodes[s]!) : undefined;
       const door = doors && rng.pick(doors);
       if (!door || dist(door.x - eye.x, door.z - eye.z) < CALM) continue;
       const i = this.spawn(s, door.x + door.dx * 0.3, door.z + door.dz * 0.3);

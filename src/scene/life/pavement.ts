@@ -118,7 +118,7 @@ export class Pavement {
       this.room[s] = Math.abs(area) / 2 / PACKED;
     });
     this.quarter = this.quarters(town);
-    for (let s = 0; s < n; s++) this.wish[s] = this.room[s]! * PACKED * density(world.heat[streets[s]!]!, this.quarter[s]!);
+    for (let s = 0; s < n; s++) this.wish[s] = this.room[s]! * PACKED * density(world.heat[streets[s]!]!, this.quarter[s]!) * world.lived[streets[s]!]!;
     for (const o of solids) {
       const s = this.at(town, o.x, o.z);
       if (s < 0) continue;
@@ -155,7 +155,7 @@ export class Pavement {
       blind[s] = 1;
       for (let e = s * 4; e < s * 4 + 4; e++) if (link[e]! >= 0 && !shut[e] && !blind[link[e]!] && --exits[link[e]!]! === 1) ends.push(link[e]!);
     }
-    this.far = this.goals(world.heat);
+    this.far = this.goals(world);
   }
 
   at(town: Town, x: number, z: number): number {
@@ -214,7 +214,7 @@ export class Pavement {
   }
 
   /** Bright places far from each other, and the way there from everywhere. */
-  private goals(heat: Float32Array): Int16Array {
+  private goals({ heat, lived }: World): Int16Array {
     const { count: n, nodes } = this;
     const out = new Int16Array(n * GOALS).fill(-1);
     if (!n) return out;
@@ -223,7 +223,7 @@ export class Pavement {
       let best = 0;
       let score = -1;
       for (let s = 0; s < n; s++) {
-        const v = (1 + Math.min(12, heat[nodes[s]!]!)) * gap[s]!;
+        const v = (1 + Math.min(12, heat[nodes[s]!]!)) * gap[s]! * lived[nodes[s]!]!;
         if (v > score) [best, score] = [s, v];
       }
       const queue = [best];

@@ -47,7 +47,7 @@ TypeScript, Vite, three.js `WebGPURenderer` with TSL shaders. Surfaces, props an
 
 ## People
 
-- `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
+- `scene/life/people.ts` plays the cast: vendors, residents, sailors, whoever sits. `scene/life/throng.ts` steers thousands of walkers over the squares of `pavement.ts`. `abroad.ts` says how many are out, from the rooms above the decks, and where: near houses, hardly anybody 25 m from the nearest one, but for a few who work on the docks. `cast.ts` decides what somebody looks like and has on, `wardrobe.ts` and `lookalikes.ts` that neighbours differ.
 - `engine/actors/people/crowd.ts` draws both. Up to 1024 bodies are posed on the GPU (`poser.ts`: clips, blends, reach of hands and feet) and drawn in six levels from one set of buffers; everybody smaller is a picture taken at start (`far.ts`). In a throng simpler bodies begin nearer, which keeps the triangles within `BUDGET`.
 - `legs.ts` walks everybody the scene moves (`Walkers`: velocity, wanted velocity and yaw, `Going`). Within about 25 m it plays a graph of recorded clips, loops, starts, stops and turns, by ground covered or angle turned, picks the frame to enter at by where the feet are (`footwork.ts` reads that from the clips on the CPU), and pins each standing foot to its place in the world; `poser.ts` bends the legs to it. Further off it mixes walking and standing. The last row of `acts.bin` holds way, turn and contacts of each frame.
 - Shadows come from the simplest body, within `DETAILED` metres from a finer one.
