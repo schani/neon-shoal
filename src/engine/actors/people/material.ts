@@ -37,6 +37,7 @@ const WAIST = 1.02;
 const HEM = 0.45;
 /** Length, of 1, at which a raincoat covers what ends at a height. */
 export const coatOver = (hem: number): number => Math.min(0.98, (WAIST - hem) / (WAIST - HEM) + 0.08);
+/** Set in the flags of a coat's sleeves. */
 const SLEEVE = 1 << 25;
 /** Where on the chart of a sleeve it is sewn in, in the metres of `height`. */
 const ARMHOLE = 0.259;
@@ -113,12 +114,6 @@ class Wearer {
   /** Texture layer, region, openness, cover: a byte each. */
   get flags(): N {
     return this.rig.z;
-  }
-
-  /** Set in the flags of a coat's sleeves. */
-  get sleeve(): N {
-    const bone: N = this.rig.x.bitAnd(255);
-    return this.flag(1).equal(uint(Region.coat)).and(bone.greaterThanEqual(7)).and(bone.lessThan(14)).select(uint(SLEEVE), uint(0));
   }
 
   /** How open the side of a finger is that faces the next one. */
@@ -248,7 +243,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   m.positionNode = wearer.position();
 
   // Pixels look their person up themselves: varyings are scarce.
-  const flags: N = wearer.flags.bitOr(wearer.sleeve).toVarying('vFlags');
+  const flags: N = wearer.flags.toVarying('vFlags');
   const layer: N = flags.bitAnd(255);
   const region: N = flags.shiftRight(8).bitAnd(255);
   const shade: N = wearer.flag(2).toFloat().div(255).mul(wearer.cleft).toVarying('vShade');

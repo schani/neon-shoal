@@ -76,7 +76,7 @@ if (what === 'motion') {
     const { mesh: m } = b;
     const hat = b.hatted || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
-    const coated = avatars.length < SOON && !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
+    const coated = !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
     const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
