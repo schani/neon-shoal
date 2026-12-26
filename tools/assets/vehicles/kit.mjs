@@ -10,15 +10,26 @@ const unit = (v) => v.map((e) => e / hypot(...v));
 
 const MESH = new URL('./mesh.mjs', import.meta.url).href;
 
-/** Largest distance from the true surface per level, metres, for something 5 m long. */
-export const LEVELS = [0.0012, 0.004, 0.018, 0.07];
+/**
+ * `error`: largest distance from the true surface, metres, for something 5 m long; `shown`: what counts for it when a level is chosen, still
+ * less than a pixel; `bend`: how many metres a normal that is wrong by 1 counts as.
+ */
+const LEVELS = [
+  { level: 0, error: 0.0012, bend: 0.03 },
+  { level: 1, error: 0.004, bend: 0.1 },
+  { level: 2, error: 0.018, bend: 0.16 },
+  { level: 3, error: 0.07, shown: 0.045, bend: 0.2 },
+];
+/** For what is large and seldom close. */
+const BETWEEN = { level: 1.5, error: 0.009, bend: 0.13 };
 
 export class Craft {
-  /** `h`: size of the grid a solid is cut from, `size`: [width, height, length] of the whole, `deep`: how far below 0 it reaches. */
-  constructor(name, size, { h = 0.006, quick = 1, deep = 0.6 } = {}) {
+  /** `h`: size of the grid a solid is cut from, `size`: [width, height, length] of the whole, `deep`: how far below 0 it reaches, `between`: with a level between the second and the third. */
+  constructor(name, size, { h = 0.006, quick = 1, deep = 0.6, between = false } = {}) {
     this.name = name;
     this.size = size;
     this.deep = deep;
+    this.levels = between ? [...LEVELS, BETWEEN] : LEVELS;
     this.h = h * quick;
     this.quick = quick;
     this.pieces = [];
@@ -29,7 +40,7 @@ export class Craft {
 
   /**
    * A solid of one material. `last`: coarsest level that shows it. `tone(x, y, z, copy)`: 0..1, sets neighbouring panels apart.
-   * `h`: grid cell, in units of the craft's own. `blunt`: how much rougher than the rest the third level may be. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
+   * `h`: grid cell, in units of the craft's own. `blunt`: how much rougher than the rest the third level and the one before it may be. `copies`: places [x, y, z, yaw] of repeated things, which cast no wear on
    * the rest.
    */
   solid(coat, solid, { h = 1, last = 3, blunt = 1, tone, copies } = {}) {
@@ -39,7 +50,7 @@ export class Craft {
   }
 
   /** Ready-made triangles; `both` adds the mirror image, `gear` is drawn up in flight, levels before `whole` keep every corner. */
-  form(coat, mesh, { last = 1, tone, both = false, gear = false, whole = 2 } = {}) {
+  form(coat, mesh, { last = 1, tone, both = false, gear = false, whole = 1.5 } = {}) {
     for (const m of both ? [mesh, flip(mesh)] : [mesh]) this.pieces.push({ coat, last, tone, gear, whole, mesh: m });
     return this;
   }
@@ -92,7 +103,7 @@ export class Craft {
     return this;
   }
 
-  /** One mesh per level: position, normal, uv, wear [openness, edge, hollow, tone], material, gear. */
+  /** One mesh per level, and how far it is `off`: position, normal, uv, wear [openness, edge, hollow, tone], material, gear. */
   async build() {
     const [w, t, l] = this.size;
     const bounds = [-w / 2 - 0.2, -this.deep, -l / 2 - 0.3, w / 2 + 0.2, t + 0.3, l / 2 + 0.3];
@@ -149,13 +160,15 @@ export class Craft {
       wear();
     }
     mill.close();
-    const jobs = LEVELS.flatMap((error, level) => {
-      const e = error * (scale > 1 ? scale ** 0.6 : scale) * (level ? 1 : this.quick);
-      return pieces.flatMap((p, i) => (p.last < level ? [] : [{ level, i, args: [fine[i], !p.solid && level < (p.whole ?? 2) ? 0 : level === 2 ? e * (p.blunt ?? 1) : e, [0.03, 0.1, 0.16, 0.2][level]] }]));
+    const grade = scale > 1 ? scale ** 0.6 : scale;
+    const jobs = this.levels.flatMap(({ level, error, bend }) => {
+      const e = error * grade * (level ? 1 : this.quick);
+      return pieces.flatMap((p, i) => (p.last < Math.floor(level) ? [] : [{ level, i, args: [fine[i], !p.solid && level < (p.whole ?? 1.5) ? 0 : level > 1 && level < 3 ? e * (p.blunt ?? 1) : e, bend] }]));
     });
     const done = await parallel(MESH, 'thin', jobs.map((j) => j.args));
-    return LEVELS.map((_, level) =>
-      merge(
+    return this.levels.map(({ level, error, shown = error }) => ({
+      off: shown * grade,
+      ...merge(
         jobs.flatMap((j, k) => {
           const m = done[k];
           const { coat, gear } = pieces[j.i];
@@ -163,6 +176,6 @@ export class Craft {
           return j.level === level && m.index.length ? [{ ...m, material: each(Coat[coat]), gear: each(gear ? 1 : 0) }] : [];
         }),
       ),
-    );
+    }));
   }
 }

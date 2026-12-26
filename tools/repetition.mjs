@@ -2,10 +2,11 @@
 /**
  * Measures how much the city repeats itself. For every district it builds twelve towers and a street, looks at each front
  * squarely in flat light, and compares it with itself moved by storeys and by bays, with its neighbours and with all others.
+ * In the browser it then checks itself: copies of the houses must be noticed next door, houses of two districts must not be taken for copies.
  *   node tools/repetition.mjs [--district stacks,canopy] [--out dir] [--root checkout to measure] [--quick] [--sheet]
  * Prints a table and writes <district>.png with the most alike pieces framed, the worst pair in red. --sheet adds
  * <district>-sheet.png: the towers from the front and at an angle, at noon and at night. --quick needs no browser and draws the
- * fronts in plain greys: for trying things out. Exits with 1 if a district fails.
+ * fronts in plain greys: for trying things out. Exits with 1 if anything fails.
  */
 import { closeSync, mkdirSync, openSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,16 +32,27 @@ mkdirSync(out, { recursive: true });
 const LEEWAY = 1.2;
 
 let failed = false;
-function print(name, rows, since) {
+function print(name, rows, since, copies = []) {
   const blank = rows.every((r) => r.others < 0.01);
   const pass = !blank && rows.every((r) => r.pass);
-  failed ||= !pass;
+  failed ||= !pass || copies.some((c) => !c.pass);
   const n = (v) => v.toFixed(2).padStart(8);
   console.log(`\n${name}: ${blank ? 'FAIL, blank pictures' : pass ? 'pass' : 'FAIL'}  (${Math.round((Date.now() - since) / 1000)} s)`);
   console.log(`${'front'.padEnd(11)}${['m wide', 'storeys', 'bays', 'beside', 'others', 'twins'].map((h) => h.padStart(8)).join('')}`);
   for (const r of rows) console.log(`${r.name.padEnd(11)}${r.wide.toFixed(1).padStart(8)}${n(r.storeys)}${n(r.bays)}${n(r.beside)}${n(r.others)}${n(r.twins)}  ${r.pass ? 'pass' : `FAIL ${r.why.join(', ')}`}`);
   const middle = (k) => rows.map((r) => r[k]).sort((a, b) => a - b)[rows.length >> 1];
   console.log(`${'median'.padEnd(19)}${Object.keys(LIMITS).map((k) => n(middle(k))).join('')}`);
+  if (copies.length) console.log(`copies noticed next door: ${copies.map((c) => `${c.sort} ${c.seen}/${c.all}${c.pass ? '' : ' FAIL'}`).join('; ')}`);
+}
+/** Every district against the next. */
+async function strangers(page) {
+  const last = wanted.length > 2 ? wanted.length : wanted.length - 1;
+  for (let i = 0; i < last; i++) {
+    const j = (i + 1) % wanted.length;
+    const { all, taken, pass } = await page.evaluate(([i, j]) => window.meter.strangers(i, j), [i, j]);
+    failed ||= !pass;
+    console.log(`${i ? '' : '\n'}houses of ${wanted[i]} taken for copies of ${wanted[j]}: ${taken}/${all}${pass ? '' : ' FAIL'}`);
+  }
 }
 const limits = (leeway = 1) => console.log(`\nlimits: ${Object.entries(LIMITS).map(([k, v]) => `${k} ${(v * leeway).toFixed(2)}`).join(', ')}; pictures in ${out}`);
 
@@ -99,9 +111,9 @@ try {
       const png = await shot();
       await page.evaluate(([i, png]) => window.meter.straighten(window.__ns, i, png), [i, png]);
     }
-    const { rows, image } = await page.evaluate((name) => window.meter.report(name), name);
+    const { rows, copies, image } = await page.evaluate((name) => window.meter.report(name), name);
     writeFileSync(join(out, `${name}.png`), Buffer.from(image, 'base64'));
-    print(name, rows, t0);
+    print(name, rows, t0, copies);
     if (!sheets) continue;
     for (const [hour, light] of [[12, 'noon'], [22, 'night']])
       for (const turn of [0, 0.72]) {
@@ -115,6 +127,7 @@ try {
     writeFileSync(join(out, `${name}-sheet.png`), Buffer.from(await page.evaluate(() => window.meter.contacts()), 'base64'));
     await page.evaluate(() => window.meter.light(window.__ns, window.meter.HOUR));
   }
+  await strangers(page);
   limits();
 } catch (e) {
   console.log('FAILED', e.message);

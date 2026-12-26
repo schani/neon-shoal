@@ -3,7 +3,7 @@
  * where the game has it, textures and glow are missing. Good for trying things out; the pictures of the game have the last word.
  */
 import { deflateSync } from 'node:zlib';
-import { DECK, EDGE, INSET, lineup } from './lineup.mjs';
+import { bare, DECK, EDGE, INSET, lineup } from './lineup.mjs';
 import { STOREY } from './measure.mjs';
 
 const SCALE = 14;
@@ -27,6 +27,7 @@ export async function elevations(load, style) {
   const { rooms, facades } = lineup(grid, style);
   const town = new Town(grid);
   const city = new Architecture(engine, town);
+  bare(city);
   city.invalidate(town.apply([...rooms].flatMap((to, i) => (to ? [{ cell: Math.floor(i / LEVELS), level: i % LEVELS, to }] : []))));
   city.flush();
   const props = (id) => city.rooms.get(id)?.props ?? [];
