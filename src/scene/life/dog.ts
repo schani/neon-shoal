@@ -29,7 +29,7 @@ export class Dog implements Beast {
   private shake = 0;
 
   constructor(private readonly beasts: Beasts, private readonly footing: Footing, number: number) {
-    beasts.cast(number, BREED, { gear: 'collar', light: [1, 0.36, 0.06, 5] });
+    beasts.cast(number, BREED, { gear: 'collar', light: [1, 0.36, 0.06, 3] });
     this.roam = new Roamer(beasts.rigs[BREED], footing, 1, 0);
     this.pose = this.roam.stride.pose;
   }

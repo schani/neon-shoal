@@ -101,6 +101,18 @@ export function whiskers({ whiskers: { from, long }, eyes: { at } }, bvh, random
   return piece;
 }
 
+/** Bones of a place on the skin: those around it, the nearer the more. */
+function bonesNear(body, p, reach) {
+  const sum = new Map();
+  for (let i = 0; i < body.count; i++) {
+    const share = Math.exp(-((body.pos[i * 3] - p[0]) ** 2 + (body.pos[i * 3 + 1] - p[1]) ** 2 + (body.pos[i * 3 + 2] - p[2]) ** 2) / reach ** 2);
+    if (share > 1e-4) for (let c = i * 4; c < i * 4 + 4; c++) sum.set(body.bone[c], (sum.get(body.bone[c]) ?? 0) + body.weight[c] * share);
+  }
+  const most = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const all = most.reduce((a, [, w]) => a + w, 0);
+  return most.map(([b, w]) => [b, w / all]);
+}
+
 /** A band around the neck, on the bones of the skin it lies on. The picture runs around it and across. */
 export function collar(model, body, bvh) {
   const piece = new Piece(Part.collar);
@@ -114,18 +126,14 @@ export function collar(model, body, bvh) {
   const dirs = Array.from({ length: AROUND }, (_, k) => add(side.map((v) => v * Math.cos((k / AROUND) * Math.PI * 2)), up, Math.sin((k / AROUND) * Math.PI * 2)));
   const far = dirs.map((d) => Math.max(...[-0.4, 0, 0.4].map((o) => Math.max(0, ...bvh.cast(add(middle, axis, o * wide), d, 0.22).map(([l]) => l)))));
   const round = far.map((_, k) => [-2, -1, 0, 1, 2].reduce((s, o) => s + far[(k + o + AROUND) % AROUND] * [0.1, 0.2, 0.4, 0.2, 0.1][o + 2], 0));
+  const bones = dirs.map((d, k) => bonesNear(body, add(middle, d, round[k]), 0.02));
   // Out of the skin, over its edge, along the outside, and back.
   const across = [[-0.5, -1.5, 0, -1], [-0.5, 0.7, 0.05, -1], [-0.42, 1, 0.1, 0], [0.42, 1, 0.9, 0], [0.5, 0.7, 0.95, 1], [0.5, -1.5, 1, 1]];
   for (const [along, out, v, lean] of across)
     for (let k = 0; k <= AROUND; k++) {
       const d = dirs[k % AROUND];
       const p = add(add(middle, axis, along * wide), d, round[k % AROUND] + (out > 0 ? deep : 0) + out * thick);
-      let [best, least] = [0, Infinity];
-      for (let i = 0; i < body.count; i++) {
-        const l = Math.hypot(body.pos[i * 3] - p[0], body.pos[i * 3 + 1] - p[1], body.pos[i * 3 + 2] - p[2]);
-        if (l < least) [best, least] = [i, l];
-      }
-      piece.put(p, unit(add(d, axis, lean)), [k / AROUND, v], [0, 1, 2, 3].map((c) => [body.bone[best * 4 + c], body.weight[best * 4 + c]]), { flow: unit(cross(axis, d)), ao: out < 0 ? 0.3 : 1 });
+      piece.put(p, unit(add(d, axis, lean)), [k / AROUND, v], bones[k % AROUND], { flow: unit(cross(axis, d)), ao: out < 0 ? 0.3 : 1 });
     }
   piece.sheet(0, across.length - 1, AROUND);
   // Seen from outside.

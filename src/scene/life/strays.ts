@@ -52,7 +52,7 @@ const DOGS: readonly { breed: Breed; coat: Coat; share: number }[] = [
   { breed: 'robot', coat: { paint: linear(0xa89468), light: [1, 0.36, 0.06, 6] }, share: 0.9 },
 ];
 /** Lights of collars and tags. */
-const LIGHTS = ([[0.1, 0.75, 1], [1, 0.25, 0.08], [0.35, 1, 0.3], [1, 0.1, 0.45]] as const).map(([r, g, b]) => [r, g, b, 5] as const);
+const LIGHTS = ([[0.1, 0.75, 1], [1, 0.25, 0.08], [0.35, 1, 0.3], [1, 0.1, 0.45]] as const).map(([r, g, b]) => [r, g, b, 3] as const);
 /** One dog in so many wears a collar with a light, and one cat in so many a tag. */
 const [LIT_DOGS, LIT_CATS] = [3, 6];
 
