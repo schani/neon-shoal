@@ -19,10 +19,11 @@ const CLEAR = 470;
 const DEEP = 900;
 const LOW = 35;
 
-/** Metres over which clear day, night, mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+/** Metres over which clear day, night, mist, heavy rain and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
 const DAY = 3400;
 const NIGHT = 5000;
 const MIST = 1000;
+const RAIN = 700;
 const SMOG = 380;
 /** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
 const debt: N = property('vec3', 'farShoreDebt');
@@ -347,7 +348,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       const frame: N = fog.before(P).toVar();
       const left: N = frame.a.clamp(0.01, 0.99).toVar();
       const clear: N = smoothstep(0.32, 0.14, SKY.haze).mul(smoothstep(0.9, 0.4, G.night));
-      const more: N = exp(far.div(mix(mix(mix(float(-MIST), float(-NIGHT), G.night), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
+      const more: N = exp(far.div(mix(mix(mix(mix(float(-MIST), float(-NIGHT), G.night), float(-DAY), clear), float(-RAIN), G.rain.mul(G.rain)), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
       seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));
