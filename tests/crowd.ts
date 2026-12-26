@@ -13,7 +13,7 @@ import { World } from '../src/scene/life/world';
 
 type Place = readonly [number, number, number];
 /** Eye, heading: one street in each of the six districts. */
-export const VIEWS = {
+const VIEWS = {
   stacks: [-50.6, -6.7, -2.214], spire: [49, -17, 2.498], foundry: [29, 53, 0.928],
   canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498], yokocho: [7.4, -48.2, -2.214],
 } as const satisfies Record<string, Place>;
@@ -27,10 +27,10 @@ const OUTLINES = 30;
 const PEOPLE = 3300;
 
 export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
-export const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
+const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
-export function city(rain: number) {
+function city(rain: number) {
   G.rain.value = rain;
   const grid = createGrid();
   const town = new Town(grid);
@@ -56,15 +56,15 @@ export function city(rain: number) {
   throng.day = !rain;
   throng.rebuild(world, street, PEOPLE, true);
   let time = 0;
-  const run = (seconds: number, [x, z, yaw]: Place, falls = rain, dt = 1 / 30): void => {
+  const run = (seconds: number, [x, z, yaw]: Place, falls = rain): void => {
     G.rain.value = falls;
     const eye = { x, y: DECK_Y + 1.7, z };
     const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)];
     const view = { sees: (px: number, _: number, pz: number, r: number) => (px - x) * dx + (pz - z) * dz > -r } as unknown as View;
-    for (const end = time + seconds; time < end; time += dt) {
+    for (const end = time + seconds; time < end; time += 1 / 30) {
       sight.update(eye as never);
-      throng.update(dt, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
-      wardrobe.update(eye, dt);
+      throng.update(1 / 30, time, eye, { ...eye, y: DECK_Y, dx, dz }, view, PEOPLE, rain, { count: 0, x: new Float32Array(1), z: new Float32Array(1) });
+      wardrobe.update(eye, 1 / 30);
     }
   };
   /** Who is before the camera. */

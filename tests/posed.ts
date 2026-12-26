@@ -59,13 +59,7 @@ export function posed(s: Stance): number[][] {
     0, 0, 0, 0, s.size ?? 1, s.girth ?? 0, s.seed, s.avatar, a, f, a, f, 0, clip(s.clip ?? 'talkM'), 0, 1, holds(s.right, s.left), 0, 0, 0,
     s.speed ?? 0, 0, s.coat ?? 0, s.seated ?? 0, 1, 1, 0, s.open ? 1 : 0, s.stoop ?? 0, s.breadth ?? 1, s.hunch ?? 0, 1,
   ]);
-  return poseOf(people, s.time ?? 0);
-}
-
-/** The same for channels as `Walkers` and `Puppet` write them, where these say. */
-export function poseOf(channels: Float32Array, time: number): number[][] {
-  if (channels !== people) people.set(channels.subarray(0, people.length));
-  frame.time = time;
+  frame.time = s.time ?? 0;
   pose([0, 0, 0]);
   return out;
 }
