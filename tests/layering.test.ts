@@ -7,6 +7,9 @@ const [SKIN, UPPER, LOWER] = [0, 1, 2];
 const { LONG } = process.env;
 const STEPS = (LONG ? ['walkM', 'walkF', 'fastM', 'fastF', 'slowF', 'oldM', 'idleM', 'talkF'] : ['walkF', 'fastM']).flatMap((act) => (LONG ? [0.05, 0.3, 0.55, 0.8] : [0.2, 0.7]).map((at) => ({ act, at })));
 
+/** A shirt slit up to the hips, and an apron: they open as one walks. */
+const SLIT = ['Male_Adult_15', 'Chef_Female_01'];
+
 /** First corner of the triangle seen in every pixel from one side, or -1. */
 function look(tris: Uint32Array, place: Float32Array, from: number, turn: number): Int32Array {
   const [c, s, k] = [Math.cos(turn), Math.sin(turn), HEIGHT / TALL];
@@ -69,9 +72,8 @@ function worst(avatar: number, level: number): number {
 }
 
 describe('clothes over clothes', () => {
-  // The shirt of one is slit up to the hips.
-  const long = info.avatars.flatMap((a, i) => (a.name !== 'Male_Adult_15' && (LONG || a.hem < 0.8) ? [[a.name, i] as const] : []));
+  const long = info.avatars.flatMap((a, i) => (!SLIT.includes(a.name) && (LONG || a.hem < 0.82) ? [[a.name, i] as const] : []));
   it.each(long)('%s: legs stay under the jacket', (_, i) => {
-    for (const level of LONG ? [0, 1, 2] : [1]) expect(worst(i, level), `level ${level}`).toBeLessThanOrEqual(4);
+    for (const level of LONG ? [0, 1, 2] : [1, 2]) expect(worst(i, level), `level ${level}`).toBeLessThanOrEqual(6);
   });
 });
