@@ -83,7 +83,7 @@ const stubScene = (town: Town, settleAfter: number) => {
     get settled() {
       return left <= 0;
     },
-    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
+    life: { atHome: [] as { id: string }[], setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
     sound: { cue: nothing, setTier: nothing },
     update: () => void left--,
     stage: (cell: number) => [cell],
@@ -92,8 +92,10 @@ const stubScene = (town: Town, settleAfter: number) => {
     stalls: () => [],
     nearest: () => null,
     capture: async (): Promise<Blob | null> => null,
+    /** Windows and door of a room. */
+    home: (_cell: number, _level: number): { windows: { x: number; y: number; z: number; dx: number; dz: number }[]; door: null } | null => null,
     seen: null as { x: number; y: number; z: number } | null,
-    ...Object.fromEntries(['look', 'setVolumes', 'setQuality', 'setHour', 'setWeather', 'setRestless', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
+    ...Object.fromEntries(['look', 'nearRim', 'setVolumes', 'setQuality', 'setHour', 'setWeather', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
   };
   town.onChange((edits) => {
     scene.formations = findFormations(town);

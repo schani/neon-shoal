@@ -108,7 +108,8 @@ export function touch(town: Town, ray: Ray): Hit | null {
   if (cell < 0) return hit;
   const level = y < DECK_Y ? 0 : Math.floor((y - DECK_Y) / FLOOR_H) + 1;
   if (town.has(cell, level)) return pick(town, ox, oy, oz, dx, dy, dz, seen + FLAT) ?? hit;
-  if (y < FLAT) return { ...at, cell, level: -1, face: 'sea' };
+  // Waves come and go; the cell stays.
+  if (y < FLAT) return hit?.face === 'sea' ? hit : { ...at, cell, level: -1, face: 'sea' };
   let below = Math.min(level, LEVELS) - 1;
   while (below >= 0 && !town.has(cell, below)) below--;
   const roof: Hit | null = below >= 0 && y - levelTop(below) < TALL ? { ...at, cell, level: below, face: 'top' } : null;

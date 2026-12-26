@@ -1,5 +1,6 @@
 import type { CodexEntry, Condition, GameApi, GameEvent, GameView, Resident } from '../../game';
 import { TIERS } from '../../game/api';
+import { readCredits } from '../../game/credits';
 import { FORMATION_KINDS, type FormationKind } from '../../model';
 import { mountUi } from '../ui';
 
@@ -26,9 +27,9 @@ const NAMES: Record<FormationKind, readonly [string, string, string]> = {
 
 const FOUND = new Set<FormationKind>(['courtyard', 'arch', 'canyon', 'pier', 'nightmarket', 'skybridge', 'stair']);
 
-const need = (text: string, progress: number, more: Partial<Condition> = {}): Condition => ({ text, progress, met: progress >= 1, field: null, formation: null, ...more });
+const need = (text: string, progress: number, more: Partial<Condition> = {}): Condition => ({ text, progress, met: progress >= 1, field: null, formation: null, how: null, ...more });
 
-const person = (id: string, name: string, trade: string, color: number, state: Resident['state'], ask: string, thanks: string, complaint: string, ...conditions: Condition[]): Resident => ({ id, name, trade, color, state, ask, thanks, complaint, conditions });
+const person = (id: string, name: string, trade: string, color: number, state: Resident['state'], ask: string, thanks: string, complaint: string, ...conditions: Condition[]): Resident => ({ id, name, trade, color, state, ask, thanks, complaint, conditions, note: null });
 
 const PEOPLE: readonly Resident[] = [
   person('ume', 'Ume Brightwater', 'Noodle cook, nights', 0xf0644a, 'wishing', 'I want steam, crowds and a roof over the queue. I read recipes by whatever leaks through the blinds, so do not be shy with the signs.', 'Broth is on. Sit anywhere.', 'Nobody walks past any more.', need('Under an arch', 1, { formation: 'arch' }), need('Bright with neon', 0.62, { field: 'glow' })),
@@ -77,6 +78,7 @@ class Fixture implements GameApi {
     uiHidden: false,
     device: matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse',
     hint: null,
+    nameplate: null,
     pointerLocked: false,
     stick: null,
     lesson: null,
@@ -144,6 +146,7 @@ class Fixture implements GameApi {
   weigh = (id: string | null, condition = 0): void => void this.calls.push(`weigh ${id} ${condition}`);
   showFormation = (kind: FormationKind): void => void this.calls.push(`showFormation ${kind}`);
   setSettings = (s: Partial<GameView['settings']>): void => this.set({ settings: { ...this.view.settings, ...s } });
+  credits = async () => readCredits('# Animals\n\nUnder CC BY 4.0:\n\n' + '- `kitten`: ["Kitten with a rather long name, sitting"](https://example.com/kitten) by Somebody\n'.repeat(30) + '\nChanged: turned, scaled and `simplified`.');
   exportCode = (): string => 'NS1-c0ffee7a9b2d4e8f0a1b3c5d7e9f';
   importCode = (code: string): boolean => code.startsWith('NS1');
   save = async (name: string): Promise<void> => this.set({ saves: [{ id: name, name, rooms: this.view.rooms, savedAt: Date.now(), thumb: THUMB }, ...this.view.saves] });

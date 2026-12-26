@@ -1,5 +1,6 @@
 export * from './audio/audio';
 export * from './engine';
+export { AREAS, licenceTexts } from './credits';
 export * from './environment';
 export * from './geometry/meshWriter';
 export { portions } from './geometry/portions';

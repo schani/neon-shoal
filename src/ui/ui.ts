@@ -7,7 +7,7 @@ import { bindShortcuts } from './core/shortcuts';
 import { Store } from './core/store';
 import { Tips } from './core/tips';
 import { mountCoach } from './parts/coach';
-import { mountHint } from './parts/hint';
+import { mountHint, mountNameplate } from './parts/hint';
 import { mountHud } from './parts/hud';
 import { mountLegend } from './parts/lens';
 import { mountMoments } from './parts/moments';
@@ -48,6 +48,7 @@ export function mountUi(root: HTMLElement, game: GameApi): void {
   });
 
   mountHint(ui);
+  mountNameplate(ui);
   mountWishes(ui);
   mountPalette(ui);
   mountHud(ui);

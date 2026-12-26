@@ -1,5 +1,5 @@
 import { type EventDispatcher, MathUtils, Vector3 } from 'three/webgpu';
-import { type Engine, type EngineStats, G, GRADES, type LensRamp, type Quality, type Weather } from '../engine';
+import { type Engine, type EngineStats, G, GRADES, type LensRamp, licenceTexts, type Quality, type Weather } from '../engine';
 import {
   computeFields,
   DECK_Y,
@@ -27,6 +27,7 @@ import { FreeRig } from './rig/freeRig';
 import { OrbitRig } from './rig/orbitRig';
 import { approach, clamp01, lerp } from './rig/smooth';
 import { type WalkInput, WalkRig } from './rig/walkRig';
+import { Rim } from './rim';
 import { Site } from './site';
 import { Shoreline } from './shoreline';
 import { Soundscape } from './soundscape';
@@ -121,6 +122,7 @@ export class CityScene {
   private readonly voxelizer: Voxelizer;
   private readonly ghost: Ghost;
   private readonly pings: Pings;
+  private readonly rim: Rim;
   private readonly site: Site;
   private readonly shoreline: Shoreline;
   private reservedKey = '';
@@ -134,6 +136,8 @@ export class CityScene {
   private news: Set<number> | null = null;
   /** Frames until life hears of an edit: light and sound one later, life after them, to keep the edit's own frame short. */
   private unsettled = 0;
+  /** Whose windows are lit. */
+  private lit: Life['atHome'] = [];
   /** The loading screen is up. */
   private closed = true;
   /** Something was built since the last frame. */
@@ -149,6 +153,7 @@ export class CityScene {
     this.voxelizer = new Voxelizer(engine, town);
     this.ghost = new Ghost(engine, town);
     this.pings = new Pings(engine, town);
+    this.rim = new Rim(engine, town.grid);
     this.site = new Site(engine, town);
     this.shoreline = new Shoreline(engine, town);
     this.orbit = new OrbitRig(town);
@@ -391,9 +396,14 @@ export class CityScene {
     this.engine.fieldLens.show(field && this.fields[field].map((v) => v / 10), field ? RAMPS[field] : undefined);
   }
 
-  /** Homes whose windows stutter, as cell * LEVELS + level. */
-  setRestless(parts: Iterable<number>): void {
-    this.engine.fieldLens.setRestless(parts);
+  /** Windows of a room, the best side first, and its door to the street. Null before it is drawn. */
+  home(cell: number, level: number): ReturnType<Architecture['home']> {
+    return this.architecture.home(cell, level);
+  }
+
+  /** Somebody builds here, or nobody anywhere: near its end the sea shows where that is. */
+  nearRim(at: { x: number; z: number } | null): void {
+    this.rim.near(at);
   }
 
   /** Attention ping on a room, e.g. where a wish is almost met. */
@@ -424,6 +434,9 @@ export class CityScene {
   get quality(): Quality {
     return this.engine.quality;
   }
+
+  /** Where every picture, model and motion that is not our own comes from. */
+  readonly licenceTexts = licenceTexts;
 
   setQuality(q: Quality): void {
     this.engine.setQuality(q);
@@ -535,12 +548,21 @@ export class CityScene {
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
     const { life } = this;
     life.update(world, visitor);
+    if (life.atHome !== this.lit) this.lightHomes(life.atHome);
     this.formationView.tread(life.treads);
     this.ghost.update(dt);
     this.pings.update(dt);
+    this.rim.update(dt);
     this.site.update(world);
     this.sound.update(dt, life.flyers(), life.folk, life.stalls);
     this.engine.frame(world);
+  }
+
+  /** A light stays on where people live. It stutters where they are restless. */
+  private lightHomes(homes: Life['atHome']): void {
+    this.lit = homes;
+    const parts = (happy: boolean) => homes.filter((a) => a.happy === happy).map((a) => a.cell * LEVELS + a.level);
+    this.engine.fieldLens.setHomes(parts(true), parts(false));
   }
 
   private advanceClock(dt: number): void {

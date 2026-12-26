@@ -547,6 +547,53 @@
   align-items: center;
 }
 
+/* Credits */
+.credits {
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.credits section + section {
+  margin-top: 1rem;
+}
+
+.credits :is(h3, h4) {
+  padding-bottom: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.credits h4 {
+  font-size: 0.8125rem;
+}
+
+.credits li {
+  padding: 0.1875rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.credits p {
+  color: #cbc5b5;
+}
+
+.credits small {
+  display: block;
+  color: var(--dim);
+}
+
+.credits a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: #6d7276;
+  text-underline-offset: 0.15em;
+}
+
+.credits a:hover {
+  text-decoration-color: currentcolor;
+}
+
 /* A drawer takes the place of whatever hangs on its side, which must be focusable the moment the drawer closes */
 .corner,
 .wishes {

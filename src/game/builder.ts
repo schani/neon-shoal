@@ -34,14 +34,19 @@ const REACH = 700;
 /** Metres past the last cells where a click still means to build. */
 const VERGE = 30;
 
-/** Whether the ray meets the sea just past the last cells. */
-const outside = ({ ox, oy, oz, dx, dy, dz }: Ray): boolean => dy < 0 && Math.hypot(ox - (dx * oy) / dy, oz - (dz * oy) / dy) < WORLD_RADIUS + VERGE;
+/** Where the ray meets the sea, no further than just past the last cells. */
+function offing({ ox, oy, oz, dx, dy, dz }: Ray): Point | null {
+  const [x, z] = [ox - (dx * oy) / dy, oz - (dz * oy) / dy];
+  return dy < 0 && Math.hypot(x, z) < WORLD_RADIUS + VERGE ? { x, y: 0, z } : null;
+}
 
 /** Turns pointer rays into edits. One stroke is one undo step. */
 export class Builder {
   tool: Tool = 'build';
   room = 1;
   private stroke: Stroke | null = null;
+  /** What the last ray met: something that stands, or the sea. */
+  touched: Point | null = null;
 
   /** Where the first house should go: in the middle of the first platform. */
   plot = -1;
@@ -64,7 +69,8 @@ export class Builder {
   /** What a primary click along this ray would do. */
   aim(ray: Ray, tool: Tool = this.tool): Target | Refusal {
     const hit = touch(this.town, ray);
-    if (!hit) return outside(ray) ? 'rim' : 'none';
+    this.touched = hit ?? offing(ray);
+    if (!hit) return this.touched ? 'rim' : 'none';
     if (tool !== 'build') {
       if (hit.level < 0) return 'none';
       return { cell: hit.cell, level: hit.level, mode: tool === 'erase' ? 'remove' : 'paint' };

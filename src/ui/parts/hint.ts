@@ -4,6 +4,22 @@ import { accentOf } from '../art/diagrams';
 
 const MOST = 3;
 
+/** Whose windows these are, beside them. */
+export function mountNameplate(ui: Ui): void {
+  const name = h('strong');
+  const floor = h('span');
+  const el = h('div.nameplate', { 'aria-hidden': 'true' }, h('i'), h('p', {}, name, floor));
+  ui.root.append(el);
+  ui.store.watch((v) => (v.uiHidden ? null : v.nameplate), (n) => {
+    el.classList.toggle('on', !!n);
+    if (!n) return;
+    name.textContent = n.name;
+    floor.textContent = n.floor;
+    el.style.setProperty('--c', hex(n.color));
+    el.style.transform = `translate(${clamp(n.x, 40, innerWidth - 220)}px, ${clamp(n.y, 40, innerHeight - 40)}px)`;
+  });
+}
+
 /** Little flag beside the ghost: what the next click would make, or "?" while that is still a secret, and who would care; or why there is nothing to build. */
 export function mountHint(ui: Ui): void {
   const text = h('span');

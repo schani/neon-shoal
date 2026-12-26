@@ -146,6 +146,10 @@ const SETTLERS = 10;
 const TRIES = 10;
 /** In a place no bigger than this the residents are all there is to see, and stay where they can be seen. */
 const VILLAGE = 60;
+/** Cells from home at which a newcomer sets out on foot, and seconds after which their windows no longer wait for them. */
+const AWAY = 4;
+const ON_FOOT = 45;
+const BY_BOAT = 120;
 
 /** Pedestrians: a cast with something to do, and the crowd around them. Bodies are the engine's. */
 export class People implements Streets {
@@ -162,6 +166,10 @@ export class People implements Streets {
   private readonly people: Person[] = [];
   private readonly rng = new Rng(4711);
   private actors: readonly Actor[] = [];
+  /** Residents on their first way home, and for how many seconds their windows wait for them. */
+  private readonly due = new Map<string, number>();
+  /** Everybody who has been home. A new list whenever that changes. */
+  atHome: readonly Actor[] = [];
   private carts: readonly Cart[] = [];
   /** Who is on each surface, refreshed every few frames. */
   private readonly onNode = new Map<NodeId, Person[]>();
@@ -536,7 +544,29 @@ export class People implements Streets {
       this.enter(p);
       this.stroll(p);
       if (ride) Object.assign(p, { doing: 'idle', settled: true, yaw: ride.seat.yaw });
+      if (ride || (wanted.size === 1 && this.approach(p))) this.due.set(a.id, ride ? BY_BOAT : ON_FOOT);
     }
+    this.light();
+  }
+
+  /** Put a newcomer some way down the street, to be seen walking home. False where no way leads to a door. */
+  private approach(p: Person): boolean {
+    const { world } = this;
+    const off = (n: NodeId) => Math.abs(this.steps(n, p.home) - AWAY);
+    for (const n of [...world.streets].sort((a, b) => off(a) - off(b)).slice(0, 8)) {
+      const way = this.homeward(p, n);
+      if (!p.keys || way.length < 4) continue;
+      Object.assign(p, { ...world.center(n), node: n, came: -1, next: -1, way, settled: false });
+      return true;
+    }
+    p.keys = false;
+    return false;
+  }
+
+  /** Whose windows are lit. */
+  private light(): void {
+    for (const id of this.due.keys()) if (!this.actors.some((a) => a.id === id)) this.due.delete(id);
+    this.atHome = this.actors.filter((a) => !this.due.has(a.id));
   }
 
   /** The surface outside a resident's door: their own floor if it has one, else the street below. */
@@ -711,6 +741,11 @@ export class People implements Streets {
     if (this.waiting) for (const _ of this.rebuild(tier, true));
     this.carts = carts;
     this.man(crew);
+    for (const [id, left] of this.due) this.due.set(id, left - dt);
+    if ([...this.due.values()].some((left) => left <= 0)) {
+      for (const [id, left] of this.due) if (left <= 0) this.due.delete(id);
+      this.light();
+    }
     this.tick++;
     if (this.tick % 4 === 0) {
       this.onNode.clear();
@@ -1114,7 +1149,10 @@ export class People implements Streets {
     p.way.shift();
     if (to.node >= 0) p.node = to.node;
     if (p.way.length) return;
-    if (p.keys) Object.assign(p, { inside: 5 + p.seed * 8, speed: 0 });
+    if (p.keys) {
+      Object.assign(p, { inside: 5 + p.seed * 8, speed: 0 });
+      if (p.actor && this.due.delete(p.actor.id)) this.light();
+    }
     else if (p.doing === 'walk') this.stroll(p);
   }
 

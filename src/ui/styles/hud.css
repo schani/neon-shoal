@@ -579,6 +579,47 @@
   color: var(--coral);
 }
 
+/* A door plate, on a short line from the window */
+.nameplate {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms var(--ease);
+}
+
+.nameplate.on {
+  opacity: 1;
+}
+
+.nameplate i {
+  width: 2rem;
+  height: 1px;
+  background: #f1ead8;
+}
+
+.nameplate p {
+  display: grid;
+  margin-top: -0.625rem;
+  padding: 0.25rem 0.625rem 0.3125rem;
+  border-left: 0.25rem solid var(--c);
+  border-radius: 0.25rem;
+  background: var(--glass);
+  backdrop-filter: var(--frost);
+  box-shadow: 0 2px 8px rgb(2 3 4 / 0.4);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.nameplate span {
+  color: #d3cdbd;
+  font-size: 0.8125rem;
+}
+
 /* One control at a time, just above the palette */
 .coach {
   --from: 0 0.75rem;

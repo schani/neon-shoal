@@ -29,7 +29,7 @@ const COVER = 0.4;
 const DAYLIGHT = 4;
 
 /** Lines between points, as thin as the eye can follow. They show faintly through walls. */
-class Struts {
+export class Struts {
   private readonly front: InstancedMesh<CylinderGeometry, MeshBasicNodeMaterial>;
   private readonly behind: InstancedMesh<CylinderGeometry, MeshBasicNodeMaterial>;
   private readonly matrix = new Matrix4();
@@ -100,7 +100,7 @@ class Struts {
 const pixel = ({ camera }: Engine, at: Vector3): number => (at.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360)) / 540;
 
 /** Bare bulbs on a cable. */
-class Bulbs {
+export class Bulbs {
   private readonly mesh: InstancedMesh;
   private readonly matrix = new Matrix4();
   private count = 0;
