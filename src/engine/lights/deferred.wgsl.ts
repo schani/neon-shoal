@@ -13,12 +13,10 @@ const FAINT = 0.1;
  */
 const KEY = 3;
 const LOWER = 0.45;
-/** Beside a lamp that light is not needed: metres within which none of it comes, and from which all does. */
-const BESIDE = '0.6, 1.6';
-/** Nor may a bare bulb burn a face out: one nearer than about this, in metres, gets no brighter. */
-const ROOM = 1.3;
 /** How far that light reaches round a body, as a cosine. */
 const ROUND = 0.3;
+/** He also puts a net before a lamp that would burn a face out: all of it together lights a grey card no more than this many times as bright as middle grey. */
+const HOT = 2;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
 const CATCH = 4;
@@ -81,12 +79,12 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
-    let dim = select(1.0, d2 / sqrt(d2 * d2 + ${(ROOM ** 4).toFixed(2)}), body); let sent = lit * dim * lampBeside(e.w, d);
+    let sent = lit * lampBeside(e.w, d);
     let light = b.rgb * (gain * sent); let add = light * here + light * back * through; let lum = dot(add, L);
-    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full * select(1.0, smoothstep(${BESIDE}, d), body)); shine *= lit * dim;
+    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full); shine *= lit;
     let w = bright * sent * here * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
-    let pick = f32(id) + min(lit * dim, 0.998);
+    let pick = f32(id) + min(lit, 0.998);
     if (shine > best.x) { best = vec3f(shine, best.xy); picks = vec3f(pick, picks.xy); }
     else if (shine > best.y) { best = vec3f(best.x, shine, best.y); picks = vec3f(picks.x, pick, picks.y); }
     else if (shine > best.z) { best.z = shine; picks.z = pick; }
@@ -118,12 +116,12 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
 
 /**
  * Columns: light of all lamps from one pixel towards the eye, its open sky · what it mirrors, how much of that is on screen (-1 not known).
- * `grain`: size of a pixel at a distance of 1. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
+ * `grain`: size of a pixel at a distance of 1. `gain`: what the film multiplies light by. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
  * the resolution; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
+fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -194,6 +192,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, P: vec3f, N: vec3f
       spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(0.0, 0.4, dot(gaze, key)) * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
     }
   }
+  if (body) { let hot = pure * ${(1 + KEY).toFixed(1)} * gain / ${HOT.toFixed(1)}; let net = 1.0 / sqrt(sqrt(1.0 + hot * hot * hot * hot)); diffuse *= net; spec *= net; }
   spec *= mirror;
   var pigment = albedo * (1.0 - metal);
   // Flakes under a clear coat: one broad highlight for all lamps together.

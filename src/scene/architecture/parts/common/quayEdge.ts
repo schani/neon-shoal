@@ -169,7 +169,8 @@ function quayLamp(w: MeshWriter, c: DeckCtx, k: number, l: number, at: number): 
   if (l <= 3 || c.homely >= 1 || c.frnd(k, 141) >= 0.6) return;
   const lamp = LAMP_POSTS[pick(LAMPS_IN[c.style].wide, stretchAt(c.cx, c.cz, 40, 9))]!;
   w.push().translate(l * at, 0, 0.55).anchor('block', 0, 0, 0, 0.12);
-  lamp.draw(w, { seed: c.frnd(k, 142), state: c.frnd(k, 143) < 0.08 ? 'flicker' : 'lit', color: SODIUM });
+  // Stronger than in a lane: from the water, everybody has the shop fronts behind them.
+  lamp.draw(w, { seed: c.frnd(k, 142), state: c.frnd(k, 143) < 0.08 ? 'flicker' : 'lit', color: SODIUM, gain: 3 });
   w.pop();
 }
 

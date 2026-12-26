@@ -76,6 +76,8 @@ export class Exposure {
   private readonly adapt: N;
   /** Multiplier for scene-linear colour. */
   readonly value: N = this.read.element(0).x.mul(exp2(this.bias.add(this.key)));
+  /** The same without the photographer's own stops. */
+  readonly metered: N = this.read.element(0).x.mul(exp2(this.key));
   /** White balance: leaves some of the prevailing colour of the light, as an eye or a colourist would. */
   readonly balance: N = exp2(this.read.element(1).xyz);
 
