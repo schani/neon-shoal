@@ -510,7 +510,7 @@ const DESIGNS: readonly Design[] = [
 ];
 
 /** Its design where a roof may have one: no two alike in sight of each other. */
-export const GREENHOUSE: Landmark = { name: 'greenhouse', kinds: DESIGNS.length };
+export const GREENHOUSE: Landmark = { name: 'greenhouse', kinds: DESIGNS.length, clear: 25 };
 
 /** One on a roof, in the frame of its middle with x along the longer side, `hx` × `hz` metres either way. */
 export function greenhouse(w: MeshWriter, k: Look, design: number, hx: number, hz: number, r: (n: number) => number): void {
