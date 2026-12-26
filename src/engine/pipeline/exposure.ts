@@ -50,9 +50,9 @@ const CLOUDED = [0.3, 0.6] as const;
 const SKY_FROM = 400;
 /** The darkest share of the frame that is printed black, how much of its light goes (by day, at night, and at night from above, where that is roofs and trees), and the range in stops from middle grey where it may. */
 const DARKEST = 0.01;
-const DAY_ANCHOR = 0.5;
+const DAY_ANCHOR = 0.8;
 const NIGHT_ANCHOR = 0.7;
-const ROOF_ANCHOR = 0.25;
+const ROOF_ANCHOR = 0.65;
 const ANCHORED = [-5.5, -3.8, -2.2] as const;
 
 /** 1 for a night seen from above, once lamps are its light. */

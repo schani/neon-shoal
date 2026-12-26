@@ -82,7 +82,7 @@ export class BodyMaterial extends MeshStandardNodeMaterial {
     super();
     this.userData.moves = this.userData.rounded = true;
     // Further off, what throws the shadow is simpler than the body and must not fall on it; near by, only locks are too thin.
-    this.userData.lift = (cameraPosition as N).distance(positionWorld).smoothstep(DETAILED * 0.8, DETAILED).mul(0.22).max(body.strand.mul(0.06));
+    this.userData.lift = (cameraPosition as N).distance(positionWorld).smoothstep(DETAILED * 0.8, DETAILED).mul(0.22).max(body.strand.mul(0.06)).add((cameraPosition as N).distance(positionWorld).smoothstep(24, 28).mul(0.23));
     this.normalNode = (cameraViewMatrix as N).mul(vec4(s.normal, 0)).xyz.normalize();
   }
 
