@@ -57,6 +57,7 @@ if (what === 'motion') {
   const vertices = new Vertices();
   const indices = new Indices();
   const avatars = [];
+  let coats = 0;
   const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
   /** Triangle ranges per level. Belongings are made in four, bodies in six. */
   const NONE = Array(6).fill([0, 0, 0]);
@@ -77,7 +78,8 @@ if (what === 'motion') {
     const hat = b.hatted || wardrobe.bushy(b);
     const loose = wardrobe.loose(b);
     const coated = !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
-    const hidden = coated ? wardrobe.covered({ ...b, ...m }) : new Uint8Array(m.count);
+    const cut = coated ? coats++ % wardrobe.CUTS.length : 0;
+    const hidden = coated ? wardrobe.covered({ ...b, ...m }, cut) : new Uint8Array(m.count);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
@@ -90,12 +92,12 @@ if (what === 'motion') {
     const hem = jacket.sort((p, q) => p - q)[Math.floor(jacket.length / 100)] ?? b.height;
     let knees = 0;
     for (let i = 0; i < m.count; i++) if (m.part[i] === 0 && m.region[i] !== Region.skin && Math.abs(m.pos[i * 3]) < 0.05 && Math.abs(m.pos[i * 3 + 1] - 0.47) < 0.17 && Math.abs(m.nrm[i * 3 + 2]) > 0.8) knees++;
-    const raincoat = coated ? wardrobe.raincoat(b, plain) : null;
+    const raincoat = coated ? wardrobe.raincoat(b, plain, cut) : null;
     // Only what src/scene/life/cast.ts may put on them.
     const [trade, covered] = [['chef', 'builder', 'guard'].includes(role), hat || ['hooded', 'veiled', 'suit'].includes(role)];
     const may = { mask: role !== 'chef', straps: !trade && role !== 'veiled', phones: !covered && !b.bald, sling: !trade && role !== 'veiled', cap: b.bald || !covered, beanie: b.bald || !covered, glasses: !trade };
     const worn = { raincoat, ...Object.fromEntries(Object.entries(may).map(([k, on]) => [k, on ? wardrobe[k](b, plain) : null])) };
-    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, skirt: knees > 9, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
+    avatars.push({ name, sex, role, hem: +hem.toFixed(2), hat, loose, hood: coated && !wardrobe.CUTS[cut].roll, skirt: knees > 9, bald: b.bald, cards: !!b.tex.extra.color, height: +b.height.toFixed(3), tones: b.tones, skin: b.skinTone, girth: girth(b, raincoat), bind: b.bind, lods, under, wear: Object.fromEntries(Object.entries(worn).map(([k, p]) => [k, wear(p)])) });
     console.log(name, order.length, lods.map((l) => l.solid[1] / 3).join(' '));
   }
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));

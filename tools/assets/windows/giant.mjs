@@ -18,7 +18,7 @@ const SIZE = 1024;
 
 /** Holds out a hand over the roofs, walks two steps, crouches to look between them. Seconds of the scene. */
 const SCENE = [
-  { clip: 'f_idle_look_around_01', at: 0, from: 0.2, fade: 0 },
+  { clip: 'f_idle_neutral_01', at: 0, from: 0.2, fade: 0 },
   { clip: 'f_walk_cool_01', at: 6.4, from: 0.35, fade: 0.55, walks: true },
   { clip: 'f_crouch_gestic', at: 7.9, from: 3.4, fade: 1.4 },
 ];
@@ -26,7 +26,7 @@ const LENGTH = 12.9;
 /** Way she faces, in degrees: [second, degrees]. */
 const HEADING = [[6, 0], [7.2, -62], [8, -62], [9.3, -18]];
 /** Nod and turn of the head on top of the recording while she looks after her hand and for something below: [second, nod, turn]. */
-const SEARCH = [[0.3, 0, 0], [2.2, 6, -44], [5.2, 6, -44], [6.4, 0, 0], [8.7, 0, 0], [9.7, 24, 26], [10.7, 26, 22], [12.1, 24, -30], [12.9, 20, -26]];
+const SEARCH = [[0.3, 0, 0], [2.2, 5, -76], [5.2, 5, -76], [6.4, 0, 0], [8.7, 0, 0], [9.7, 24, 26], [10.7, 26, 22], [12.1, 24, -30], [12.9, 20, -26]];
 /** How far the right arm is held out: [second, share]. */
 const REACH = [[0.2, 0], [2.4, 1], [5.2, 1], [6.5, 0]];
 /** Bones of that arm, what each points with, where to (x to her left, z ahead), and its own turn about that, in degrees: the palm ends up open to the sky. */
