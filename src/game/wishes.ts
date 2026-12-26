@@ -122,7 +122,7 @@ export class WishBook {
     for (const m of this.members) {
       if (m.state === 'waiting') continue;
       if (m.seen !== this.revision) {
-        if (news || performance.now() - start > budget) break;
+        if (news || performance.now() - start >= budget) break;
         this.assess(m);
       }
       m.held += dt;

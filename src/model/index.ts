@@ -3,6 +3,7 @@ export * from './demos';
 export * from './dims';
 export * from './formations';
 export * from './grid';
+export * from './lived';
 export * from './pick';
 export * from './rng';
 export * from './shape';

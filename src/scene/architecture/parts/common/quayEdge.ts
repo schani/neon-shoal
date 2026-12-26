@@ -6,8 +6,8 @@ import { stack } from './clutter';
 import { shade } from './colors';
 import { edgeIn } from './frames';
 import { queue } from './gather';
-import { LAMP_POSTS, LAMPS_IN, TIMBER_LAMP } from './lampPosts';
-import { bulb, MERCURY, SODIUM, TUNGSTEN } from './lamps';
+import { LAMP_POSTS, LAMPS_IN } from './lampPosts';
+import { bulb, MERCURY, SODIUM } from './lamps';
 import { quayUse, stepsAt } from './quay';
 import { block } from './shapes';
 import { pick } from './variety';
@@ -65,6 +65,13 @@ const boards: Rail = (w, x0, x1, y, z, r) => {
   for (const [i, h] of [0.36, 0.86].entries()) w.surface(Mat.timber, 0x75685a, { wear: 1, seed: r(8 + i) }).box(x0, y + h, z - 0.085, x1, y + h + 0.13, z - 0.055, '');
 };
 
+/** No more than a baulk that keeps barrows out of the water. */
+const kerb: Rail = (w, x0, x1, y, _, r) => {
+  w.surface(Mat.timber, 0x5b5046, { wear: 1, seed: r(3) });
+  block(w, x0, y + 0.05, 0.05, x1, y + 0.21, 0.21, 0.015);
+  evenly(x0 + 0.15, x1 - 0.15, 1.6, (x) => w.box(x - 0.11, y, 0.07, x + 0.11, y + 0.06, 0.18, 'tb'));
+};
+
 /** Scaffold tubes and orange netting where a piece of the railing is gone. */
 const netting: Rail = (w, x0, x1, y, z, r) => {
   w.surface(Mat.galvanised, 0x9a9f9d, { wear: 1 });
@@ -93,10 +100,10 @@ const RAILS: Record<StyleId, readonly Rail[]> = {
 function railing(w: MeshWriter, c: DeckCtx, k: number, x0: number, x1: number, y: number): void {
   if (x1 - x0 < 0.5) return;
   const kinds = RAILS[c.style];
-  const own = pick(kinds, stretchAt(c.cx, c.cz, 20, 2));
+  const own = c.lived ? pick(kinds, stretchAt(c.cx, c.cz, 20, 2)) : stretchAt(c.cx, c.cz, 45, 14) < 0.55 ? kerb : pick(kinds, stretchAt(c.cx, c.cz, 70, 2));
   const r = (i: number) => c.frnd(k, 600 + i);
   w.stream('detail');
-  if (x1 - x0 < 3 || r(90) > 0.22) return own(w, x0, x1, y, 0.16, r);
+  if (!c.lived || x1 - x0 < 3 || r(90) > 0.22) return own(w, x0, x1, y, 0.16, r);
   const a = x0 + 0.3 + r(91) * (x1 - x0 - 2.1);
   if (a - x0 > 0.5) own(w, x0, a, y, 0.16, r);
   const other = r(92) < 0.5 ? netting : kinds[(kinds.indexOf(own) + 1) % kinds.length]!;
@@ -141,7 +148,7 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     w.push().translate(gap + 0.55, 0, 0).rotate('y', Math.PI).anchor('landing', 0, 0, 0).pop();
     // For the ferry, or whoever rows across.
     for (const e of [-1, 1]) w.push().translate(gap + 0.55 + e * 0.95, 0, 0.6 + 0.3 * c.frnd(k, 139 + e)).rotate('y', Math.PI + e * 0.35).anchor('stop', 0, 0, 0).pop();
-    if (c.frnd(k, 135) < 0.7) landing(w, gap - 0.35, (i) => c.frnd(k, 136 + i));
+    if (c.frnd(k, 135) < 0.7 * c.lived) landing(w, gap - 0.35, (i) => c.frnd(k, 136 + i));
   } else if (use === 'mooring' || use === 'tyres' || use === 'piles') {
     berth(w, c, k, l, y);
   } else if (use === 'ladder') {
@@ -152,20 +159,9 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
   quayLamp(w, c, k, l, use === 'steps' ? 0.18 : 0.5);
 }
 
-/**
- * Lamps along the water, all of a kind for a stretch: without them whoever walks there is a black shape before the shop fronts.
- * A small place has one on a timber pole at a corner, to find home by.
- */
+/** Lamps along the water, all of a kind for a stretch: without them whoever walks there is a black shape before the shop fronts. */
 function quayLamp(w: MeshWriter, c: DeckCtx, k: number, l: number, at: number): void {
-  const corner = c.covered || c.crnd(862) >= c.homely ? undefined : [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
-  if (corner !== undefined) {
-    if (k !== corner) return;
-    w.push().translate(0.55, 0, 0.55).rotate('y', Math.PI / 4).anchor('block', 0, 0, 0, 0.12);
-    TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800, glass: true });
-    w.pop();
-    return;
-  }
-  if (l <= 3 || c.homely >= 1 || c.frnd(k, 141) >= 0.6) return;
+  if (l <= 3 || c.homely >= 1 || c.lived < 1 || c.frnd(k, 141) >= 0.6) return;
   const lamp = LAMP_POSTS[pick(LAMPS_IN[c.style].wide, stretchAt(c.cx, c.cz, 40, 9))]!;
   w.push().translate(l * at, 0, 0.55).anchor('block', 0, 0, 0, 0.12);
   // Stronger than in a lane: from the water, everybody has the shop fronts behind them.
@@ -263,7 +259,7 @@ export function leftBehind(w: MeshWriter, c: DeckCtx, k: number): void {
 /** Mast on a corner of the quay with a red or green lamp for the boats. */
 export function harbourLight(w: MeshWriter, c: DeckCtx): void {
   const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
-  if (k === undefined || c.frnd(k, 175) > 0.3 * (1 - c.homely)) return;
+  if (k === undefined || c.frnd(k, 175) > 0.3 * (1 - c.homely) * (0.3 + 0.7 * c.lived)) return;
   const color = c.frnd(k, 176) < 0.6 ? 0xff2416 : 0x28ff7a;
   const high = 2.3 + c.frnd(k, 177) * 1.4;
   edgeIn(w, c.foot, k, DECK_Y);
