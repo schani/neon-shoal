@@ -236,7 +236,12 @@ export class People implements Streets {
     this.people.forEach((p, i) => this.throng.alike.put(WALKERS + i, p.x, p.z));
     this.throng.rebuild(world, street, this.bustle(tier, street), fresh);
     yield;
-    yield* this.aloft.rebuild(world.outlooks, homely(world.rooms), fresh);
+    yield* this.climb(fresh);
+  }
+
+  /** There are other places above the streets. */
+  climb(fresh = false): Generator<void> {
+    return this.aloft.rebuild(this.world.outlooks, homely(this.world.rooms), fresh);
   }
 
   /** What the crowd has to walk around. */

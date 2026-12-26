@@ -64,6 +64,8 @@ const LOADING = 24;
 /** Frames after a change until everybody hears of it, and at most while set-pieces are still being drawn. */
 const SETTLE = 3;
 const PATIENCE = 12;
+/** Milliseconds a frame for finding places above the streets. */
+const SEARCH = 0.3;
 
 /** Somewhere to sit or a way in. Yaw 0 looks along -z. */
 export interface Place {
@@ -205,7 +207,8 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing', 'terrace', 'rail', 'window'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
+      outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
     });
   }
@@ -451,6 +454,7 @@ export class CityScene {
       if (changed) this.redrawn(changed);
       await new Promise((next) => setTimeout(next));
     }
+    this.architecture.search();
     this.report();
   }
 
@@ -482,6 +486,7 @@ export class CityScene {
         this.redrawn(changed);
         this.stagger(this.arriving.splice(0), true);
       }, this.arriving.length ? LOADING : 0);
+    else if (this.architecture.searching) spare.run((ms) => this.architecture.search(Math.min(ms, SEARCH)) && this.life.overlook(this.architecture.outlooks));
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
     const { life } = this;

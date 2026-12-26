@@ -98,7 +98,6 @@ describe('people in a city', () => {
 
   it('go on when whoever they walked with is gone', () => expect(lost.size).toBe(0));
   it('get past whoever is in the way', () => {
-    console.warn('HELD', walked, held, longestTry);
     expect(held / walked).toBeLessThan(0.05);
     expect(longestTry).toBeLessThan(6);
   });

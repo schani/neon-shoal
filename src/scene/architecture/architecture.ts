@@ -1,4 +1,4 @@
-import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, MeshWriter, STEPS } from '../../engine';
+import { type Anchor, type AnchorKind, type Drawing, type Emitter, type Engine, Mat, type MeshChunk, MeshWriter, STEPS } from '../../engine';
 import {
   type CornerKind,
   cornerInset,
@@ -52,6 +52,12 @@ const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
 
+/** What of a drawing `Architecture.places` looks at; the drawing itself goes to a worker. */
+const copyOf = ({ core, detail }: Drawing['chunks']): Drawing['chunks'] => {
+  const copy = (m: MeshChunk | undefined) => m && { ...m, position: m.position.slice(), normal: m.normal.slice(), data: m.data.slice(), index: m.index.slice() };
+  return { core: copy(core), detail: copy(detail) } as Drawing['chunks'];
+};
+
 type Edges = [EdgeKind, EdgeKind, EdgeKind, EdgeKind];
 
 interface Room extends Omit<Drawing, 'chunks'> {
@@ -62,6 +68,8 @@ interface Room extends Omit<Drawing, 'chunks'> {
   doorsteps: Footing;
   /** Hash of both. */
   feet: number;
+  /** Where people can be seen from outside: on the roof, on balconies, at windows. */
+  outlooks: readonly Anchor[];
 }
 
 /** Turns the town into geometry, one cached drawing per room. */
@@ -78,6 +86,10 @@ export class Architecture {
   private readonly dirty = new Set<number>();
   /** Cells redrawn since `flush` last returned any. */
   private readonly changed = new Set<number>();
+  /** Searches for `Room.outlooks` that have not ended. */
+  private readonly searches = new Map<number, Generator<void, Anchor[]>>();
+  /** Another city is being drawn, so nobody waits for a click. */
+  private whole = false;
   /** A room could not be drawn, and it was said. */
   private failed = false;
   /** `RoomCtx.homely` of the rooms as drawn. */
@@ -110,6 +122,7 @@ export class Architecture {
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
     if (edits.length > MANY) {
+      this.whole = true;
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
       return;
     }
@@ -177,6 +190,7 @@ export class Architecture {
       for (const c of near) this.changed.add(c);
       return null;
     }
+    this.whole = false;
     const changed = new Set([...near, ...this.changed]);
     this.changed.clear();
     this.handOver(changed);
@@ -186,6 +200,28 @@ export class Architecture {
   /** Some rooms still show how things were before the last edits. */
   get behind(): boolean {
     return this.dirty.size > 0;
+  }
+
+  /** Looks for places above the streets in what was redrawn, for up to `budget` milliseconds. True once there is nothing left. */
+  search(budget = Infinity): boolean {
+    const end = performance.now() + budget;
+    for (const [id, places] of this.searches) {
+      let step = places.next();
+      while (!step.done && performance.now() < end) step = places.next();
+      if (!step.done) return false;
+      this.rooms.get(id)!.outlooks = step.value;
+      this.searches.delete(id);
+      if (performance.now() >= end) break;
+    }
+    return !this.searching;
+  }
+
+  get searching(): boolean {
+    return this.searches.size > 0;
+  }
+
+  get outlooks(): Anchor[] {
+    return [...this.rooms.values()].flatMap((r) => r.outlooks);
   }
 
   private handOver(changed: ReadonlySet<number>): void {
@@ -222,32 +258,34 @@ export class Architecture {
     if (old?.key === key) return false;
     this.release(id);
     const { chunks, ...rest } = this.build(cell, level);
-    rest.anchors.push(...this.outlooks(cell, level, { chunks, props: rest.props }));
     const footing = level === 1 ? overStreet(this.town, cell, { chunks, ...rest }) : [];
     const steps = level === 1 ? doorsteps(rest.anchors) : [];
     const feet = [...footing, ...steps].reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 20)) | 0, 0);
     if (feet !== (old?.feet ?? 0)) for (let k = 0; k < 4; k++) if (isStreet(this.town, this.town.neighbor(cell, k))) this.dirty.add(this.town.neighbor(cell, k) * LEVELS);
-    this.rooms.set(id, { key, footing, doorsteps: steps, feet, ...rest });
+    const roof = !this.town.has(cell, level + 1);
+    this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], ...rest });
+    if (level > 1 || (level && roof)) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
+    if (this.whole) this.search();
     // Takes the arrays along.
     this.engine.geometry.set(id, chunks);
     return true;
   }
 
-  /** Where people can be seen from outside: on the roof, on balconies, at windows. */
-  private outlooks(cell: number, level: number, drawing: Pick<Drawing, 'chunks' | 'props'>): Anchor[] {
+  /** See `Room.outlooks`. */
+  private *places(cell: number, level: number, drawing: Pick<Drawing, 'chunks' | 'props'>): Generator<void, Anchor[]> {
     const { town } = this;
-    if (!level) return [];
     const part = cell * LEVELS + level;
     const foot = this.outline(cell, level);
     const around = (by: number): [number, number, number, number] => [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...[0, 1, 2, 3].map((k) => foot[k * 2 + (i & 1)]!)) + (i < 2 ? -by : by)) as [number, number, number, number];
     return [
-      ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
-      ...(level > 1 ? floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
-      ...(level > 1 ? windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
+      ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : yield* floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
+      ...(level > 1 ? yield* floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
+      ...(level > 1 ? yield* windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
     ];
   }
 
   private release(id: number): void {
+    this.searches.delete(id);
     this.neon.clear(id);
     this.films.clear(id);
   }
