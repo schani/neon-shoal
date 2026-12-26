@@ -88,10 +88,10 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
   const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
   const pixel = () => {
-    const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
+    const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v.mul(G.fine), 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
-    return { px: turn((positionView as N).dFdx()).toVar(), py: turn((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().toVar(), dy: (uv() as N).dFdy().toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
+    return { px: turn((positionView as N).dFdx()).toVar(), py: turn((positionView as N).dFdy()).toVar(), dx: (uv() as N).dFdx().mul(G.fine).toVar(), dy: (uv() as N).dFdy().mul(G.fine).toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
   };
 
   const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {

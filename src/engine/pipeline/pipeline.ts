@@ -298,7 +298,7 @@ export class Pipeline {
     optics.aberration.value = lens.aberration;
     optics.droplets.value = lens.droplets;
     optics.distortion.value = DISTORTION * (G.street.value as number);
-    optics.sharpen.value = 0.5 + (1 - this.scale) * 0.9;
+    optics.sharpen.value = 0.3 + (1 - this.scale) * 0.75;
   }
 }
 
