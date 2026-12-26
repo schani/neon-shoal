@@ -3,7 +3,7 @@ import type { Gestures, Sample } from './gestures';
 /** What the pointer steers right now: the building tools, a first-person head, or the photo camera. */
 export type PointerMode = 'none' | 'build' | 'walk' | 'photo';
 
-export interface PointerHost {
+interface PointerHost {
   pointerMode(): PointerMode;
   readonly gestures: Gestures;
   spaceHeld(): boolean;
@@ -16,7 +16,7 @@ export interface PointerHost {
   locked(on: boolean): void;
 }
 
-export interface Stick {
+interface Stick {
   x: number;
   y: number;
   dx: number;

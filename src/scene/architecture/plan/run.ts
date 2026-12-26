@@ -2,7 +2,7 @@ import { cornerOf, edgeNormal, type Grid } from '../../../model';
 import { leadOf } from '../parts/common/variety';
 
 /** One cell's share of a run, u0..u1 between the grid's corners. */
-export interface Stretch {
+interface Stretch {
   cell: number;
   edge: number;
   u0: number;

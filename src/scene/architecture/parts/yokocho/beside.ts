@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter, type PropName, PRINTS } from '../../../../engine';
 import type { WallCtx } from '../../context';
-import { barsUp, cloth, type Hole, type Landmark, landmarkAt, mixColor, neonSign, posterCase, shade, wallSign, wire } from '../common';
+import { barsUp, cloth, type Hole, type Landmark, landmarkAt, mixColor, neonSign, pick, posterCase, shade, wallSign, wire } from '../common';
 import { price } from '../common/wares';
-import { type Parcel, pick } from './house';
+import type { Parcel } from './house';
 
 /*
  * What a house hangs or stands beside its door. One of a kind to a wall, as far as can be from the next of its kind.
@@ -26,7 +26,7 @@ interface Item {
 
 const middle = ({ a, b }: Spot): number => (a + b) / 2;
 /** Middle of something `wide` metres wide, anywhere it fits. */
-const along = ({ a, b, r }: Spot, wide: number, k = 0): number => a + wide / 2 + Math.max(0, b - a - wide) * r(k);
+const along = ({ a, b, r }: Spot, wide: number): number => a + wide / 2 + Math.max(0, b - a - wide) * r(0);
 const PASTEL = [0xe8d9a8, 0xe2b9a0, 0xd8d8c8, 0xc9d3b4, 0xe0c0c4] as const;
 const WOOD = [0xb89a70, 0x8a6c4c, 0xa08a6a, 0x6e5642] as const;
 const FIGURES = ['martini', 'lips', 'rose', 'coffee', 'crescent', 'koi', 'microphone', 'dice', 'anchor', 'heart', 'lotus', 'eye'] as const;

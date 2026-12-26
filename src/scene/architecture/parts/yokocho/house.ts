@@ -2,7 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { type Grid, hash, type Town } from '../../../../model';
 import type { RoomCtx, WallCtx } from '../../context';
 import { massOf, type MassingRule } from '../../plan';
-import { apart, type Building, type Choices, choose, type Hole, holedWall, leadOf, mixColor, shade, type Tier, tierOf } from '../common';
+import { apart, type Building, type Choices, choose, type Hole, holedWall, leadOf, mixColor, pick, shade, type Tier, tierOf } from '../common';
 import { type Character, characterOf } from './claddings';
 
 export interface Skin {
@@ -21,10 +21,10 @@ export const KINDS = ['row', 'inn', 'store', 'front', 'block', 'tin', 'lattice',
  * as wide as the house, caged balconies, coated glass, tall arches, bays that round the corner, metal blades; beside a shaft of lit
  * stairs, flights of steel or a spiral; open to the air behind a parapet, or in metal rooms hung on a frame.
  */
-export const TOWERS = ['ribbons', 'stages', 'cages', 'mirrors', 'arches', 'drums', 'louvres', 'shafts', 'flights', 'spirals', 'decks', 'pods'] as const;
+const TOWERS = ['ribbons', 'stages', 'cages', 'mirrors', 'arches', 'drums', 'louvres', 'shafts', 'flights', 'spirals', 'decks', 'pods'] as const;
 export type House = (typeof KINDS)[number];
 export type Tower = (typeof TOWERS)[number];
-export type Kind = House | Tower;
+type Kind = House | Tower;
 /** The storey from which a house is one of those. */
 export const TALL = 5;
 
@@ -91,7 +91,6 @@ const ADDED: Choices<Kind> = [['tin', 3], ['boxes', 2.4], ['row', 2], ['inn', 1.
 
 const TIMBER: Choices<Kind> = [['row', 3], ['boxes', 2], ['inn', 2], ['tin', 1.6], ['lattice', 1.4]];
 
-export const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 const isTower = (kind: Kind): kind is Tower => (TOWERS as readonly Kind[]).includes(kind);
 
 /** Two houses built wall to wall on one lot: once they are tall, every cell of it stands for itself. */

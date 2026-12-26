@@ -41,8 +41,8 @@ export interface RoomCtx {
   homely: number;
   /** The neon drawing that hangs on a wall of this room, if one is left. */
   neon(edge: number, field: NeonField): NeonName | undefined;
-  /** The film this house shows on a wall of LEDs. */
-  film(edge: number): ScreenProgramme;
+  /** The film this house shows on a wall of LEDs, another one for every `piece`. */
+  film(edge: number, piece?: number): ScreenProgramme;
 }
 
 /** The wall that continues another one in the next cell, of the same building. */
@@ -118,23 +118,20 @@ export interface DeckCtx extends RoomCtx {
   doorsteps: Footing;
 }
 
-/** Platform side facing the sea. Writer frame like a wall: y 0 = KEEL_Y, y h = deck. */
-export interface QuayCtx extends WallCtx {
-  /** Whether the deck behind it is free of buildings. */
-  openDeck: boolean;
-}
-
 /** How one district draws itself. Every method writes into the current part. */
 export interface StyleBuilder {
   wall(w: MeshWriter, c: WallCtx): void;
   roof(w: MeshWriter, c: RoofCtx): void;
   under(w: MeshWriter, c: UnderCtx): void;
   deck(w: MeshWriter, c: DeckCtx): void;
-  quay(w: MeshWriter, c: QuayCtx): void;
+  /** Platform side facing the sea, in a frame like a wall's: y 0 = KEEL_Y, y h = deck. */
+  quay(w: MeshWriter, c: WallCtx): void;
   /** Set the surface of the narrow strip where a storey is set back from the one below. */
   ledge?(w: MeshWriter, c: RoomCtx): void;
-  /** Height this district's roofs reach against a taller neighbour; 0 or absent when flat and walkable. */
-  pitch?: number;
+  /** Height a roof reaches against a taller neighbour; 0 or absent when flat and walkable. May depend on its building alone. */
+  pitch?(town: Town, cell: number, level: number): number;
+  /** Whether a roof has room for a cat, a flock or a parcel. Absent: never. */
+  flat?(town: Town, cell: number, level: number): boolean;
   /** Hash of anything else the geometry depends on, within the cells sharing a vertex. Must be cheap. */
   key?(town: Town, cell: number, level: number): number;
   /** How far the wall on an edge should stand out of the lot or, below 0, behind it. See plan/massing. */

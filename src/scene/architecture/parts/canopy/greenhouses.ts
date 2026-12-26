@@ -178,19 +178,19 @@ function facet(h: House, a: V3, b: V3, c: V3, d: V3, salt: number): void {
 }
 
 /** Rings of `n` corners one above another, [radius, height] from the foot up, squeezed to a × b. */
-function turned(h: House, n: number, rings: Path, from = 0, to = n): void {
+function turned(h: House, n: number, rings: Path): void {
   const { a, b } = h;
   const at = (i: number, [q, y]: readonly [number, number]): V3 => {
     const t = ((i + 0.5) / n) * Math.PI * 2;
     return [Math.sin(t) * a * q, y, Math.cos(t) * b * q];
   };
-  for (let j = 1; j < rings.length; j++) for (let i = from; i < to; i++) facet(h, at(i, rings[j - 1]!), at(i + 1, rings[j - 1]!), at(i + 1, rings[j]!), at(i, rings[j]!), i * 3 + j);
+  for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) facet(h, at(i, rings[j - 1]!), at(i + 1, rings[j - 1]!), at(i + 1, rings[j]!), at(i, rings[j]!), i * 3 + j);
 }
 
-const gabled = (b: number, foot: number, eave: number, ridge: number, m = 0): Path => [[foot, b], [eave, b], [ridge, m], [eave, -b], [foot, -b]];
-const arched = (b: number, foot: number, eave: number, rise: number, n: number, point = 1): Path => {
+const gabled = (b: number, foot: number, eave: number, ridge: number): Path => [[foot, b], [eave, b], [ridge, 0], [eave, -b], [foot, -b]];
+const arched = (b: number, foot: number, eave: number, rise: number, n: number): Path => {
   const out: [number, number][] = foot < eave ? [[foot, b]] : [];
-  for (let i = 0; i <= n; i++) out.push([eave + rise * Math.sin((i / n) * Math.PI) ** (0.8 * point), Math.cos((i / n) * Math.PI) * b]);
+  for (let i = 0; i <= n; i++) out.push([eave + rise * Math.sin((i / n) * Math.PI) ** 0.8, Math.cos((i / n) * Math.PI) * b]);
   return foot < eave ? [...out, [foot, -b]] : out;
 };
 const drums = ({ w, a, b, r }: House, n: number): void => {
@@ -510,7 +510,7 @@ const DESIGNS: readonly Design[] = [
 ];
 
 /** Its design where a roof may have one: no two alike in sight of each other. */
-export const GREENHOUSE: Landmark = { name: 'greenhouse', kinds: DESIGNS.length };
+export const GREENHOUSE: Landmark = { name: 'greenhouse', kinds: DESIGNS.length, clear: 25 };
 
 /** One on a roof, in the frame of its middle with x along the longer side, `hx` × `hz` metres either way. */
 export function greenhouse(w: MeshWriter, k: Look, design: number, hx: number, hz: number, r: (n: number) => number): void {

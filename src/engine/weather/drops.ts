@@ -110,7 +110,7 @@ export const LASTS = 0.2;
 const LIFT = 0.07;
 
 /** What the fragments of a crown have to know. */
-export interface Crown {
+interface Crown {
   /** Seconds since the drop landed, size, metres per pixel, how far from edge-on the ground is seen. */
   info: N;
   seed: N;

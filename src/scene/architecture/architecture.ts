@@ -339,7 +339,7 @@ export class Architecture {
       if (nextDoor.includes(n)) {
         // A building in several cells has one roof.
         if (open && rooms[i + level]) h += (rooms[i + level] === rooms[own] && leadOf(town.grid, n) === leadOf(town.grid, cell) ? 16 : 0) + (rooms[i + high] ? 32 : 0);
-        if (level > 0 && rooms[i + level - 1] && (hangs || !rooms[i + level])) h += level > 1 && !this.reserved.has(i + level - 1) && this.pitchOf(n, level - 1) ? 192 : 64;
+        if (level > 0 && rooms[i + level - 1] && (hangs || !rooms[i + level])) h += 64 + (level > 1 && !this.reserved.has(i + level - 1) ? 128 * Math.round(512 * this.pitchOf(n, level - 1)) : 0);
       }
       mix(h);
       if (level > 0 || !open) continue;
@@ -440,7 +440,7 @@ export class Architecture {
         rightCorner: rk,
       };
       w.stream('core').wallFrame(wall);
-      if (level === 0) style.quay(w, { ...wc, openDeck: open });
+      if (level === 0) style.quay(w, wc);
       else style.wall(w, wc);
       if (level) this.flanks(style, wc);
       if (level === 1 && wc.door) porch(w, wc);
@@ -519,8 +519,14 @@ export class Architecture {
     }) as Edges;
   }
 
+  /** Whether something can settle on the roof of a room. */
+  flat(cell: number, level: number): boolean {
+    return STYLE_BUILDERS[roomStyle(this.town.get(cell, level))]!.flat?.(this.town, cell, level) ?? false;
+  }
+
+  /** Height of the roof on a room above its walls; 0 when flat. */
   private pitchOf(cell: number, level: number): number {
-    return STYLE_BUILDERS[roomStyle(this.town.get(cell, level))]!.pitch ?? 0;
+    return STYLE_BUILDERS[roomStyle(this.town.get(cell, level))]!.pitch?.(this.town, cell, level) ?? 0;
   }
 
   private roomCtx(cell: number, level: number): RoomCtx {
@@ -562,7 +568,7 @@ export class Architecture {
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
       neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
-      film: (edge) => this.films.ask(id, edge, { site: home, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
+      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
     };
   }
 

@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
 import { leadOf, shade } from '../common';
+import { edgeLength } from '../common/variety';
 import { clad } from './clad';
 import { wallRnd } from './design';
 import { type Tower, tower } from './form';
@@ -89,12 +90,7 @@ function signed({ c, d, t }: Front): boolean {
   const lead = leadOf(grid, cell);
   const wing = () => [0, 1, 2, 3].map((k) => town.neighbor(lead, k)).find((o) => o >= 0 && leadOf(grid, o) === lead);
   if (cell !== lead && (tower(town, lead, level).design?.b.id === d.b.id || wing() !== cell)) return false;
-  const { quads, verts } = grid;
-  const long = (k: number) => {
-    const [a, b] = [quads[cell * 4 + k]! * 2, quads[cell * 4 + ((k + 1) % 4)]! * 2];
-    return Math.hypot(verts[b]! - verts[a]!, verts[b + 1]! - verts[a + 1]!);
-  };
-  const fit = (k: number) => (t.aspects[k] === 'front' && !town.has(town.neighbor(cell, k), level) && long(k) > 4 ? 1 + hash(cell, k, 787) : 0);
+  const fit = (k: number) => (t.aspects[k] === 'front' && !town.has(town.neighbor(cell, k), level) && edgeLength(grid, cell, k) > 4 ? 1 + hash(cell, k, 787) : 0);
   const mine = fit(wall.edge);
   return mine > 0 && [0, 1, 2, 3].every((k) => fit(k) <= mine);
 }

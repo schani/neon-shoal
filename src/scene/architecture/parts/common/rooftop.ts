@@ -23,10 +23,10 @@ export function hvac(w: MeshWriter, x: number, z: number, sx: number, sz: number
 }
 
 /** Satellite dish tilted to the sky, facing local z. */
-export function dish(w: MeshWriter, x: number, y: number, z: number, r: number, turn: number, color = 0xc9cdcf): void {
+export function dish(w: MeshWriter, x: number, y: number, z: number, r: number, turn: number): void {
   w.stream('detail').surface(Mat.galvanised, 0x9a9f9e, { wear: 0.8 }).cylinder(x, y, z, y + r * 1.25, 0.03, 0.03, 7, 'top');
   w.push().translate(x, y + r, z).rotate('y', turn);
-  w.prop('satellite_dish', 0, 0, 0.03, { scale: r / 0.38, tint: color, seed: (x * 0.61 + turn) % 1, wear: 0.6 });
+  w.prop('satellite_dish', 0, 0, 0.03, { scale: r / 0.38, tint: 0xc9cdcf, seed: (x * 0.61 + turn) % 1, wear: 0.6 });
   w.pop();
 }
 

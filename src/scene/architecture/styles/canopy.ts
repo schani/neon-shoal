@@ -5,6 +5,8 @@ import { deck, quay, soffit } from '../parts/canopy/ground';
 import { concrete, KINDS, lookFor } from '../parts/canopy/look';
 import { rooftop } from '../parts/canopy/rooftop';
 import { massing, siteOf } from '../parts/canopy/rules';
+import { canopyPitch } from '../parts/canopy/tops';
+import { buildingOf } from '../parts/common';
 import { outline } from '../plan';
 
 /** Concrete estate given up to its gardens: beds on every balcony, rusted glasshouses, creepers on whatever carries water. */
@@ -24,6 +26,7 @@ export const canopy: StyleBuilder = {
   },
   key: (town, cell, level) => [0, 1, 2, 3].reduce((a, k) => a * 2 + (bridgeTo(town, cell, k, level) < 0 ? 0 : 1), 0),
   roof: rooftop,
+  pitch: (town, cell, level) => canopyPitch(town, cell, buildingOf(town, cell, level)),
   under: soffit,
   deck,
   quay,

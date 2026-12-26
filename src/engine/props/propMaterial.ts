@@ -9,7 +9,7 @@ import type { FieldLens } from '../materials/fieldLens';
 import { SurfaceMaterial, surfaceVars } from '../materials/lit';
 import type { PartAnim } from '../materials/partAnim';
 import { propMask, propSurface, propView } from '../materials/wgsl/prop';
-import type { N } from '../nodes';
+import { type N, toWorld } from '../nodes';
 import type { Roofs } from '../weather/roofs';
 import { type PropCull, turn } from './cull';
 import { type Instances, STRIDE } from './instances';
@@ -125,11 +125,10 @@ export function propMaterial(stream: PropStream, library: PropLibrary, instances
   const { large, small } = library.maps[stream];
   const pictures = [texture(large.color.map), ...maps(large), ...maps(small)];
   m.colorNode = Fn(() => {
-    const turnBack = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v.mul(G.fine), 0)).xyz;
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
-    const px: N = turnBack((positionView as N).dFdx()).toVar();
-    const py: N = turnBack((positionView as N).dFdy()).toVar();
+    const px: N = toWorld((positionView as N).dFdx().mul(G.fine)).toVar();
+    const py: N = toWorld((positionView as N).dFdy().mul(G.fine)).toVar();
     const args = [
       positionWorld, vNormal, away.div(dist.max(1e-4)), dist, px, py, seen(noise), ux, uy, vNormal.dFdx(), vNormal.dFdy(), vA, vB, state.y,
       vec4(G.night, G.wet, G.rain, 0), vec2(G.time, G.flash), roofs.open(positionWorld, vNormal),

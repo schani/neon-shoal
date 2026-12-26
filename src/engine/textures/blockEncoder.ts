@@ -255,7 +255,7 @@ fn store(id: vec2u) {
   store(id);
 }`;
 
-export interface UploadOptions {
+interface UploadOptions {
   /** The picture holds this many greyscale channels side by side. */
   planes: number;
   flipY: boolean;

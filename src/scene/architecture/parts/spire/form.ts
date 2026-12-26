@@ -6,7 +6,7 @@ import { type Design, designFor } from './design';
  * What a floor is for. pavilion: a building of one storey. lobby, gallery: lower and upper half of the base. plant: louvred
  * machine floor. sky, loft: the two halves of a lobby in mid-air. crown: the heavy cap under the roof.
  */
-export type Zone = 'pavilion' | 'lobby' | 'gallery' | 'shaft' | 'plant' | 'sky' | 'loft' | 'crown';
+type Zone = 'pavilion' | 'lobby' | 'gallery' | 'shaft' | 'plant' | 'sky' | 'loft' | 'crown';
 export const ZONES: readonly Zone[] = ['pavilion', 'lobby', 'gallery', 'shaft', 'plant', 'sky', 'loft', 'crown'];
 
 /** Everything a floor derives from the height of its tower. */

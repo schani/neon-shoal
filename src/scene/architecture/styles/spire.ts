@@ -5,7 +5,7 @@ import { towerKey } from '../parts/spire/key';
 import { body, dark } from '../parts/spire/look';
 import { beginRoom, lintel, seam } from '../parts/spire/outline';
 import { entire } from '../parts/spire/planned';
-import { roof, under } from '../parts/spire/roof';
+import { crownForm, roof, under } from '../parts/spire/roof';
 import { front } from '../parts/spire/shaft';
 import { elevation, storey } from '../parts/spire/storey';
 
@@ -33,6 +33,7 @@ export const spire: StyleBuilder = {
     beginRoom(c.foot);
     roof(w, c);
   },
+  flat: (town, cell, level) => crownForm(town, cell, level) === 'flat',
   under(w, c) {
     beginRoom(c.foot);
     under(w, c);

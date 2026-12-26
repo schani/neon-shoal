@@ -145,13 +145,6 @@ export class Frame {
     return this.scene.textures[2]!;
   }
 
-  get width(): number {
-    return this.outWidth;
-  }
-  get height(): number {
-    return this.outHeight;
-  }
-
   resize(outWidth: number, outHeight: number, scale: number): void {
     const w = Math.max(8, Math.round(outWidth * scale));
     const h = Math.max(8, Math.round(outHeight * scale));

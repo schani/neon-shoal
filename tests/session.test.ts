@@ -82,7 +82,7 @@ const stubScene = (town: Town, settleAfter: number) => {
     get settled() {
       return left <= 0;
     },
-    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, holdSeat: nothing, nearestActor: () => null },
+    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
     sound: { cue: nothing, setTier: nothing },
     update: () => void left--,
     stage: (cell: number) => [cell],

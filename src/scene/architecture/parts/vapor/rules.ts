@@ -80,12 +80,12 @@ const F = {
 } as const satisfies Record<string, FeatureRule<Built>>;
 
 const SIDE: R['zones']['side'] = [
-  [{ bay: [2, 3.2], uneven: 0.9, pier: [0.5, 1.3], order: 'columns', odd: 0.24, align: [0, 1], fill: [['sash', 3], ['twin', 1.4], ['bath', 1.6], [null, 1.8], ['high', 1.4], ['tall', 1], ['round', 0.6], ['slim', 0.8]] }, 2],
-  [{ bay: [2, 3.1], uneven: 0.7, pier: [0.5, 1.2], order: 'free', align: [0, 1], fill: [['sash', 2], ['high', 1.6], ['bath', 1.4], [null, 1.6], ['wide', 1.2]] }, 1],
+  [{ bay: [2, 3.2], uneven: 0.9, pier: [0.5, 1.3], order: 'columns', odd: 0.24, align: [0, 1], fill: [['sash', 3], ['twin', 1.4], ['bath', 1.6], [null, 0.5], ['high', 1.4], ['tall', 1], ['round', 0.6], ['slim', 0.8]] }, 2],
+  [{ bay: [2, 3.1], uneven: 0.7, pier: [0.5, 1.2], order: 'free', align: [0, 1], fill: [['sash', 2], ['high', 1.6], ['bath', 1.4], [null, 0.5], ['wide', 1.6]] }, 1],
 ];
 const REAR: R['zones']['rear'] = [
-  [{ bay: [1.5, 2.4], uneven: 0.7, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0.1, 0.9], fill: [['bath', 3], ['sash', 3], ['high', 2], [null, 1.6], ['screen', 0.6]] }, 1],
-  [{ bay: [2, 3], uneven: 0.5, pier: [0.4, 1], order: 'free', align: [0.2, 0.8], fill: [['sash', 3], ['twin', 1.4], ['bath', 1.6], [null, 1]] }, 1],
+  [{ bay: [1.5, 2.4], uneven: 0.7, pier: [0.3, 0.9], order: 'columns', odd: 0.24, align: [0.1, 0.9], fill: [['bath', 3], ['sash', 3], ['high', 2], [null, 0.6], ['screen', 0.6]] }, 1],
+  [{ bay: [2, 3], uneven: 0.5, pier: [0.4, 1], order: 'free', align: [0.2, 0.8], fill: [['sash', 3], ['twin', 1.4], ['bath', 1.6], [null, 0.5]] }, 1],
 ];
 /** Set on top later: a room of glass. */
 const TOP: Z[] = [
@@ -107,7 +107,7 @@ const family = (middle: readonly Z[], features: readonly FeatureRule<Built>[], a
   corner: [0.1, 0.5],
 });
 
-export const RULES: Readonly<Record<Kind, R>> = {
+const RULES: Readonly<Record<Kind, R>> = {
   ribbon: family(
     [
       [{ bay: [1.1, 2.3], uneven: 0.6, pier: [0.06, 0.24], order: 'columns', across: true, fill: [['pane', 12], [null, 0.8]] }, 7],
@@ -118,8 +118,8 @@ export const RULES: Readonly<Record<Kind, R>> = {
   ),
   slots: family(
     [
-      [{ bay: [1.2, 1.9], uneven: 0.45, pier: [0.4, 0.8], order: 'columns', odd: 0.2, align: [0.3, 0.7], fill: [['slim', 5], ['round', 1.6], ['bath', 1.4], [null, 1]] }, 4],
-      [{ bay: [1.5, 2.5], uneven: 0.6, pier: [0.4, 0.9], order: 'free', align: [0.2, 0.8], fill: [['slim', 3], ['sash', 2], ['tall', 2], ['high', 1], ['round', 1], [null, 1]] }, 2],
+      [{ bay: [1.2, 1.9], uneven: 0.45, pier: [0.4, 0.8], order: 'columns', odd: 0.2, align: [0.3, 0.7], fill: [['slim', 5], ['round', 1.6], ['bath', 1.4], [null, 0.4]] }, 4],
+      [{ bay: [1.5, 2.5], uneven: 0.6, pier: [0.4, 0.9], order: 'free', align: [0.2, 0.8], fill: [['slim', 3], ['sash', 2], ['tall', 2], ['high', 1], ['round', 1], [null, 0.4]] }, 2],
     ],
     [F.slot, { ...F.slot, share: 0.7 }, { ...F.slot, chance: 0.8, storeys: [3, 8] }, F.ribs, { ...F.strip, chance: 0.5 }],
   ),
@@ -131,8 +131,8 @@ export const RULES: Readonly<Record<Kind, R>> = {
     ],
     [F.deck, { ...F.deck, bays: [1, 4], share: 0.6 }, { ...F.deck, chance: 0.8, bays: [2, 5], storeys: [1, 2], share: 0.5 }, F.strip, { ...F.shaft, on: ['front', 'side'] }, { ...F.field, chance: 0.4 }],
   ),
-  bows: family([[{ bay: [1.6, 2.8], uneven: 0.8, pier: [0.5, 1.2], order: 'columns', odd: 0.2, align: [0, 1], fill: [['bath', 2.4], ['round', 1.6], ['sash', 2], ['high', 1.6], ['tall', 1], [null, 2]] }, 1]], [F.bow, { ...F.bow, chance: 0.75, storeys: [2, 4], share: 0.7 }, F.stripe, { ...F.shaft, chance: 0.4 }, { ...F.field, chance: 0.5 }]),
-  blind: family([[{ bay: [1.4, 2.6], uneven: 0.8, pier: [0.5, 1.4], order: 'free', align: [0, 1], fill: [['round', 2], ['bath', 1.6], [null, 4], ['high', 1.8], ['sash', 1.2], ['wide', 1]] }, 1]], [F.slit, F.field, { ...F.field, chance: 0.7, storeys: [1, 3] }, { ...F.brow, chance: 0.4 }], 0.5),
+  bows: family([[{ bay: [1.6, 2.8], uneven: 0.8, pier: [0.5, 1.2], order: 'columns', odd: 0.2, align: [0, 1], fill: [['bath', 2.4], ['round', 1.6], ['sash', 2], ['high', 1.6], ['tall', 1], [null, 0.6]] }, 1]], [F.bow, { ...F.bow, chance: 0.75, storeys: [2, 4], share: 0.7 }, F.stripe, { ...F.shaft, chance: 0.4 }, { ...F.field, chance: 0.5 }]),
+  blind: family([[{ bay: [1.4, 2.6], uneven: 0.8, pier: [0.5, 1.4], order: 'free', align: [0, 1], fill: [['round', 2], ['bath', 1.4], [null, 1], ['high', 2.2], ['sash', 2], ['wide', 1.6]] }, 1]], [F.slit, F.field, { ...F.field, chance: 0.7, storeys: [1, 3] }, { ...F.brow, chance: 0.4 }], 0.5),
   screens: family(
     [
       [{ bay: [1.9, 3], uneven: 0.6, pier: [0.25, 0.7], order: 'free', align: [0.1, 0.9], fill: [['screen', 3], ['loggia', 3], ['sash', 1.8], ['tall', 1.2], ['high', 1], ['wide', 1], ['bath', 0.7]] }, 4],

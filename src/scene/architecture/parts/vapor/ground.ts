@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
-import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import type { DeckCtx, UnderCtx, WallCtx } from '../../context';
 import { area } from '../../floor';
 import { insetBy, NEUTRAL, standardQuay, streetDeck, underside } from '../common';
 import { lookFor, trim } from './look';
@@ -28,7 +28,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
   }
 }
 
-export const quay = (w: MeshWriter, c: QuayCtx): void => standardQuay(w, c, { wall: 0x8d877c, coping: 0xa39b8d });
+export const quay = (w: MeshWriter, c: WallCtx): void => standardQuay(w, c, { wall: 0x8d877c, coping: 0xa39b8d });
 
 /** Rendered soffit, rounded with the wall above, over the beams that carry it. */
 export function soffit(w: MeshWriter, c: UnderCtx): void {

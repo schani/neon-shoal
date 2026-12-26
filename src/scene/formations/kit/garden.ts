@@ -8,7 +8,7 @@ import { flagstone, type V3 } from './shapes';
 /** Metres between terrain vertices, about. */
 const GRAIN = 0.55;
 
-export interface Spot {
+interface Spot {
   x: number;
   z: number;
   r: number;
@@ -182,10 +182,10 @@ export class Ground {
   }
 
   /** Low row of set stones that holds the earth back from the paving. */
-  *kerb(s: Stage, tint = 0x6f6e68): Generator<void> {
+  *kerb(s: Stage): Generator<void> {
     const { w } = s;
     const { region } = this;
-    w.stream('detail').surface(Mat.rock, tint, { wear: 0.8 });
+    w.stream('detail').surface(Mat.rock, 0x6f6e68, { wear: 0.8 });
     for (const [c, k] of region.rim) {
       const f = region.inset(c, this.walk);
       const j = (k + 1) & 3;

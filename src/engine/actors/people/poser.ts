@@ -11,7 +11,8 @@ export const CHANNELS = 8;
  * Attachment points after the bones: umbrella, right palm, left palm, screen in hand, head, back, a bag that hangs from a hand, two drops falling
  * from the rim of the umbrella, the ground underfoot, a stick through both hands, what both hands hold in front, a bowl on the left palm.
  */
-export const SOCKETS = 13;
+const SOCKETS = 13;
+export const HEAD = 5;
 /** Bone of the left eye; the right one looks the same way. */
 export const EYE = 43;
 export const Socket = { umbrella: 0, right: 1, left: 2, phone: 3, head: 4, back: 5, bag: 6, drip: 7, drop: 8, ground: 9, tool: 10, front: 11, bowl: 12 } as const;
@@ -45,7 +46,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 /** Slots to pose. The top bit marks somebody who was not posed last frame. */
 @group(0) @binding(6) var<storage, read> who: array<u32>;
 
-const PELVIS = 0; const SPINE2 = 3; const NECK = 4; const HEAD = 5;
+const SPINE2 = 3; const NECK = 4; const HEAD = ${HEAD};
 const ARM_L = 7u; const HAND_L = 9; const ARM_R = 11u; const HAND_R = 13; const THIGH_L = 14; const THIGH_R = 18; const FINGERS_L = 22u; const FINGERS_R = 32u;
 const JAW = 42; const EYE_L = ${EYE}; const LID_L = 45; const HEM = 47;
 const TAU = 6.2831853;
@@ -234,10 +235,11 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     if (kind == 1 && share > 0.001) { q = qmix(q, joint(c, i), share); }
     if (i == 0u) { upright = normalize(qmul(turn(vec3f(0, 0, 1), -m5.y), q)); Q[0] = normalize(qmul(qmul(turn(vec3f(0, 0, 1), tilt), turn(vec3f(1, 0, 0), -0.06 * lean)), upright)); continue; }
     var r = rest[body + i * 3u]; let up = u32(r.w);
-    // Fingers close from flat, the thumb less; those of a free hand hang half closed, the little one most.
+    // Fingers close from flat, the thumb less; those of a free hand hang half closed, the little one most, and apart.
     if (i >= FINGERS_L) {
       let k = (i - FINGERS_L) % 10u; let flat = qmul(qinv(rest[body + up * 3u + 2u]), rest[body + i * 3u + 2u]);
-      q = qmix(q, qmul(flat, turn(vec3f(0, 0, 1), select(0.3 + 0.05 * f32(k / 2u) + 0.15 * f32(k % 2u) + 0.15 * own.w, 0.2, k < 2u))), select(0.8, 0.35, kind == 1));
+      let apart = select(0.0, select(0.13, -0.13, arm_l) * (0.7 + 0.6 * own.z) * (f32(k / 2u) - 2.35), k >= 2u && k % 2u == 0u);
+      q = qmix(q, qmul(flat, qmul(turn(vec3f(0, 1, 0), apart), turn(vec3f(0, 0, 1), select(0.3 + 0.05 * f32(k / 2u) + 0.15 * f32(k % 2u) + 0.15 * own.w, 0.2, k < 2u)))), select(0.8, 0.35, kind == 1));
       if (kind > 1) { q = qmix(q, qmul(flat, turn(vec3f(0, 0, 1), CLOSED[kind] * select(1.0, 0.35, k < 2u))), share); }
     }
     // Broad people have their arms and legs further apart.

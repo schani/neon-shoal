@@ -1,10 +1,9 @@
 import { Matrix4, type PerspectiveCamera, Vector2, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
 import { haltonSequence } from 'three/addons/math/Halton.js';
 import { G } from '../globals';
-import type { N } from '../nodes';
-import { uniform, vec2, vec4 } from './tsl';
+import { type N, u } from '../nodes';
+import { vec2, vec4 } from './tsl';
 
-const u = (v: unknown): N => uniform(v);
 const JITTER = haltonSequence(2, 3, 32) as [number, number][];
 
 /** Camera state of the frame being rendered, shared by every full-screen pass. */
@@ -22,7 +21,7 @@ export const V = {
   /** Offset of the rasterised image in internal pixels. */
   jitter: u(new Vector2()),
   /** Which pixel of each block of four the passes at half resolution look at; another one each frame. */
-  turn: uniform(new Vector2(), 'ivec2') as N,
+  turn: u(new Vector2(), 'ivec2'),
   /** Internal and output resolution. */
   size: u(new Vector2(1, 1)),
   outSize: u(new Vector2(1, 1)),

@@ -1,15 +1,15 @@
 import { Mat, type MatId } from '../../../../engine';
-import { type Choices, choose, mixColor } from '../common';
+import { type Choices, choose, mixColor, pick } from '../common';
 import type { Skin, Tower } from './house';
 
 /**
  * What the walls beside and behind a front are like. wrap: the front goes round the corner. blind: a party wall with something
  * to sell on it. pipes: kitchens and bathrooms with all that belongs to them. sheet: clad in whatever keeps the rain out.
  */
-export const FLANKS = ['wrap', 'blind', 'pipes', 'sheet'] as const;
+const FLANKS = ['wrap', 'blind', 'pipes', 'sheet'] as const;
 export type Flank = (typeof FLANKS)[number];
 /** column: names from the first floor to the roof. fins: a blade to a floor. case: everybody in one box. roof: one big name on top. */
-export type Signs = 'column' | 'fins' | 'case' | 'roof' | 'none';
+type Signs = 'column' | 'fins' | 'case' | 'roof' | 'none';
 
 /** What tells a tower from the next of its kind. */
 export interface Character {
@@ -81,16 +81,14 @@ const STEEL = [0xd6d2c6, 0x8f2c22, 0x2a2d30, 0x2f6650, 0xc9922c, 0x4a6f8c, 0x6a4
 /** What the night is sold behind. */
 export const FILM = [0xff2f6e, 0x16b8b4, 0xff8a1e, 0x7a3cff, 0x22b85a, 0xff2418, 0x2a62ff] as const;
 
-const at = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
-
 /** `draw`: 0..1 values that lie far apart in towers near each other. One owner in three has no eye for the colour of the street. */
 export function characterOf(kind: Tower, hue: number, draw: (k: number) => number): Character {
-  const wall = at(WALLS[kind], draw(2));
+  const wall = pick(WALLS[kind], draw(2));
   const own = draw(10) / 0.32;
-  const tone = own < 1 ? at(COMMON, own) : at(TONES[hue]!, draw(12));
+  const tone = own < 1 ? pick(COMMON, own) : pick(TONES[hue]!, draw(12));
   const main = typeof wall === 'number' ? skin(wall, tone, wall === Mat.stucco || wall === Mat.peelingPlaster || wall === Mat.paintedBrick ? 0.8 : 0.55) : wall;
   const flank = choose(SIDES[kind], draw(3));
   // Half of those who could afford tiles had them carried round.
-  const second = flank === 'wrap' ? main : flank === 'sheet' ? at(CLADDING, draw(6)) : draw(7) < 0.35 ? { ...main, color: mixColor(main.color, 0x8a8478, 0.12) } : at(PAINTS, draw(6));
-  return { main, second, flank, signs: choose(SIGNS, draw(5)), steel: at(STEEL, draw(8)), film: at(FILM, draw(9)) };
+  const second = flank === 'wrap' ? main : flank === 'sheet' ? pick(CLADDING, draw(6)) : draw(7) < 0.35 ? { ...main, color: mixColor(main.color, 0x8a8478, 0.12) } : pick(PAINTS, draw(6));
+  return { main, second, flank, signs: choose(SIGNS, draw(5)), steel: pick(STEEL, draw(8)), film: pick(FILM, draw(9)) };
 }

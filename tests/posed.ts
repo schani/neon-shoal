@@ -18,7 +18,7 @@ const BONES = info.bones.length;
 const motion = new Uint8Array(acts.frames * acts.rows * 8);
 MeshoptDecoder.decodeVertexBuffer(motion, acts.frames * acts.rows, 8, bytes('acts.bin'));
 const track = new Uint32Array(motion.buffer);
-export const rest = restOf(info);
+const rest = restOf(info);
 const row = (a: ArrayLike<number>) => (i: number): number[] => [a[i * 4]!, a[i * 4 + 1]!, a[i * 4 + 2]!, a[i * 4 + 3]!];
 const people = new Float32Array(CHANNELS * 4);
 const out: number[][] = [];
@@ -28,7 +28,7 @@ const pose = compile(POSE_WGSL, 'pose', {
   rest: row(rest), people: row(people), out, who: () => 0,
 });
 
-export interface Stance {
+interface Stance {
   avatar: number;
   seed: number;
   right: number;
