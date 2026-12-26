@@ -3,7 +3,7 @@ import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
 import type { N } from '../../nodes';
 import { BodyMaterial, bodyVars, surfaceVars } from '../people/lighting';
-import { frame } from '../people/material';
+import { frame } from '../people/noise';
 import type { RigPool } from '../rigPool';
 
 /** Palette slots of a bird. */
