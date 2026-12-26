@@ -23,7 +23,7 @@ const SETTLED = 24;
 
 /** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = -1.3;
+const NIGHT_KEY = -1.1;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
@@ -76,6 +76,8 @@ export class Exposure {
   private readonly adapt: N;
   /** Multiplier for scene-linear colour. */
   readonly value: N = this.read.element(0).x.mul(exp2(this.bias.add(this.key)));
+  /** The same without the photographer's own stops. */
+  readonly metered: N = this.read.element(0).x.mul(exp2(this.key));
   /** White balance: leaves some of the prevailing colour of the light, as an eye or a colourist would. */
   readonly balance: N = exp2(this.read.element(1).xyz);
 

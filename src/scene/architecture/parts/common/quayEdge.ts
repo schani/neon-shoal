@@ -6,8 +6,8 @@ import { stack } from './clutter';
 import { shade } from './colors';
 import { edgeIn } from './frames';
 import { queue } from './gather';
-import { LAMP_POSTS, LAMPS_IN } from './lampPosts';
-import { bulb, MERCURY, SODIUM } from './lamps';
+import { LAMP_POSTS, LAMPS_IN, TIMBER_LAMP } from './lampPosts';
+import { bulb, MERCURY, SODIUM, TUNGSTEN } from './lamps';
 import { quayUse, stepsAt } from './quay';
 import { block } from './shapes';
 
@@ -150,14 +150,27 @@ export function quayside(w: MeshWriter, c: DeckCtx, k: number): void {
     railing(w, c, k, 0.1, x - 0.4, y);
     railing(w, c, k, x + 0.4, l - 0.1, y);
   } else railing(w, c, k, 0.1, l - 0.1, y);
-  if (l > 3 && c.homely < 1 && c.frnd(k, 141) < 0.6) quayLamp(w, c, k, l * (use === 'steps' ? 0.18 : 0.5));
+  quayLamp(w, c, k, l, use === 'steps' ? 0.18 : 0.5);
 }
 
-/** Lamps along the water, all of a kind for a stretch: without them whoever walks there is a black shape before the shop fronts. */
-function quayLamp(w: MeshWriter, c: DeckCtx, k: number, x: number): void {
+/**
+ * Lamps along the water, all of a kind for a stretch: without them whoever walks there is a black shape before the shop fronts.
+ * A small place has one on a timber pole at a corner, to find home by.
+ */
+function quayLamp(w: MeshWriter, c: DeckCtx, k: number, l: number, at: number): void {
+  const corner = c.covered || c.crnd(862) >= c.homely ? undefined : [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.edges[(i + 3) & 3] === 'open');
+  if (corner !== undefined) {
+    if (k !== corner) return;
+    w.push().translate(0.55, 0, 0.55).rotate('y', Math.PI / 4).anchor('block', 0, 0, 0, 0.12);
+    TIMBER_LAMP.draw(w, { seed: c.crnd(863), state: 'lit', color: TUNGSTEN, candela: 1800, glass: true });
+    w.pop();
+    return;
+  }
+  if (l <= 3 || c.homely >= 1 || c.frnd(k, 141) >= 0.6) return;
   const lamp = LAMP_POSTS[pick(LAMPS_IN[c.style].wide, stretchAt(c.cx, c.cz, 40, 9))]!;
-  w.push().translate(x, 0, 0.55).anchor('block', 0, 0, 0, 0.12);
-  lamp.draw(w, { seed: c.frnd(k, 142), state: c.frnd(k, 143) < 0.08 ? 'flicker' : 'lit', color: SODIUM });
+  w.push().translate(l * at, 0, 0.55).anchor('block', 0, 0, 0, 0.12);
+  // Stronger than in a lane: from the water, everybody has the shop fronts behind them.
+  lamp.draw(w, { seed: c.frnd(k, 142), state: c.frnd(k, 143) < 0.08 ? 'flicker' : 'lit', color: SODIUM, gain: 3 });
   w.pop();
 }
 
