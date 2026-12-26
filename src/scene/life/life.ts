@@ -8,6 +8,7 @@ import { Animals } from './animals';
 import { Boats } from './boats';
 import { Carts } from './carts';
 import { Drones } from './drones';
+import { Escorts } from './escorts';
 import { Flybys } from './flybys';
 import type { Point } from './motion';
 import { Parked } from './parked';
@@ -44,6 +45,7 @@ export class Life {
   private readonly flybys: Flybys;
   private readonly boats: Boats;
   private readonly drones: Drones;
+  private readonly escorts: Escorts;
   private readonly airship: Airship;
   private readonly animals: Animals;
   private readonly view = new View();
@@ -78,6 +80,7 @@ export class Life {
     this.flybys = new Flybys(engine, town, sky);
     this.boats = new Boats(engine, town, this.chart);
     this.drones = new Drones(engine, this.world, sky);
+    this.escorts = new Escorts(engine);
     this.airship = new Airship(engine, this.chart, sky);
     this.animals = new Animals(engine, this.world, this.chart);
   }
@@ -210,6 +213,7 @@ export class Life {
     this.people.update(dt, player, bustle, view, contact, [...this.boats.crew, ...this.carts.riders], this.carts.list);
     this.feature(dt);
     this.drones.update(dt, bustle);
+    this.escorts.update(dt, bustle, this.people.folk);
     this.airship.update(dt, bustle);
     this.animals.update(dt, player, view, contact);
     contact.end();

@@ -102,7 +102,7 @@ it('nobody has straps over a veil, over a coat, or over a hood that lies on the 
 });
 
 /** Seen from afar, or lit; and smaller things. */
-const BOLD = ['visor', 'monocle', 'respirator', 'headset', 'phones', 'collar', 'band', 'armL', 'armR', 'legL', 'legR', 'goggles', 'spine', 'frame', 'lightbar', 'beam', 'clearCoat', 'raincoat'];
+const BOLD = ['visor', 'monocle', 'nightvision', 'respirator', 'rebreather', 'headset', 'phones', 'collar', 'band', 'armL', 'armR', 'legL', 'legR', 'goggles', 'spine', 'frame', 'lightbar', 'beam', 'clearCoat', 'raincoat'];
 const SMALL = ['mask', 'wrist', 'slab'];
 const LIMBS = ['armL', 'armR', 'legL', 'legR'];
 

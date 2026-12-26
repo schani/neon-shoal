@@ -27,7 +27,7 @@ const KNOWN = 9000;
 /** What takes both arms. */
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** What hides or shades a face. */
-const HIDES: ReadonlySet<Piece> = new Set<Piece>(['mask', 'respirator', 'visor', 'goggles', 'cap', 'crate', 'guitar', 'phones']);
+const HIDES: ReadonlySet<Piece> = new Set<Piece>(['mask', 'respirator', 'rebreather', 'visor', 'nightvision', 'goggles', 'cap', 'crate', 'guitar', 'phones']);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 /** Metres from whoever pushes a trolley to its middle. */
