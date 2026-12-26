@@ -80,7 +80,7 @@ export class Rain {
       const fade: N = exp(dist.mul(G.fogDensity).mul(-1.4)).mul(smoothstep(1.2, 3.2, dist));
       // Gusts drive the rain in sheets.
       const sheet: N = smoothstep(0.34, 0.68, tile(this.noise, p.xz.sub(SKY.drift.mul(1.6)).div(far ? 310 : 74), 0).r).mul(0.8).add(0.75);
-      const seen: N = thin.mul(far ? 8 : 2).min(1).mul(s.z.pow(4).mul(0.85).add(0.15)).mul(sheet);
+      const seen: N = thin.mul(far ? 8 : 2).min(1).mul(s.z.pow(far ? 1.5 : 4).mul(0.85).add(0.15)).mul(sheet);
       const shown: N = open.and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {

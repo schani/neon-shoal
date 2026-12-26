@@ -1,4 +1,4 @@
-import { type Block, COLD, flats, house, lamp, lamps, loader, mast, pick, plain, quayCrane, RED, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
+import { askew, type Block, COLD, flats, house, lamp, lamps, loader, mast, pick, plain, quayCrane, RED, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
 import { Kit, type Paint, type Random, random, Skin } from './kit';
 import { type Ship, ship } from './ships';
 
@@ -58,8 +58,8 @@ function behind(s: Site, from: number, low: number, high: number, towers = 0.04)
     const h = tall ? span(rnd, high * 1.25, high * 1.9) : low + (high - low) * (swell * 0.65 + rnd() * 0.35) * (0.8 + row * 0.03);
     const skin = pick(rnd, [Skin.flats, Skin.flats, Skin.offices, Skin.piers]);
     const o: Block = { a, b, w: w * 0.86, d: d * 0.86, y: QUAY, h, paint: paint(skin, pick(rnd, skin === Skin.flats ? PASTEL : CONCRETE), rnd) };
-    if (row < 4 && h > 34 && rnd() < 0.4) flats(k, rnd, o);
-    else house(k, rnd, o);
+    const slab = row < 4 && h > 34 && rnd() < 0.4;
+    askew(k, o, (turned) => (slab ? flats : house)(k, rnd, turned));
   });
 }
 
@@ -97,9 +97,12 @@ const centre: District = (s) => {
     const h = row === 0 ? span(rnd, 24, 58) : 34 + middle * span(rnd, 48, 132) + rnd() * 30;
     const skin = pick(rnd, [Skin.glass, Skin.glass, Skin.offices, Skin.piers]);
     const o: Block = { a, b, w: w * 0.8, d: d * 0.8, y: QUAY, h, paint: paint(skin, pick(rnd, skin === Skin.glass ? GLASS : CONCRETE), rnd) };
-    if (h > 60) tower(k, rnd, o);
-    else house(k, rnd, o);
-    if (row < 3 && signs < 4 && h > 40 && rnd() < 0.4) sign(k, a, b - o.d / 2 - 0.4, QUAY + h - 11, 6.4, [1, 3, 5, 2][signs]!, [0xff3a5c, 0x37c8ff, 0xffb040, 0xe8f0ff][signs++]!);
+    const build = (t: Block): void => {
+      (h > 60 ? tower : house)(k, rnd, t);
+      if (row < 3 && signs < 4 && h > 40 && rnd() < 0.4) sign(k, t.a, t.b - t.d / 2 - 0.4, QUAY + h - 11, 6.4, [1, 3, 5, 2][signs]!, [0xff3a5c, 0x37c8ff, 0xffb040, 0xe8f0ff][signs++]!);
+    };
+    if (row) askew(k, o, build);
+    else build(o);
   });
   behind(s, 345, 30, 92, 0.06);
 };
