@@ -102,7 +102,7 @@ export class Walkers {
     m[k + 2] = this.z[i];
     m[k + 3] = this.yaw[i];
     m[k + 9] = this.step[i] * clips[walk].count;
-    m[k + 11] = frameOf(clips[stand], time, 0.9 + seed * 0.2, seed);
+    m[k + 11] = frameOf(clips[stand], time, 0.85 + seed * 0.3, seed);
     m[k + 14] = frameOf(clips[m[k + 13]!], time, 1, seed);
   }
 
@@ -122,7 +122,7 @@ export class Walkers {
     m[k + 8] = g.walk;
     m[k + 9] = this.step[i] * clips[g.walk].count;
     m[k + 10] = g.stand;
-    m[k + 11] = frameOf(clips[g.stand], time, 0.9 + g.seed * 0.2, g.seed);
+    m[k + 11] = frameOf(clips[g.stand], time, 0.85 + g.seed * 0.3, g.seed);
     const legs = Math.max(still, this.short[i]);
     m[k + 12] = legs * legs * (3 - 2 * legs);
     // From one pair of arms to the other by way of none.
