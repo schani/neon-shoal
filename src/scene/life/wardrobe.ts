@@ -139,7 +139,7 @@ export class Wardrobe implements Tailor {
     const p = this.people[i]!;
     // Whoever has picked something up takes it along.
     if (p.pose === Pose.work && pose < 0) p.takes = p.did;
-    Object.assign(p, { pose, turn, x, z });
+    Object.assign(p, { pose, turn, x, z, rainy: p.rainy && pose !== Pose.sill });
     this.clothe(i, p);
   }
 
@@ -180,8 +180,9 @@ export class Wardrobe implements Tailor {
   /** Dresses somebody for the weather. `alone`: nobody would notice if it were somebody else. Returns how many did change. */
   private suit(i: number, alone: boolean): number {
     const p = this.people[i];
-    const rain = raining();
     if (!p) return 0;
+    // At a window one is indoors.
+    const rain = raining() && p.pose !== Pose.sill;
     // Hoods that are part of the body go with their owner.
     if (alone && !rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded' && this.throng.present(i)) {
       this.throng.replace(i);

@@ -146,7 +146,7 @@ export class Aloft {
         continue;
       }
       const r = hash(Math.round(a.x * 20), Math.round(a.z * 20), Math.round(a.y * 10));
-      put({ ...a, x: a.x - a.dx * BACK, z: a.z - a.dz * BACK }, 'window', r, r * 7919 % 1 < 0.6 && a.size > 0.7 ? Pose.watch : Pose.phone);
+      put({ ...a, x: a.x - a.dx * BACK, z: a.z - a.dz * BACK }, 'window', r, Pose.sill);
     }
     for (const list of floors.values()) {
       if ((done += list.length) % STRIDE < list.length) yield;
