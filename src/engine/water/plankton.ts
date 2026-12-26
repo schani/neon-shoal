@@ -10,11 +10,11 @@ import { hash22, tile } from '../sky/noise';
  * `fold`: crest sharpness. `energy`: how much interactive wavelets stir. `shore`: metres to land. `pixel`: metres per pixel.
  */
 export const plankton = (noise: StorageTexture, xz: N, slope: N, fold: N, energy: N, shore: N, pixel: N): N => {
-  const near: N = smoothstep(2.6, 0, shore).toVar();
-  const bloom: N = smoothstep(0.52, 0.68, tile(noise, xz.div(210).add(0.7)).r).toVar();
-  const stir: N = energy.mul(1.2).min(1.2).add(near.mul(0.18)).mul(bloom.mul(0.85).add(0.15)).toVar();
+  const stirred: N = energy.mul(1.2).min(1.2).add(smoothstep(2.6, 0, shore).mul(0.18)).toVar();
   const light: N = vec3(0).toVar();
-  If(stir.greaterThan(0.002).and(G.night.greaterThan(0.7)), () => {
+  If(stirred.greaterThan(0.002).and(G.night.greaterThan(0.7)), () => {
+    const bloom: N = smoothstep(0.52, 0.68, tile(noise, xz.div(210).add(0.7)).r);
+    const stir: N = stirred.mul(bloom.mul(0.85).add(0.15)).toVar();
     const drift: N = slope.mul(0.5).toVar();
     // Threads follow the level lines of two crossing noises, so they are long, thin and never close into blobs.
     const a: N = tile(noise, xz.div(27).add(drift.mul(0.4)).add(vec2(G.time.mul(0.0021), 0))).g.sub(0.5).abs();

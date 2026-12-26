@@ -28,13 +28,16 @@ export const foamOn = (noise: StorageTexture, xz: N, slope: N, fold: N, ripple: 
   });
   // Solid where a crest breaks, torn to lace around it, then drawn out by the wind into long pale lines.
   const horses: N = float(0).toVar();
-  If(SKY.swell.greaterThan(0.3), () => {
+  If(SKY.swell.greaterThan(0.3).and(fold.greaterThan(-0.3)), () => {
     const lace: N = tile(noise, xz.div(4.1).add(slope.mul(0.3))).a.toVar();
-    const lumps: N = tile(noise, xz.mul(vec2(-1, 1)).div(2.3).add(slope.mul(0.5))).b.toVar();
-    const bubbles: N = tile(noise, xz.div(0.83)).b.toVar();
-    const force: N = smoothstep(0.75, 2.2, fold).toVar();
-    const dense: N = force.mul(1.5).add(lumps.mul(0.7)).add(bubbles.mul(0.35)).sub(1.02).toVar();
-    const breaking: N = smoothstep(0, 1.1, dense).add(smoothstep(-0.35, 0.1, dense).mul(lace).mul(0.5)).mul(smoothstep(0, 0.12, force)).mul(bubbles.mul(0.7).add(0.5)).min(0.95);
+    const breaking: N = float(0).toVar();
+    If(fold.greaterThan(0.75), () => {
+      const lumps: N = tile(noise, xz.mul(vec2(-1, 1)).div(2.3).add(slope.mul(0.5))).b.toVar();
+      const bubbles: N = tile(noise, xz.div(0.83)).b.toVar();
+      const force: N = smoothstep(0.75, 2.2, fold).toVar();
+      const dense: N = force.mul(1.5).add(lumps.mul(0.7)).add(bubbles.mul(0.35)).sub(1.02).toVar();
+      breaking.assign(smoothstep(0, 1.1, dense).add(smoothstep(-0.35, 0.1, dense).mul(lace).mul(0.5)).mul(smoothstep(0, 0.12, force)).mul(bubbles.mul(0.7).add(0.5)).min(0.95));
+    });
     const downwind: N = vec2(xz.x.mul(0.94).add(xz.y.mul(0.34)).div(31), xz.y.mul(0.94).sub(xz.x.mul(0.34)).div(3.7)).add(slope.mul(0.12)).toVar();
     const lines: N = smoothstep(0.54, 0.86, tile(noise, downwind).b.add(lace.mul(0.2))).mul(smoothstep(-0.3, 0.9, fold)).mul(0.3);
     horses.assign(breaking.add(lines).mul(smoothstep(0.3, 0.9, SKY.swell)));
