@@ -51,6 +51,8 @@ const LOW = 3;
 const ON_ROOF = [12, 0.8] as const;
 const ON_BALCONIES = [3, 1] as const;
 const AT_WINDOWS = 2;
+/** The style of the towers, whose windows do not open. */
+const SEALED = 2;
 
 /** What of a drawing `Architecture.places` looks at; the drawing itself goes to a worker. */
 const copyOf = ({ core, detail }: Drawing['chunks']): Drawing['chunks'] => {
@@ -221,7 +223,7 @@ export class Architecture {
   }
 
   get outlooks(): Anchor[] {
-    return [...this.rooms.values()].flatMap((r) => r.outlooks);
+    return [...[...this.rooms.values()].flatMap((r) => r.outlooks), ...this.anchors('hall')];
   }
 
   private handOver(changed: ReadonlySet<number>): void {
@@ -280,7 +282,7 @@ export class Architecture {
     return [
       ...(town.has(cell, level + 1) || this.reserved.has(part) ? [] : yield* floors(drawing, part, levelTop(level), around(0), ON_ROOF[1], ON_ROOF[0])),
       ...(level > 1 ? yield* floors(drawing, part, levelBase(level), around(1.6), ON_BALCONIES[1], ON_BALCONIES[0]) : []),
-      ...(level > 1 ? yield* windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
+      ...(level > 1 && roomStyle(town.rooms[part]!) !== SEALED ? yield* windows(drawing, part, levelBase(level), AT_WINDOWS) : []),
     ];
   }
 

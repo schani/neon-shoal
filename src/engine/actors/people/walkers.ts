@@ -61,6 +61,8 @@ export class Walkers {
   readonly step = new Float32Array(WALKERS);
   /** 0 walking, 1 standing. */
   readonly still = new Float32Array(WALKERS);
+  /** The same for the legs alone, of whoever takes short steps. */
+  readonly short = new Float32Array(WALKERS);
   /** How far the umbrella is up. */
   readonly open = new Float32Array(WALKERS);
   /** Where the head turns: to the left, and up. */
@@ -106,7 +108,8 @@ export class Walkers {
     m[k + 9] = this.step[i] * clips[g.walk].count;
     m[k + 10] = g.stand;
     m[k + 11] = frames(g.stand, 0.9 + g.seed * 0.2);
-    m[k + 12] = still * still * (3 - 2 * still);
+    const legs = Math.max(still, this.short[i]);
+    m[k + 12] = legs * legs * (3 - 2 * legs);
     // From one pair of arms to the other by way of none.
     const pair = still > 0.5 ? g.resting : g.moving;
     // Whoever speaks lets go of pockets and folded arms.

@@ -15,7 +15,6 @@ const BOOK = {
   talk: { m: ['talkM', 'talkM2', 'talkM3', 'talkM4', 'talkM5', 'talkM6', 'argueM'], f: ['talkF', 'talkF2', 'talkF3', 'talkF4', 'talkF5', 'talkF6', 'argueF'] },
   listen: { m: ['listenM', 'listenM3'], f: ['listenF', 'listenF2', 'listenF3'] },
   laugh: { m: ['laughM'], f: ['laughF'] },
-  think: { m: ['thinkM'], f: ['thinkF'] },
   sit: { m: ['sitM', 'sitM2', 'sitM3', 'sitM4'], f: ['sitF', 'sitF2', 'sitF3'] },
   table: { m: ['tableM', 'tableM2'], f: ['tableF', 'tableF2'] },
   work: { m: ['workM'], f: ['workM'] },

@@ -33,7 +33,7 @@ type RGB = readonly [number, number, number];
 /** Cloth of a wet city: blacks, greys, navy, olive, brown, and a rare faded colour. */
 const DARK = [0x3b3835, 0x37393e, 0x3d4045, 0x2b3856, 0x2f3d58, 0x3b4230, 0x4a4d38, 0x4d3a2a, 0x4a332d, 0x4b4e54, 0x2c3f40, 0x532f2f];
 const FADED = [0x6d7073, 0x7a7468, 0x7a5a42, 0x4f6684, 0x84483f, 0x66733f, 0x8a8478, 0x9a958c, 0x5b6f8c, 0x7f8a93, 0xa39a88, 0x6b5a6e, 0xb5afa2, 0xa9b1b5, 0xc4beb0, 0xd0cdc4, 0x8c9cac, 0x9c6d62, 0xbdb9ae];
-const LEGS = [0x35393e, 0x3a3d44, 0x4a4f58, 0x565c68, 0x5a554c, 0x63666c, 0x45566c, 0x5f7088, 0x77705f];
+const LEGS = [0x2b2e33, 0x35393e, 0x3a3d44, 0x42464e, 0x4a4f58, 0x3f3a33, 0x4b463e, 0x34424f, 0x3d4a5c, 0x45566c, 0x565c68, 0x5a554c];
 /** Clear raincoats with a tint: yellow, red, blue, green, smoke, frosted. */
 const PLASTIC = [0xb8964a, 0x94574c, 0x5c7891, 0x5f7f72, 0x2a2e34, 0xa9adab];
 /** Raincoats of nylon: navy, olive, black, grey, teal, sand, red, slate, yellow, chalk, sky. */
@@ -42,7 +42,7 @@ const SHELL = [0x2a3854, 0x4c5236, 0x2c2e33, 0x8f959b, 0x4a6265, 0xa3937a, 0x7a4
 const WORK = [0x34435a, 0x9c5a3c, 0x5d6358, 0xa38c45, 0x3a3d42, 0x8d9296];
 /** One in twelve stands out. */
 const LOUD = [0x8c423b, 0xa98a4c, 0xa86444, 0x3f557f, 0x66484f, 0x5d7048, 0xa0514a];
-const SUITS = [0x3b3835, 0x353942, 0x2b3a58, 0x3d4552, 0x3a3d42, 0x4b4f55, 0x3f3730, 0x62605a, 0x8d939b, 0x9a958b, 0xa39e93];
+const SUITS = [0x3b3835, 0x353942, 0x2b3a58, 0x3d4552, 0x3a3d42, 0x4b4f55, 0x3f3730, 0x55534e, 0x2f3238, 0x43484f, 0x8d8a82];
 const LEATHER = [0x0f0e0e, 0x1f1712, 0x2b1d14, 0x161a20, 0x4a3420, 0x33363b, 0x5a2a26, 0x6e5840, 0x2f3b2f];
 /** Bags for school and sport, and what the greengrocer has. */
 const NYLON = [0x2d4468, 0x6e2f2c, 0x4f5f35, 0x7a6432, 0x2f5a5a, 0x5a4a66, 0x8a4f35, 0x59626b];
@@ -62,9 +62,21 @@ const COATS = [0x37393f, 0x2b3856, 0x8a6f4e, 0x4a4d38, 0x4b4e54, 0x5a2f2e, 0x8a8
 /** Clothes of a trade: nobody else wears them, nothing goes over them, and there are few in the street. */
 const TRADES = ['chef', 'builder', 'guard'];
 /** How common each kind of person is among those who walk; the others count 1. */
-const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.02, guard: 0.02, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.4, summer: 0.8 };
-/** In rain nobody goes out in a T-shirt who has a coat. */
-const WET = { summer: 0.17, teen: 0.45, coat: 1.7 };
+const COMMON: Readonly<Record<string, number>> = { chef: 0, builder: 0.02, guard: 0.02, docker: 0.35, veiled: 0.35, suit: 0.8, hooded: 0.4, coat: 1.2, summer: 0.8, elder: 0.32 };
+/** Loud patterns are seen once in a while. */
+const PATTERNED = new Set(['Male_Adult_13', 'Delivery_Male_01', 'Construction_Male_01']);
+const SELDOM = 0.25;
+/** Bare shoulders or arms: in rain only under a coat. */
+const BARE = new Set(['Construction_Male_04', 'Female_Adult_01', 'Female_Adult_03', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_20', 'Sports_Female_02']);
+const BALD = new Set(['Business_Male_04', 'Business_Male_07', 'Male_Adult_13', 'Male_Adult_14']);
+/** Share of those out in the rain who have a coat or a hood. */
+const COATED = 0.82;
+/** Coats, hoods and robes that need nothing over them. */
+const THEIR_OWN = new Set(['coat', 'padded', 'hooded', 'veiled']);
+/** Whether somebody would rather be indoors in this weather: in the rain with bare arms, or in nothing against it; in dry weather with their hood up. */
+export const misplaced = ({ role, name }: Avatar, { rain }: Look, rainy: boolean, roll: number): boolean => (rainy ? !rain.includes('raincoat') && (BARE.has(name) || (!THEIR_OWN.has(role) && roll < 0.5)) : role === 'hooded');
+/** Whether a raincoat fits over what somebody wears. */
+const coatable = ({ wear, hat, loose, role }: Avatar): boolean => wear.raincoat[0]![1] > 0 && !hat && !loose && role !== 'veiled';
 
 export type Part = 'walker' | 'cook' | 'vendor' | 'resident' | 'sailor' | 'guard';
 const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, number>>>> = {
@@ -90,24 +102,37 @@ export function homesOf({ role, name }: Avatar, { wears }: Look, carries: boolea
   return ~(TOWERS | FURNACES) | (towers ? TOWERS : 0) | (furnaces ? FURNACES : 0);
 }
 
-/** `habit`: picks the hat, so that whoever is taken for not looking like others is not taken for a hat. `body`: the name of the one body somebody has. In dry weather nobody has their hood up. */
+/** How often each body is met: as many women as men. In dry weather nobody has their hood up. `coated`: among those who have something against the rain, or among the others; null for anybody. */
+function weightsOf(avatars: readonly Avatar[], share: Readonly<Record<string, number>>, rainy: boolean, coated: boolean | null): number[] {
+  const out = avatars.map((a) => {
+    const has = coated !== null && (coatable(a) || THEIR_OWN.has(a.role));
+    const out = !rainy ? a.role !== 'hooded' : coated === null ? !BARE.has(a.name) : has === coated && (coated || !BARE.has(a.name));
+    return out ? (share[a.role] ?? 1) * (PATTERNED.has(a.name) ? SELDOM : 1) : 0;
+  });
+  const of = (sex: Avatar['sex']): number => out.reduce((n, w, i) => n + (avatars[i]!.sex === sex ? w : 0), 0);
+  const [men, women] = [of('m'), of('f')];
+  return women && men ? out.map((w, i) => (avatars[i]!.sex === 'f' ? (w * men) / women : w)) : out;
+}
+
+/** `habit`: picks the hat, and who has a coat, so that whoever is taken for not looking like others is not taken for these. `body`: the name of the one body somebody has. */
 export function castFor(avatars: readonly Avatar[], part: Part, seed: number, rainy: boolean, habit: number, body?: string): Look {
   const r = new Rng(Math.floor(seed * 1e9) + 11);
   const share = part === 'walker' ? COMMON : PARTS[part];
-  const weights = avatars.map(({ role }) => (rainy || role !== 'hooded' ? ((rainy ? (WET as Readonly<Record<string, number>>)[role] : undefined) ?? share[role] ?? 1) : 0));
+  const free = part === 'walker' || part === 'resident';
+  const weights = weightsOf(avatars, share, rainy, part === 'walker' ? (habit * 31) % 1 < COATED : null);
   let left = r.next() * weights.reduce((a, b) => a + b, 0);
   const drawn = Math.max(0, weights.findIndex((w) => (left -= w) < 0));
   const named = avatars.findIndex((a) => a.name === body);
   const avatar = named < 0 ? drawn : named;
-  const { role, hat, sex, loose, skirt, hem, bald, cards, wear } = avatars[avatar]!;
+  const { name, role, hat, sex, skirt, hem, bald, cards } = avatars[avatar]!;
+  const [coats, bare] = [coatable(avatars[avatar]!), BARE.has(name)];
   const old = role === 'elder';
-  const free = part === 'walker' || part === 'resident';
   const trade = TRADES.includes(role);
   const wears: Piece[] = [];
   const rain: Piece[] = [];
   let hanging = false;
   if (free && !trade) {
-    const courier = part === 'walker' && role !== 'veiled' && r.chance(0.05);
+    const courier = part === 'walker' && role !== 'veiled' && !(rainy && bare) && r.chance(0.05);
     // Straps and slings are not cut for a veil.
     const veiled = role === 'veiled';
     if (courier) wears.push('crate', 'straps');
@@ -118,7 +143,8 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
       else if (bag < 0.46) wears.push('sling');
       else if (bag < 0.54) wears.push('slab', 'straps');
     } else {
-      const back = veiled ? 1 : r.next();
+      // Few put a coat on over straps.
+      const back = veiled || (rainy && coats && (bare || r.chance(0.85))) ? 1 : r.next();
       if (back < 0.18) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
       else if (back < 0.23) wears.push('sling');
       else if (back < 0.245) wears.push('guitar', 'straps');
@@ -127,8 +153,9 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     hanging = wears.some((w) => HANGING.has(w));
   }
   const head = habit;
-  if (bald) wears.push(r.chance(0.65) ? 'beanie' : 'cap');
-  const covered = hat || bald || role === 'hooded' || role === 'veiled' || role === 'suit';
+  const hatted = bald || (BALD.has(name) && part !== 'resident' && habit < 0.4);
+  if (hatted) wears.push(r.chance(0.65) ? 'beanie' : 'cap');
+  const covered = hat || hatted || role === 'hooded' || role === 'veiled' || role === 'suit';
   if (!covered && part !== 'resident' && head < (role === 'teen' ? 0.25 : 0.085)) wears.push('cap');
   else if (!covered && part !== 'resident' && head > 0.25 && head < (rainy ? 0.31 : 0.28)) wears.push('beanie');
   else if (!covered && part !== 'resident' && free && head > 0.95) wears.push('phones');
@@ -136,11 +163,11 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
   if (part !== 'resident' && !trade && r.chance(old ? 0.45 : role === 'suit' ? 0.3 : 0.17)) wears.push('glasses');
   if (part !== 'resident' && role !== 'chef' && r.chance(free ? 0.1 : 0.3)) wears.push('mask');
   const shelter = r.next();
-  const hooded = wear.raincoat[0]![1] > 0 && !hat && !loose && role !== 'veiled' && !wears.includes('straps') && !wears.includes('sling');
-  if (part === 'sailor' && hooded) rain.push('raincoat');
-  else if (part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < (hooded ? 0.3 : 0.78))) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
-  else if (free && !trade && hooded && shelter < 0.9) rain.push('raincoat', ...(shelter < 0.5 && !cards ? (['clearCoat'] as const) : []));
-  else if (free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
+  const hooded = coats && !wears.includes('straps') && !wears.includes('sling');
+  const brolly = part === 'resident' || (free && !trade && !wears.includes('crate') && !wears.includes('guitar') && !wears.includes('plans') && shelter < (hooded ? 0.36 : 0.88));
+  if (hooded && (part === 'sailor' || (free && part !== 'resident' && !trade && (bare || shelter > 0.04)))) rain.push('raincoat', ...(shelter > 0.6 && !cards && !bare ? (['clearCoat'] as const) : []));
+  if (brolly) rain.push('umbrella', r.chance(0.34) ? 'clearCanopy' : 'canopy');
+  if (!rain.length && free && !trade && !hanging && !wears.includes('cap') && shelter > 0.965) rain.push('cover');
   const wide = (r.next() + r.next() - 1) * 0.085;
   const coat = rain.includes('raincoat');
   return {
@@ -148,7 +175,7 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     size: role === 'teen' ? r.range(0.89, 0.96) : old ? r.range(0.91, 0.99) : sex === 'm' ? r.range(0.945, 1.05) : r.range(0.945, 1.035),
     girth: r.chance(old ? 0.45 : 0.16) ? r.range(0.008, 0.018) : r.range(-0.002, 0.006),
     breadth: 1 + wide - (role === 'teen' ? 0.05 : 0),
-    stoop: old ? r.range(0.25, 1) : r.chance(0.08) ? r.range(0.1, 0.35) : 0,
+    stoop: old && r.chance(0.4) ? r.range(0.25, 1) : 0,
     wears, rain, length: Math.max(r.pick([r.range(0.42, 0.55), r.range(0.6, 0.72), r.range(0.8, 0.98)]), coatOver(hem)),
     burden: { hanging, straps: wears.includes('straps') ? Hold.strap : wears.includes('sling') ? Hold.sling : 0, coat: coat || skirt, hooded: coat || role === 'hooded' },
   };
@@ -163,6 +190,8 @@ const PACKS: readonly Piece[] = ['pack', 'daypack', 'gymsack', 'slab', 'rucksack
 const SCHOOL: readonly Piece[] = ['daypack', 'pack', 'gymsack'];
 
 const light = (c: RGB): number => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+/** Trousers as photographed are lighter only on somebody at work. */
+const MUTED = 0.1;
 /** Nothing woven is darker, however black. */
 const BLACK = 0.042;
 const lifted = (c: RGB): RGB => c.map((v) => v * Math.max(1, BLACK / light(c))) as unknown as RGB;
@@ -190,8 +219,8 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const trade = TRADES.includes(avatar.role);
   const layered = avatar.role === 'coat' || avatar.role === 'padded';
   const suit = avatar.role === 'suit' ? linear(r.pick(SUITS)) : layered ? linear(r.pick(COATS)) : avatar.role === 'builder' ? linear(r.pick(WORK)) : null;
-  const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.72) ? FADED : DARK));
-  const lower = (!layered && suit) || linear(r.pick(r.chance(0.3) ? PALE : LEGS));
+  const upper = suit ?? linear(r.pick(r.chance(0.07) ? LOUD : r.chance(0.6) ? FADED : DARK));
+  const lower = (!layered && suit) || linear(r.pick(r.chance(0.06) ? PALE : LEGS));
   const grey = r.range(0.75, 1.15);
   const same = (k: number): RGB => lifted(avatar.tones[k]!.map((v) => v * grey) as unknown as RGB).map((v, a) => v / Math.max(1e-4, avatar.tones[k]![a]!)) as unknown as RGB;
   const garish = Math.max(...avatar.tones[0]!) > 4 * Math.min(...avatar.tones[0]!);
@@ -199,7 +228,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
   const tress = light(avatar.tress ?? [1, 1, 1]);
   return {
     upper: (trade && !suit) || (keep < 0.25 && !garish && !layered) ? { rgb: same(0), w: 1 } : dye(lifted(upper), avatar.tones[0]!),
-    lower: (trade && !suit) || (keep < 0.12 && !suit) || (keep < 0.25 && suit && !garish) ? { rgb: same(1), w: 1 } : dye(lifted(lower), avatar.tones[1]!),
+    lower: (trade && !suit) || ((keep < 0.12 && !suit) || (keep < 0.25 && suit && !garish)) && light(avatar.tones[1]!) < MUTED ? { rgb: same(1), w: 1 } : dye(lifted(lower), avatar.tones[1]!),
     hair: { rgb: linear(r.pick(avatar.role === 'elder' ? GREY : light(avatar.skin) < 0.2 ? HAIR.slice(0, BLACKEST) : HAIR)).map((v) => v / tress) as unknown as RGB, w: avatar.tress && (avatar.role === 'elder' || r.chance(0.7)) ? tress : 0 },
     coat: !look.rain.includes('clearCoat') ? { rgb: linear(r.pick(SHELL)), w: 1 } : r.chance(0.6) ? { rgb: linear(0xaeb1b4), w: r.range(0.1, 0.16) } : { rgb: linear(r.pick(PLASTIC)), w: r.range(0.26, 0.42) },
     gear: gearOf(look, r),
@@ -238,7 +267,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const top = coated && c.coat.w > 0.2 ? shade({ rgb: c.coat.rgb }) : shade(c.upper, avatar.tones[0]!);
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
-  const garment = coated ? 90 + Math.floor(look.length * 4) : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
+  const garment = coated ? 2000 + Math.floor(look.length * 4) * 16 + top : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
   // Something seldom seen, a uniform, a sweatshirt with its hood up, or a raincoat in a loud colour.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
   const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));
@@ -254,5 +283,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
     face: 1 + (((look.avatar * 4 + (coated ? 1 + Math.floor(look.length * 3) : 0)) * 16 + top) * 4 + (head === 1 || head === 2 ? head : 0)) * 16 + shade(c.lower, avatar.tones[1]!),
     // Everyday clothes are told apart by light and dark too, and light ones by their hue.
     shape: 1 + garment * 128 + back * 8 + head,
+    old: avatar.role === 'elder' ? 1 : 0,
+    bald: BALD.has(avatar.name) && !coated && (head < 1 || head > 2) ? 1 : 0,
   };
 }

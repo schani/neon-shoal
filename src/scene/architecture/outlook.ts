@@ -16,7 +16,7 @@ const [TREAD, OVERHEAD] = [0.16, 1.95];
 const ROSE = 12;
 const FREE = 4;
 /** A window worth looking out of: metres wide, its sill, not so low that legs would show, its head, how far before the glass there must be nothing, and how far the wall below stands out, to hide feet. */
-const WINDOW = { wide: 0.6, sill: [0.55, 1.35], head: 1.8, clear: 0.7, wall: 0.12 } as const;
+const WINDOW = { wide: 0.85, sill: [0.55, 1.35], head: 1.8, clear: 0.7, wall: 0.12 } as const;
 /** Smaller than this in square metres a floor is a ledge or a sill. */
 const LEDGE = 0.5;
 

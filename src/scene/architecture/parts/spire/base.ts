@@ -286,6 +286,7 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
       for (const s of [-0.75, 0, 0.75]) if (gx + s > x0 + 0.2 && gx + s < x1 - 0.2) w.box(gx + s - 0.09, 0.02, dz - 0.55, gx + s + 0.09, 0.98, dz + 0.55, 'b');
     }
   }
+  if (!upper) visitors(w, f, x0, x1, back + (doors ? Math.min(1.15, depth * 0.45) + 0.35 : depth * 0.42 + 0.5), z);
   // Glass front: uprights, a transom, two leaves with bar handles.
   const n = modules(x0, x1, doors ? 1.3 + 0.6 * f.d.b.rnd(160) : 0.9 + 1.8 * c.crnd(452));
   const door = doors ? n >> 1 : n;
@@ -321,6 +322,19 @@ const lobby = (doors: boolean): Build => (w, f, x0, x1, y1, z, upper) => {
   // Over the heads of those who work here, from the side of the street.
   w.light('spot', m, full - 0.1, z - 0.35, { color, power: tall ? 10000 : 3600, angle: 1, w: 0.4, shadow: 0.5, range: full + 2.5, dir: [0, -1, -0.45 * (3.4 / full)] });
 };
+
+/** Room for those who wait in a lobby between z0 and z1: one looks out at the street, two talk, one goes to the desk or the lifts. */
+function visitors(w: MeshWriter, { c }: Front, x0: number, x1: number, z0: number, z1: number): void {
+  if (z1 - z0 < 0.75) return;
+  const side = c.crnd(456) < 0.5 ? 0 : 1;
+  const X = (u: number) => x0 + (x1 - x0) * (side ? 1 - u : u);
+  w.anchor('hall', X(0.16), 0.02, z1 - 0.42, 0);
+  if (x1 - x0 < 2.4) return;
+  w.anchor('hall', X(0.5), 0.02, z0 + 0.36, Math.PI);
+  if (x1 - x0 < 3.4) return;
+  const z = (z0 + z1) / 2;
+  for (const s of [-1, 1]) w.anchor('hall', X(0.78) + 0.4 * s, 0.02, z, (-Math.PI / 2) * s);
+}
 
 /** Post beside the doors: names of the firms, an intercom, a camera on the frame above. */
 function stele(w: MeshWriter, f: Front, x: number, z: number): void {

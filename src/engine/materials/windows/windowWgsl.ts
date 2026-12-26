@@ -186,7 +186,7 @@ fn windowPane(f: Frag, e: Env, rooms: texture_2d_array<f32>, roomsS: sampler, pa
   c = mix(c, mean * 0.8, steam * 0.45);
 
   // Somebody at home, out of focus: against the light by night, a paler shape in the dark by day.
-  let someone = fract(g.z * 7.9 + h.w) > 0.7; let lodAt = max(log2(max(w.px * 270.0, 1e-3)), 0.0); let stand = vec2f(r.size.x * select(0.32 - 0.12 * g.x, 0.68 + 0.12 * g.x, r.lamp.x < r.size.x * 0.5), 0.0); let who = floor(g.x * 7.99);
+  let someone = fract(g.z * 7.9 + h.w) > mix(0.7, 0.5, e.night); let lodAt = max(log2(max(w.px * 270.0, 1e-3)), 0.0); let stand = vec2f(r.size.x * select(0.32 - 0.12 * g.x, 0.68 + 0.12 * g.x, r.lamp.x < r.size.x * 0.5), 0.0); let who = floor(g.x * 7.99);
   if (someone) {
     let z = 0.4 + 1.2 * g.w; let q = o + d * (z / d.z); let s = paneCard(panes, panesS, ${paneLayer('people')}, vec2f(4, 2), who, vec2f((q.x - stand.x) / 0.95 + 0.5, q.y / 1.9), lodAt + 1.7);
     c = c * (1.0 - 0.95 * s.a) + s.rgb * mean * 0.14; front = front * (1.0 - s.a) + s.rgb * 0.5 / (1.0 + z * z);

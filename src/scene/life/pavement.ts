@@ -9,13 +9,17 @@ interface Solid {
   r: number;
 }
 
-/** What somebody who stands does there. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, sill: 8 } as const;
+/** What somebody who stands does there; the last ones indoors. */
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, sill: 8, hall: 9, chat: 10 } as const;
+export const indoors = (pose: number): boolean => pose >= Pose.sill;
 
 /** Places to walk to that people know. */
 export const GOALS = 8;
 /** Metres between two places to stand, and to those of the cast. */
 const APART = 0.65;
+/** Share of the places by a wall where two talk, and metres between them. */
+const PAIRS = 0.3;
+const TALK = 0.8;
 /** Room a person takes when a street is packed, square metres. */
 const PACKED = 1.5;
 
@@ -220,7 +224,17 @@ export class Pavement {
 
       // Queues first: from the customer's place at a stall along its front.
       for (const spot of world.spotsAt.get(node) ?? []) {
-        if (spot.kind !== 'browse' || !r.chance(0.35 + busy * 0.4)) continue;
+        if (spot.kind !== 'browse') continue;
+        if (!r.chance(0.35 + busy * 0.4)) {
+          // Or customers side by side, who look at the same things.
+          for (const side of [-1, 1]) {
+            const by = side * r.range(0.72, 0.9);
+            const [x, z] = [spot.x + Math.cos(spot.yaw) * by - Math.sin(spot.yaw) * 0.1, spot.z - Math.sin(spot.yaw) * by - Math.cos(spot.yaw) * 0.1];
+            const cell = this.at(world.town, x, z);
+            if (cell >= 0 && r.chance(0.75) && open(cell, x, z)) add(cell, x, z, spot.yaw - side * r.range(0, 0.3), Pose.queue);
+          }
+          continue;
+        }
         const side = r.chance(0.5) ? 1 : -1;
         const [ax, az] = [Math.cos(spot.yaw) * side, -Math.sin(spot.yaw) * side];
         let ahead = -1;
@@ -242,15 +256,23 @@ export class Pavement {
         for (let i = 0; i < slots; i++) {
           if (!r.chance(wall ? 0.22 + busy * 0.4 : 0.35)) continue;
           const t = (i + r.range(0.3, 0.7)) / slots;
-          const leans = wall && r.chance(0.55);
+          const on = (o: number, inset: number): [number, number] => [this.sx[e]! + this.dx[e]! * (t + o) - this.nx[e]! * inset, this.sz[e]! + this.dz[e]! * (t + o) - this.nz[e]! * inset];
+          if (wall && r.chance(PAIRS)) {
+            // Two who talk, out of the way.
+            const two = [-1, 1].map((side) => [...on((side * TALK) / 2 / this.length[e]!, this.keep[e]! + 0.45), Math.atan2(-this.dx[e]! * side, -this.dz[e]! * side) + r.range(-0.3, 0.3)] as const);
+            if (two.some(([x, z]) => !open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1))) continue;
+            const mates = two.map(([x, z, yaw]) => add(s, x, z, yaw, Pose.talk));
+            for (const p of mates) this.posts[p]!.mates = mates;
+            continue;
+          }
+          const at = food && r.chance(0.5) ? Pose.eat : Pose.lean;
+          const leans = wall && (at === Pose.lean);
           const inset = this.keep[e]! + (leans ? 0.32 : wall ? r.range(0.34, 0.5) : 0.25);
-          const x = this.sx[e]! + this.dx[e]! * t - this.nx[e]! * inset;
-          const z = this.sz[e]! + this.dz[e]! * t - this.nz[e]! * inset;
+          const [x, z] = on(0, inset);
           if (!open(s, x, z) || doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1)) continue;
           // Backs to the wall, or faces to the water.
           const out = wall ? Math.atan2(-this.nx[e]!, -this.nz[e]!) : Math.atan2(this.nx[e]!, this.nz[e]!);
-          const at = food && r.chance(0.5) ? Pose.eat : r.chance(0.08) ? Pose.work : r.chance(0.4) ? Pose.phone : Pose.wait;
-          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), leans ? Pose.lean : wall ? at : Pose.watch);
+          add(s, x, z, leans ? out : out + r.range(-0.6, 0.6), wall ? (r.chance(0.06) ? Pose.work : at) : Pose.watch);
         }
       }
 

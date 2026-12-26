@@ -1,10 +1,10 @@
 import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
-import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, outfit } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, misplaced, outfit } from './cast';
 import type { Keys } from './lookalikes';
 import { fitting, hands, HELD_UP, type Manner, MANNERS, PUSHING, stanceOf, unlike } from './manners';
-import { Pose } from './pavement';
+import { indoors, Pose } from './pavement';
 import type { Tailor, Throng } from './throng';
 
 /** Clothes that change with the weather are looked at this many people a frame, for so many milliseconds at most. */
@@ -148,7 +148,7 @@ export class Wardrobe implements Tailor {
     const p = this.people[i]!;
     // Whoever has picked something up takes it along.
     if (p.pose === Pose.work && pose < 0) p.takes = p.did;
-    Object.assign(p, { pose, turn, x, z, rainy: p.rainy && pose !== Pose.sill });
+    Object.assign(p, { pose, turn, x, z, rainy: p.rainy && !indoors(pose) });
     this.clothe(i, p);
   }
 
@@ -190,10 +190,9 @@ export class Wardrobe implements Tailor {
   private suit(i: number, alone: boolean): number {
     const p = this.people[i];
     if (!p) return 0;
-    // At a window one is indoors.
-    const rain = raining() && p.pose !== Pose.sill;
-    // Hoods that are part of the body go with their owner.
-    if (alone && !rain && this.crowd.avatars[p.look.avatar]!.role === 'hooded' && this.throng.present(i)) {
+    const rain = raining() && !indoors(p.pose);
+    // Hoods and bare arms that are part of the body go with their owner.
+    if (alone && p.rainy !== rain && misplaced(this.crowd.avatars[p.look.avatar]!, p.look, rain, p.seed) && this.throng.present(i)) {
       this.throng.replace(i);
       return 1;
     }
@@ -229,8 +228,10 @@ export class Wardrobe implements Tailor {
     // Nobody sweeps in a suit.
     const at = pose === Pose.work && this.crowd.avatars[look.avatar]!.role === 'suit' ? Pose.wait : pose;
     const brolly = rainy && carriesBrolly(look);
-    const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, brolly);
-    return unlike(fits(at), turn, at === Pose.work || at === Pose.sill ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
+    // Nor in the rain.
+    const fits = (of: number): Manner[] => fitting(MANNERS[of]!, look.burden, brolly).filter((m) => !(rainy && m.right === Hold.broom));
+    const can = fits(at);
+    return unlike(can, turn, can.length && (at === Pose.work || at === Pose.sill) ? [] : fits(Pose.wait), (stance) => this.throng.alike.alone(i, stance, x, z), brolly);
   }
 
   private clip({ look, seed }: Person, act: Act, turn = 0): number {
@@ -267,7 +268,7 @@ export class Wardrobe implements Tailor {
       // What takes both hands is held on the way there too.
       moving: arms(act === 'jog' ? { ...going, right: Hold.free, left: Hold.free } : holds ? held : going),
       resting: arms(manner),
-      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers || pose === Pose.sill ? 1 : rainy ? 0.4 : 0,
+      leans: pose === Pose.lean, coat: wearing.includes('raincoat') ? 1 : 0, hunch: wet || covers || pose === Pose.sill ? 1 : rainy && !brolly ? 0.4 : 0,
       screen: holds === 'phone' ? (held.right === Hold.ear ? 0.1 : 1) : 0,
     };
     w.open[i] = brolly ? 1 : 0;

@@ -6,7 +6,7 @@ import { type Act, clipFor } from '../src/scene/life/acting';
 import { Hold } from '../src/engine/actors/people/poser';
 import { info, posed } from './posed';
 
-const STAYING: readonly Act[] = ['idle', 'talk', 'listen', 'laugh', 'think', 'sit', 'table', 'work', 'wave', 'crouch'];
+const STAYING: readonly Act[] = ['idle', 'talk', 'listen', 'laugh', 'sit', 'table', 'work', 'wave', 'crouch'];
 
 it('whoever stands or sits stays where they are', async () => {
   await MeshoptDecoder.ready;

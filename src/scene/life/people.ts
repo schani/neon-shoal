@@ -5,7 +5,7 @@ import { Aloft } from './aloft';
 import type { Helm } from './boats';
 import { type Cart, inWay, type Streets } from './carts';
 import type { Passage } from './ferry';
-import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, keysOf, type Look, outfit, type Part } from './cast';
+import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, hangs, keysOf, type Look, misplaced, outfit, type Part } from './cast';
 import { pastimes, rail } from './leisure';
 import type { Actor } from './life';
 import type { Folk } from '../voices';
@@ -262,7 +262,7 @@ export class People implements Streets {
   private bustle(tier: number, street: Pavement | null): number {
     if (this.world.rooms < HAMLET) return 0;
     const wish = street?.wish.reduce((a, b) => a + b, 0) ?? 0;
-    return Math.min(this.crowd.walkers.low, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.2 * G.rain.value)));
+    return Math.min(this.crowd.walkers.low, Math.round(Math.min(wish, this.world.rooms * PER_ROOM) * TIER_SHARE[tier]! * hourShare(G.hour.value) * (1 - 0.1 * G.rain.value)));
   }
 
   get street(): Pavement | null {
@@ -480,6 +480,14 @@ export class People implements Streets {
       this.enter(p);
     }
     for (const p of [...this.people]) if (stays(p) && !p.spot) this.remove(p);
+  }
+
+  /** Somebody dressed for the weather takes their place. */
+  private recast(p: Person): void {
+    const part = p.doing === 'guard' ? 'guard' : p.doing !== 'serve' ? 'walker' : p.spot?.kind === 'counter' ? 'cook' : 'vendor';
+    const { look, colours, body, seed, pace, flees } = this.make(p.node, this.rng.next(), part);
+    Object.assign(p, { look, colours, body, seed, pace, flees, worn: null });
+    this.dress(this.people.indexOf(p), p);
   }
 
   /** One for every manned boat and one for every passenger, one a frame. */
@@ -726,6 +734,7 @@ export class People implements Streets {
       const d = Math.sqrt((p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2);
       p.hidden = d > ABSENT && this.behind(p);
       const absent = p.hidden || (!p.helm && !view.sees(p.x, p.y + 1, p.z, 2));
+      if (absent && !(turn & 63) && !p.helm && !p.actor && misplaced(this.crowd.avatars[p.look.avatar]!, p.look, rain, 1)) this.recast(p);
       // Whoever sits where nobody looks hardly needs moving.
       if (absent && turn & 15 && p.settled && (p.doing === 'sit' || stays(p))) continue;
       const rare = absent && d > ABSENT ? 3 : d > DISTANT ? 1 : 0;

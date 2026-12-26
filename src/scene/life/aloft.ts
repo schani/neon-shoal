@@ -9,15 +9,15 @@ import type { Tailor } from './throng';
 import { damp, dist, facing } from './world';
 
 /** Rows of the walkers that are theirs, after everybody in the streets. */
-const ALOFT = 700;
-/** What share of the places of each kind is taken at the busiest hour: in a hamlet, and in a city. */
-const TAKEN = { roof: [0.4, 0.9], balcony: [0.8, 1], window: [0.5, 1] } as const;
+const ALOFT = 560;
+/** What share of the roofs, and of the other places, is taken at the busiest hour: in a hamlet, and in a city. */
+const TAKEN = { roof: [0.3, 0.22], balcony: [0.8, 1], window: [0.5, 1], hall: [0.6, 1] } as const;
 /** Rain sends most of them inside. */
-const WET = { roof: 0.3, balcony: 0.7, window: 1 } as const;
+const WET = { roof: 0.2, balcony: 0.7, window: 1, hall: 1 } as const;
 /** Rain that people dress for. */
 const WETS = 0.1;
 /** Fewest and most on a roof where there is anybody. */
-const PARTY = [2, 12] as const;
+const PARTY = [1, 3] as const;
 /** Friends stand this far apart. */
 const TALK = [0.7, 1.7] as const;
 /** Strangers looked at before one of them steps out. */
@@ -32,7 +32,9 @@ const PRIVACY = 16;
 const WAIT = 1.5;
 /** Metres they come up from below a roof, and out of a wall. */
 const DOWN = 1.9;
-const INDOORS = { balcony: 1.5, window: 0.8 } as const;
+const INDOORS = { balcony: 1.5, window: 0.8, hall: 0 } as const;
+/** Metres from anybody in a hall to the street before it, at most. */
+const GLASS = 4;
 /** Metres in one frame that make a cut. */
 const LEAP = 8;
 /** Metres around somebody in view, and around those who will be in a moment: with too few rows for everybody, those come first whom no building hides. */
@@ -55,6 +57,9 @@ interface Place {
   y: number;
   z: number;
   yaw: number;
+  /** Where one sees them, past the walls: before the glass of a hall. */
+  openX: number;
+  openZ: number;
   pose: number;
   /** How far the wall below a window stands out. */
   wall: number;
@@ -139,10 +144,16 @@ export class Aloft {
     const out: Place[] = [];
     const floors = new Map<string, Anchor[]>();
     const put = (a: Anchor, kind: Kind, turn: number, pose: number, yaw = facing(a.dx, a.dz)): number =>
-      out.push({ id: `${kind}:${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${Math.round(a.z * 10)}`, kind, x: a.x, y: a.y, z: a.z, yaw, pose, wall: a.size, quarter: roomStyle(town.rooms[a.part]!), turn, mates: [] }) - 1;
+      out.push({ id: `${kind}:${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${Math.round(a.z * 10)}`, kind, x: a.x, y: a.y, z: a.z, yaw, openX: a.x + (kind === 'hall' ? a.dx * GLASS : 0), openZ: a.z + (kind === 'hall' ? a.dz * GLASS : 0), pose, wall: a.size, quarter: roomStyle(town.rooms[a.part]!), turn, mates: [] }) - 1;
     let done = 0;
     for (const a of anchors) {
       if (++done % STRIDE === 0) yield;
+      if (a.kind === 'hall') {
+        const talks = Math.abs(a.size) < 2 && a.size !== 0;
+        const i = put(a, 'hall', hash(a.part, talks ? 9 : Math.round(a.x * 20), Math.round(a.y * 10)), talks ? Pose.chat : Pose.hall, facing(a.dx, a.dz) + a.size);
+        if (a.size < 0) [out[i]!.mates, out[i - 1]!.mates] = [[i - 1], [i]];
+        continue;
+      }
       if (a.kind !== 'window') {
         if (this.walled(a)) continue;
         const key = `${a.part}:${Math.round(a.y)}`;
@@ -175,7 +186,7 @@ export class Aloft {
         // Not with the nose to a wall.
         const beyond = town.grid.cellAt(a.x + a.dx * (a.size + 0.8), a.z + a.dz * (a.size + 0.8));
         const walled = kind === 'roof' && town.has(beyond, part % LEVELS);
-        put(a, kind, Math.min(1, turn + n * 0.04), a.kind === 'rail' && !walled ? Pose.watch : r < 0.7 ? Pose.wait : r < 0.9 ? Pose.phone : Pose.work, facing(a.dx, a.dz) + (walled ? Math.PI : 0) + (r - 0.75) * (a.kind === 'rail' ? 0 : 2));
+        put(a, kind, Math.min(1, turn + n * 0.04), a.kind === 'rail' && !walled ? Pose.watch : r < 0.35 ? Pose.wait : r < 0.6 ? Pose.phone : Pose.work, facing(a.dx, a.dz) + (walled ? Math.PI : 0) + (r - 0.75) * (a.kind === 'rail' ? 0 : 2));
         n++;
       }
     }
@@ -259,10 +270,10 @@ export class Aloft {
       this.wet = !this.wet;
       this.stale.fill(1);
     }
-    const shares = { roof: this.share('roof', busy, rain), balcony: this.share('balcony', busy, rain), window: this.share('window', busy, rain) };
+    const shares = { roof: this.share('roof', busy, rain), balcony: this.share('balcony', busy, rain), window: this.share('window', busy, rain), hall: this.share('hall', busy, rain) };
     if (cut) [this.turn, this.rest] = [0, places.length];
     if (!this.turn) this.short = places.reduce((n, p) => n + (p.turn < shares[p.kind] ? 1 : 0), 0) > ALOFT;
-    const near = (p: Place): boolean => !this.short || (view.sees(p.x, p.y + 1, p.z, SOON) && sight.clear(p.x, p.z, p.y + 2));
+    const near = (p: Place): boolean => !this.short || (view.sees(p.x, p.y + 1, p.z, SOON) && sight.clear(p.openX, p.openZ, p.y + 2));
     if (cut) for (let r = 0; r < ALOFT; r++) if (at[r]! >= 0 && !near(places[at[r]!]!)) this.empty(r);
     const until = this.clock() + BRIEF;
     for (let k = this.rest || Math.min(ROUND, places.length); k > 0 && (!this.rest || this.clock() < until); k--) {
@@ -295,7 +306,7 @@ export class Aloft {
       const [x, y, z] = [w.x[who]!, w.y[who]!, w.z[who]!];
       const shown = view.sees(x, y + 1, z, BODY);
       const due = (this.frame + r) % LOOKS[0] === 0;
-      if (cut || (shown && (this.frame + r) % (dist(x - eye.x, z - eye.z) > LOOKS[2] ? LOOKS[1] : LOOKS[0]) === 0)) this.clear[r] = sight.clear(places[i]!.x, places[i]!.z, places[i]!.y + 2) ? 1 : 0;
+      if (cut || (shown && (this.frame + r) % (dist(x - eye.x, z - eye.z) > LOOKS[2] ? LOOKS[1] : LOOKS[0]) === 0)) this.clear[r] = sight.clear(places[i]!.openX, places[i]!.openZ, places[i]!.y + 2) ? 1 : 0;
       w.seen[who] = this.clear[r] && shown && this.out[r]! > 0 ? 2 : 0;
       if (due && w.seen[who]) this.act(who, i, time, ease);
     }
