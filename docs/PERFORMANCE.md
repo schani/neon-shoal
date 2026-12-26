@@ -42,7 +42,7 @@ Milliseconds on the GPU, 'metropolis' at 21 h in a storm, M2 Max with nobody els
 
 Clouds are drawn in every other frame of a steady sky, except while two pictures cross over, so 40 frames catch more or less of them. Whoever walks pays 0.1 to 0.2 ms more for the lens and motion blur.
 
-What parts of the picture cost, each hidden and shown in turns (commit 573c4fb): people at most 0.23 ms, vehicles 0.18, the far shore, splashes and the floodlights on roofs less than the noise of 0.1.
+What parts of the picture cost, each hidden and shown in turns (commit 573c4fb): people at most 0.23 ms, vehicles 0.18, the far shore, splashes and the floodlights on roofs less than the noise of 0.1. The ferry of a new game takes 0.13 (commit b839f353).
 
 From afar most of the opaque pass is geometry: 1 ms for a million triangles, whatever the resolution.
 
@@ -50,17 +50,17 @@ What a smaller town does not make cheaper: fog, upscaling, lens and film (by pix
 
 Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. In play nothing is compiled.
 
-CPU: 6.1 to 7.0 ms a frame at High in the bench and 5.8 to 6.3 on the walks, where 4 are the aim, while other programs kept 9 to 11 of the 12 cores busy: too high by an unknown amount. three.js takes 2.6 to 3.1 (1 400 to 2 050 draws in about 45 passes), people 1.7 to 2.0, everything else about 1.5, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
+CPU: 5.1 to 6.2 ms a frame at High in the bench, 4.7 to 6.1 at Performance (commit b839f353), where 4 are the aim, while other programs kept 2 to 8 of the 12 cores busy: too high by an unknown amount. three.js takes 2.2 to 2.5 (1 400 to 2 000 draws in about 45 passes), people 1.3 to 2.0, everything else about 1.5, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
 
 Edits, 120 of them, one every fourth frame: the call takes 4 ms (p95 9), and 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 13, 22 with the rest of its frame: `Game.rehearse` runs most of its code behind the loading screen.
 
 The title does not hold full resolution at 1440p: 60 fps at scale 0.86. Its passes take 9.5 ms at 0.67, 12.2 at 0.85 and 13.9 at 1. In three runs one of the first 900 frames took more than 25 ms.
 
-A new game: 7.9 ms with 34 rooms, 7.6 with 71. Its ferry takes 0.3 to 0.4 in the opening view.
+A new game: 7.9 ms with 34 rooms, 7.6 with 71.
 
-Graphics memory: High 1 917 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 057. While pictures come in, compressing them takes another 17.
+Graphics memory: High 1 908 MB on a stormy night, about 25 more when sun or moon draw the shadows of whatever moves; Performance 1 048. While pictures come in, compressing them takes another 17.
 
-First street, 1440p High, on that busy processor: first picture after 6.9 s and 22.4 MB, everything within 15 m sharp after 11.0 s. The title opens after 7.3 s and 23.4 MB.
+First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'metropolis' after 5.5 s and 21 MB, the title after 6.3 to 7.1 s and 23.2 MB. The main thread is never idle until then: half of the time it draws rooms. In a street everything within 15 m was sharp 4 s after the first picture (commit 622ffca5).
 
 ## Rules that keep it fast
 
