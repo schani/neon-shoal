@@ -60,15 +60,15 @@ export class PropCull {
   }
 
   /** Fill the draw arguments for one view. */
-  run(renderer: WebGPURenderer, { camera, kind, zoom, ortho }: SceneView): void {
+  run(renderer: WebGPURenderer, { camera, kind, zoom, ortho, loose }: SceneView): void {
     const [coarser, least] = VIEWS[kind];
     this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), WebGPUCoordinateSystem);
     this.frustum.planes.forEach((p, i) => this.planes.array[i].set(p.normal.x, p.normal.y, p.normal.z, p.constant));
     this.eye.value.setFromMatrixPosition(camera.matrixWorld);
     this.zoom.value = zoom;
     this.ortho.value = ortho ? 1 : 0;
-    this.coarser.value = coarser;
-    this.least.value = least;
+    this.coarser.value = coarser * loose;
+    this.least.value = least * loose;
     this.args.needsUpdate = true;
     renderer.compute(this.kernel, Math.max(64, this.instances.high));
   }

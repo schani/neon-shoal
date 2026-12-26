@@ -1,4 +1,5 @@
 import { BoxGeometry, type BufferGeometry, InstancedBufferAttribute, Object3D } from 'three/webgpu';
+import { smooth } from './spectrum';
 
 /** Level of the old streets. */
 export const GROUND = -24;
@@ -24,11 +25,6 @@ interface Block {
   kind: number;
   seed: readonly [number, number];
 }
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Towers with setbacks, roof clutter and a few that fell, between streets on a grid, and an elevated road across them. */
 function layout(): Block[] {

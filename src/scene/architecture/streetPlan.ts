@@ -46,7 +46,7 @@ export const floorsAt = (town: Town, v: number): number =>
 /** Whether a room hangs low over a vertex, where no lamp post fits. */
 export const overhung = (town: Town, v: number): boolean => town.grid.vertCells[v]!.some((c) => town.has(c, 2) && !town.has(c, 1));
 
-export type Side = 'joined' | 'wall' | 'sea';
+type Side = 'joined' | 'wall' | 'sea';
 
 /** Foot of a building or edge of the quay near a cell. */
 interface Hard {
@@ -504,7 +504,7 @@ export class StreetPlan {
 }
 
 /** Something round that stands in the street; (dx, dz) leads past it, towards the lane. */
-export interface Block {
+interface Block {
   x: number;
   y: number;
   z: number;

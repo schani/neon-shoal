@@ -2,6 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { laundry } from './cloth';
 import { at } from './frames';
+import { slackAt } from './shapes';
 
 type V3 = readonly [number, number, number];
 
@@ -19,20 +20,16 @@ export function standpipe(w: MeshWriter, x: number, z: number, y0: number, y1: n
 }
 
 /** Waste branch from an opening's edge at (x, y) falling into a standpipe at px. */
-export function branch(w: MeshWriter, px: number, z: number, x: number, y: number, r: number, color: number, mat: MatId = Mat.plastic): void {
+export function branch(w: MeshWriter, px: number, z: number, x: number, y: number, r: number, color: number): void {
   const s = Math.sign(x - px);
   const far = Math.abs(x - px);
-  w.stream('detail').surface(mat, color, { wear: 0.8 });
+  w.stream('detail').surface(Mat.plastic, color, { wear: 0.8 });
   w.tube([[x, y, 0], [x, y, z * 0.7], [x - s * 0.03, y - 0.02, z], [x - s * far * 0.55, y - 0.05 - far * 0.08, z], [px + s * r * 1.5, y - 0.12 - far * 0.12, z], [px, y - 0.25 - far * 0.12, z]], r, 6);
 }
 
 /** Thin cable from a to b: 2 triangles a side, for bundles. */
 export function wire(w: MeshWriter, a: V3, b: V3, sag: number, r = 0.009, parts = 5): void {
-  const path = Array.from({ length: parts + 1 }, (_, i): V3 => {
-    const t = i / parts;
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
-  });
-  w.tube(path, r, 3);
+  w.tube(Array.from({ length: parts + 1 }, (_, i) => slackAt(a, b, sag, i / parts)), r, 3);
 }
 
 /** Bundle of telephone and power cables slung from clip to clip along a wall. */

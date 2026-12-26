@@ -36,7 +36,7 @@ const blur = (src, w, h, sigma) => {
 };
 
 /** Shrink to `scale` pixels a metre by averaging. */
-export function shrink({ data, width, height, scale }, to) {
+function shrink({ data, width, height, scale }, to) {
   const k = scale / to;
   if (k <= 1.01) return { data, width, height, scale };
   const [w, h] = [Math.max(1, Math.floor(width / k)), Math.max(1, Math.floor(height / k))];

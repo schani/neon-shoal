@@ -268,7 +268,7 @@ function ledge(w: MeshWriter, { c, k }: Job, f: Tall): void {
 }
 
 /** Long trough under a row of windows, on brackets, with the pipe that waters it. */
-function bedOnWall(w: MeshWriter, { c, s, lush }: Job, f: Tall): void {
+function bedOnWall(w: MeshWriter, { s, lush }: Job, f: Tall): void {
   const low = Math.min(1.1, ...s.openings.filter((o) => o.x0 < f.x1 && o.x1 > f.x0 && !o.z).map((o) => o.y0)) - 0.05;
   if (low < 0.4) return;
   trough(w, f.x0, f.x1, low, 0.05, f.r(101), Math.max(0.35, lush((f.x0 + f.x1) / 2)));

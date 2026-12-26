@@ -1,6 +1,6 @@
 import { blocked, DECK_Y, FLOOR_H, type Formation, type FormationKind, groundAt, levelTop, type Town } from '../model';
 
-export interface Spot {
+interface Spot {
   x: number;
   y: number;
   z: number;

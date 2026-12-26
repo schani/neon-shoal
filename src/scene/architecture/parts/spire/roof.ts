@@ -22,9 +22,9 @@ export function crownForm(town: Town, cell: number, level: number): Form {
   return form === 'ridge' && floors < 7 ? 'teeth' : form;
 }
 
-/** Glass lit from within, copper gone green, or the metal of the walls. */
-function laidOn(d: Design, k: Look): Laid {
-  const r = d.b.rnd(166);
+/** Glass lit from within, as on most towers, copper gone green, or the metal of the walls. */
+function laidOn(d: Design, k: Look, floors: number): Laid {
+  const r = d.b.rnd(166) * (floors < 7 ? 1 : 0.7);
   if (r < 0.5) return { as: 'ribbed', mat: Mat.glassFrosted, color: white(d), glow: 0.16 + 0.12 * d.b.rnd(167) };
   if (r < 0.62) return { as: 'ribbed', mat: Mat.glassFrosted, color: k.glass };
   return { as: 'ribbed', mat: Mat.metal, color: r < 0.8 ? 0x5f8573 : k.metal };
@@ -38,7 +38,7 @@ export function roof(w: MeshWriter, c: RoofCtx): void {
   const form = c.headroom > 12 ? crownForm(c.town, c.cell, c.level) : 'flat';
   if (form !== 'flat') {
     const [low, rise] = [screenHeight(c, c.cell, t) - 0.2, (t.floors >= 7 ? 2 : 1.2) * (1 + t.design!.b.rnd(165)) * (form === 'slope' ? 1 : 0.62)];
-    const deck = houseRoof(w, c, form, { wall: { mat: k.plane, color: k.planeColor, wear: 0.5 }, slab: k.color, paint: k.metal, frame: 0x3a3f42, laid: laidOn(t.design!, k), within: { low, rise }, joins: (n) => crownForm(c.town, n, c.level) === form });
+    const deck = houseRoof(w, c, form, { wall: { mat: k.plane, color: k.planeColor, wear: 0.5 }, slab: k.color, paint: k.metal, frame: 0x3a3f42, laid: laidOn(t.design!, k, t.floors), within: { low, rise }, joins: (n) => crownForm(c.town, n, c.level) === form });
     const { hx } = centreFrame(w, c.foot, c.y);
     if (t.floors >= 8 && leads(c)) aerial(w, c, k, hx * 0.3, deck ? deck.y - c.y : low + rise * 0.7, t.floors, t.design!.b.rnd(164));
     return;

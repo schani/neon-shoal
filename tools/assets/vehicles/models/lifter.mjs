@@ -1,10 +1,10 @@
 /** Cargo lifter: a cab on a box girder, four ducted rotors on booms, a freight container slung underneath. Ten metres. */
 import { ART } from '../art.mjs';
-import { aim, lathe, move, spin, tube } from '../forms.mjs';
+import { aim, lathe, move, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
 import { fan, jet, people, rail, seat } from '../parts.mjs';
-import { above, ahead, below, box, join, limb, plane, prism, ring, rod, sheet, slab, within } from '../sdf.mjs';
+import { above, ahead, box, join, limb, plane, prism, ring, rod, sheet, slab, within } from '../sdf.mjs';
 import { containers } from './container.mjs';
 
 export function lifter(quick = 1) {

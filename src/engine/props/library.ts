@@ -51,7 +51,7 @@ export const NAMES = Object.keys(CATALOG) as PropName[];
 export const MODEL_ID = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<PropName, number>;
 
 /** One indexed draw: a level of one stream of one model. */
-export interface Draw {
+interface Draw {
   model: number;
   first: number;
   count: number;

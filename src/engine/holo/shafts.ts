@@ -1,13 +1,12 @@
 import { AdditiveBlending, BackSide, Color, CylinderGeometry, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instanceIndex, Loop, positionLocal, positionView, positionWorld, screenCoordinate, select, smoothstep, uniform, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instanceIndex, Loop, positionLocal, positionView, positionWorld, screenCoordinate, select, smoothstep, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import { G } from '../globals';
-import type { N } from '../nodes';
+import { type N, u } from '../nodes';
 import { tile } from '../sky/noise';
 import type { FigureSpec } from './figure';
 import { airBehind, depthFade } from './hologram';
 
 const F = Fn as N;
-const u = (v: unknown): N => (uniform as N)(v);
 /** Radius of a lens, metres. */
 const LENS = 0.16;
 const STEPS = 5;

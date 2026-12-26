@@ -1,12 +1,12 @@
 import { CustomBlending, type MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type StorageInstancedBufferAttribute } from 'three/webgpu';
 import {
-  attribute, bool, cameraPosition, cameraWorldMatrix, cos, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
+  attribute, bool, cameraPosition, cos, cross, float, Fn, If, instanceIndex, interleavedGradientNoise, mix, normalGeometry, normalLocal, normalWorldGeometry, output, positionGeometry,
   positionPrevious, positionView, positionWorld, property, screenCoordinate, sin, smoothstep, storage, texture, uint, uniform, unpackUnorm4x8, uv, vec2, vec3, vec4, wgslFn,
 } from 'three/tsl';
 import type { Fog } from '../../fog/fog';
 import type { RadianceVolume } from '../../gi/radianceVolume';
 import { G } from '../../globals';
-import type { N } from '../../nodes';
+import { type N, toWorld } from '../../nodes';
 import type { TextureArray } from '../../textures/textureArray';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
 import { CHANNELS, EYE, HEAD, type Poser, Socket } from './poser';
@@ -61,7 +61,7 @@ export interface PeopleBuffers {
 const read = (a: StorageInstancedBufferAttribute, type = 'vec4'): N => (storage(a, type as 'vec4') as N).toReadOnly();
 
 /** Vertex side: who is drawn, and their skin in the world. */
-export class Wearer {
+class Wearer {
   readonly cast: N;
   readonly who: N;
   /** Slot they are posed in. */
@@ -208,10 +208,9 @@ const rand = (p: N): N => sin(p.dot(vec2(127.1, 311.7))).mul(43758.5453).fract()
 /** Directions along which a flat coordinate grows over the surface, square to each other and to the smooth normal, or relief would show every triangle. */
 export function frame(q: N): { across: N; down: N } {
   const n: N = normalWorldGeometry;
-  const turn = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;
   const unit = (v: N): N => v.div(v.length().max(1e-12));
-  const px: N = turn((positionView as N).dFdx()).toVar();
-  const py: N = turn((positionView as N).dFdy()).toVar();
+  const px: N = toWorld((positionView as N).dFdx()).toVar();
+  const py: N = toWorld((positionView as N).dFdy()).toVar();
   const dx: N = q.dFdx().toVar();
   const dy: N = q.dFdy().toVar();
   const flip: N = dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).sign();
@@ -577,7 +576,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const eye: N = is(Region.eye);
       const lid: N = smoothstep(0.05, 0.75, shade);
       rough.assign(eye.select(float(0.09), rough));
-      albedo.assign(eye.select(albedo.mul(mix(float(0.7), float(1.7), luma(albedo).smoothstep(0.1, 0.22))).mul(lid.mul(0.35).add(0.65)), albedo));
+      albedo.assign(eye.select(albedo.mul(mix(float(0.7), float(1.3), luma(albedo).smoothstep(0.1, 0.22))).mul(lid.mul(0.35).add(0.65)), albedo));
       // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
       body.flesh.assign(eye.select(vec3(0.02, 0, 0), body.flesh));
       s.ao.assign(eye.select(lid.mul(0.4).add(0.6), s.ao));
@@ -586,8 +585,8 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       });
       // Between the lips it is dark red.
       const mouth: N = is(Region.mouth);
-      albedo.assign(mouth.select(albedo.mul(0.6).max(vec3(0.07, 0.022, 0.018)), albedo));
-      s.ao.assign(mouth.select(s.ao.max(0.4), s.ao));
+      albedo.assign(mouth.select(albedo.mul(0.6).max(vec3(0.15, 0.05, 0.042)), albedo));
+      s.ao.assign(mouth.select(s.ao.max(0.6), s.ao));
     });
 
     // The phone lights whoever reads it.

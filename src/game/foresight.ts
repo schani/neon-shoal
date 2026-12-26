@@ -12,7 +12,7 @@ export interface Trial {
 }
 
 /** What the next edit would lead to. */
-export interface Outcome {
+interface Outcome {
   town: Town;
   formations: readonly Formation[];
   /** The formation it would add, if any. */

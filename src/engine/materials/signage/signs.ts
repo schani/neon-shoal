@@ -5,7 +5,7 @@ import { SIGN_LIGHT } from './signLight';
 import { SIGN_SHAPES, type SignKind, type SignShape, SIGNS, type SignTag } from './signList';
 import { curtain, type Letter, type SetShape, typeset } from './typeset';
 
-export type { SignKind, SignShape, SignTag } from './signList';
+export type { SignShape, SignTag } from './signList';
 export { type SetShape, STEPS } from './typeset';
 
 /** One sign in the texture arrays. */

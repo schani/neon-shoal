@@ -77,12 +77,11 @@ export function pier(w: MeshWriter, p: Panel, right: boolean, width: number, o: 
 interface BeltOptions extends SweepOptions {
   under?: boolean;
   over?: boolean;
-  bevel?: number;
 }
 
 /** Level member along the whole wall and round its corners, standing out from z0 to z1. */
-export function belt(w: MeshWriter, p: Panel, y0: number, y1: number, z0: number, z1: number, { under = true, over = true, bevel = 0.03, ...o }: BeltOptions = {}): void {
-  const front: [number, number][] = bevel ? [[y0, z1 - bevel], [y0 + bevel, z1], [y1 - bevel, z1], [y1, z1 - bevel]] : [[y0, z1], [y1, z1]];
+export function belt(w: MeshWriter, p: Panel, y0: number, y1: number, z0: number, z1: number, { under = true, over = true, ...o }: BeltOptions = {}): void {
+  const front: [number, number][] = [[y0, z1 - 0.03], [y0 + 0.03, z1], [y1 - 0.03, z1], [y1, z1 - 0.03]];
   sweep(w, p, [...(under ? [[y0, z0] as const] : []), ...front, ...(over ? [[y1, z0] as const] : [])], o);
 }
 

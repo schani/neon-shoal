@@ -46,8 +46,11 @@ describe('above the streets', () => {
     G.hour.value = hour;
     sim.life.setTier(3);
     sim.run(20, () => {}, 0.1);
-    const roofs = new Set(taken().filter((p) => p.kind === 'roof').map((p) => grid.cellAt(p.x, p.z)));
-    expect(roofs.size).toBeGreaterThan([...Array(grid.cellCount).keys()].filter((c) => sim.town.top(c) > 0).length / 5);
+    const roofs = (of: Place[]) => new Set(of.filter((p) => p.kind === 'roof').map((p) => grid.cellAt(p.x, p.z))).size;
+    // Nobody stands on a slope.
+    const flat = roofs(aloft.places);
+    expect(flat).toBeGreaterThan(60);
+    expect(roofs(taken())).toBeGreaterThan(flat / 5);
     for (const kind of ['balcony', 'window']) expect(taken().filter((p) => p.kind === kind).length).toBeGreaterThan(5);
   });
 

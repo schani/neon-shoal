@@ -2,7 +2,7 @@ import type { ExternalTexture, WebGPURenderer } from 'three/webgpu';
 import { TextureArray } from '../textures/textureArray';
 
 /** What a leaf card shows. cluster: a ragged bush. grass: blades or reeds from the stem edge. frond: one leaf along v. blossom: creepers from v = 0, some in flower. */
-export const LEAF_KINDS = ['cluster', 'grass', 'frond', 'blossom'] as const;
+const LEAF_KINDS = ['cluster', 'grass', 'frond', 'blossom'] as const;
 export type LeafKind = (typeof LEAF_KINDS)[number];
 
 /** `seed` for Mat.leaf: the kind sits in the quarter, `rnd` (0..1) picks the species and its variation. */

@@ -151,7 +151,7 @@ export function typeset(shape: SetShape, n: number, wish: Wanted = {}): Setting 
     const m = 0.05 + 0.05 * r(7);
     const rule = flat && r(8) < 0.4 ? 0.018 : 0;
     const [l, k] = [m + rule * 2, 1 - 2 * (m + rule * 2)];
-    const rows: { h: number; draw?: (y0: number, y1: number) => void; swap?: boolean }[] = [{ h: 0.07 }];
+    const rows: { h: number; draw?: (y0: number, y1: number) => void }[] = [{ h: 0.07 }];
     const strip = (i: number, swap: boolean) => rows.push({ h: k / 4, draw: (y0, y1) => put([l, y0, l + k, y1], print(i), swap, false, small) });
     if (r(9) < 0.35) rows.push({ h: k * 0.9, draw: (y0, y1) => (plain([l, y0, l + k * 0.05, y1]), put([l + k * 0.05, y0, l + k * 0.95, y1], emblem), plain([l + k * 0.95, y0, l + k, y1])) }, { h: 0.06 });
     else if (r(9) < 0.6) strip(10, flat && r(11) < 0.5), rows.push({ h: 0.05 });

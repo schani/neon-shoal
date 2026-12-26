@@ -2,7 +2,7 @@ import { Color, MathUtils, Vector3 } from 'three/webgpu';
 import { G } from './globals';
 import { SKY } from './sky/skyState';
 
-export const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
+const WEATHERS = ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
 interface Key {
@@ -66,7 +66,7 @@ const MOODS: Record<Weather, Mood> = {
 };
 
 /** Black-body colour in linear RGB, normalised to its brightest channel. */
-export function kelvin(k: number, out: Color): Color {
+function kelvin(k: number, out: Color): Color {
   const t = MathUtils.clamp(k, 1000, 15000) / 100;
   const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -0.1332;
   const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755;

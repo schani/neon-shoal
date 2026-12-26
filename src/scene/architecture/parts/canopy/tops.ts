@@ -1,85 +1,97 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
+import type { Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { choose, type Choices, cover, insetBy, type Landmark, landmarkAt, pushed, sheets, shade, thinWall, wallUnder } from '../common';
+import { axisOf, type Building, cover, type Deck, edgeOut, type Form, houseRoof, type HouseLook, insetBy, type Laid, landmarkAt, measures, mixColor, pitchOf, pushed, shade, sheets, thinWall } from '../common';
 import { glazing } from './glass';
-import { concrete, type Kind, lampOf, type Look, rust } from './look';
-import { cascade, green, hedgeRow } from './plants';
+import { GREENHOUSE } from './greenhouses';
+import { concrete, DARK, lampOf, type Look, rust } from './look';
+import { cascade, creeper, green, hedgeRow } from './plants';
 
-/** An open roof; one with a stair head; a storey of sheet and boards; a tin or tiled roof; a row of skylights; a storey that never got its walls. */
-export type Top = 'flat' | 'stairs' | 'shack' | 'tin' | 'teeth' | 'bare';
+/** A roof of one form for the whole house, a storey of sheet and boards on it, one that never got its walls, or a greenhouse. */
+type Top = Form | 'shack' | 'bare' | 'greenhouse';
 
-const TOPS: Readonly<Record<Kind, Choices<Top>>> = {
-  gallery: [['flat', 3], ['shack', 3], ['stairs', 1], ['tin', 1.6]],
-  glass: [['teeth', 3], ['flat', 3], ['stairs', 1]],
-  grid: [['flat', 3], ['stairs', 2], ['tin', 1], ['bare', 1]],
-  panels: [['teeth', 3], ['stairs', 1.4], ['tin', 2], ['flat', 2.4]],
-  loggia: [['flat', 4], ['tin', 2.4], ['shack', 1.6], ['stairs', 0.8]],
-  ribbon: [['teeth', 4], ['flat', 3.4], ['stairs', 1]],
-  frame: [['bare', 4], ['shack', 3], ['flat', 1.6], ['stairs', 0.8]],
-  boxes: [['shack', 4], ['tin', 2], ['flat', 2]],
-};
-const TIN: readonly (readonly [MatId, number])[] = [[Mat.rustCorrugated, 0xffffff], [Mat.corrugated, 0x86857a], [Mat.boxProfile, 0x6f7a70], [Mat.clayTile, 0x86654f], [Mat.rustCorrugated, 0xd8cfc4]];
-
-/** Rows of skylights are not seen side by side. */
-const TEETH: Landmark = { name: 'teeth', kinds: 3, apart: 70 };
-
-/** What stands on this part of the roof. Anything as large as the roof itself leaves the walls and doors of taller neighbours alone. */
-export function topOf(c: RoofCtx, k: Look): Top {
-  if (c.reserved || c.headroom < 6.5) return 'flat';
-  const top = choose(TOPS[k.kind], c.crnd(170), ...(landmarkAt(c.town.grid, c.cell, TEETH) < 0 ? ['teeth'] : []));
-  return c.edges.includes('abuts') && top !== 'stairs' ? 'flat' : top;
+/** Dealt to the houses; those that touch get different ones. */
+const TOPS: readonly Exclude<Top, 'greenhouse'>[] = ['flat', 'teeth', 'steps', 'shack', 'flat', 'barrel', 'ridge', 'flat', 'bare', 'steps', 'slope', 'flat'];
+const glazed = (town: Town, cell: number): boolean => landmarkAt(town.grid, cell, GREENHOUSE) >= 0;
+export const topOf = (town: Town, cell: number, b: Building): Top => (glazed(town, cell) ? 'greenhouse' : TOPS[b.family(TOPS.length)]!);
+const isForm = (top: Top): top is Form => top !== 'shack' && top !== 'bare' && top !== 'greenhouse';
+/** Height of its slopes above the walls. */
+export function canopyPitch(town: Town, cell: number, b: Building): number {
+  const top = topOf(town, cell, b);
+  return isForm(top) ? pitchOf(b, top) : 0;
 }
 
-/** Draws it. Gives the edges where it takes the place of the parapet. */
-export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Top): number[] {
-  const r = (n: number) => c.crnd(180 + n);
-  const free = (e: number) => c.edges[e] === 'open';
-  if (top === 'bare') return bare(w, c, k, r), [];
-  // A shack leaves some of the roof free, the others take all of it.
-  const back = [0, 1, 2, 3].map((e) => (top === 'shack' && free(e) && c.frnd(e, 171) < 0.45 ? 0.9 + 0.9 * c.frnd(e, 172) : 0));
-  if (back.filter(Boolean).length > 2) back[back.findIndex(Boolean)] = 0;
-  const all = [0, 1, 2, 3];
-  const turn = Math.floor(4 * r(0));
-  const shape = { foot: insetBy(c.foot, (e) => back[e]!), y: c.y, turn, free: (e: number) => free(e) || back[e]! > 0 };
-  const flush = all.filter((e) => !back[e]);
-  if (top === 'teeth') {
-    const lamp = r(1) < 0.88 ? lampOf(k, r(2)) : null;
-    const pane = 0.5 + 0.35 * r(3);
-    const skin = TIN[Math.floor(3 * r(4))]!;
-    const glass = (l: number, y0: number, y1: number) => glazing(w, 0.02, y0, l - 0.02, y1 - 0.05, { lamp, rnd: (i) => r(200 + (i % 60)), broken: 0.12, pane, sort: r(12) });
-    const low = 0.3 + 0.5 * r(5);
-    cover(w, {
-      ...shape, form: 'teeth', low, rise: 0.9 + 0.5 * r(6), over: 0.14,
-      draw: {
-        slope: (...q) => sheets(w, skin, (n) => r(300 + n), q),
-        light: glass,
-        wall: (e, l, line) => {
-          w.stream('core').surface(k.infill, k.infillColor, { wear: 0.95 });
-          if (e !== turn) return wallUnder(w, line);
-          wallUnder(w, [[0, low], [l, low]]);
-          glass(l, low, line[0]![1]);
-        },
-      },
-    }, r(7) < 0.5 ? 2 : 3);
-  } else {
-    const shack = top === 'shack';
-    const skin = TIN[Math.floor((shack ? 3 : 5) * r(4))]!;
-    const walls = shack ? ([[k.cladding, k.claddingColor], [Mat.rustCorrugated, 0xffffff], [Mat.plywood, 0x857862], [Mat.brick, 0x86695a], [k.other, k.otherColor]] as const)[Math.floor(5 * r(8))]! : ([k.infill, k.infillColor] as const);
-    const door = back.findIndex(Boolean);
-    cover(w, {
-      ...shape, form: r(9) < (shack ? 0.75 : 0.4) ? 'slope' : 'ridge', low: shack ? 1.95 + 0.5 * r(5) : 0.12 + 0.3 * r(5), rise: shack ? 0.35 + 0.6 * r(6) : 0.8 + 0.8 * r(6), over: 0.22 + 0.22 * r(10),
-      draw: {
-        slope: (...q) => sheets(w, skin, (n) => r(300 + n), q, skin[0] === Mat.clayTile),
-        light: () => {},
-        wall: (e, l, line) => {
-          if (shack) return thinWall(w, walls, (n) => c.frnd(e, 180 + n), l, line, { paint: shade(k.paint, -0.1), door: e === (door < 0 ? (turn + 1) % 4 : door) });
-          w.stream('core').surface(walls[0], walls[1], { wear: 0.95 });
-          wallUnder(w, line);
-        },
-      },
-    });
+const TIN: readonly (readonly [MatId, number])[] = [[Mat.rustCorrugated, 0xffffff], [Mat.corrugated, 0x86857a], [Mat.boxProfile, 0x6f7a70], [Mat.rustCorrugated, 0xd8cfc4]];
+/** What burns under the glass of a roof. */
+const lampFor = (k: Look): number | null => (k.rnd(176) < 0.88 ? lampOf(k, k.rnd(177)) : null);
+function laidOn(k: Look, top: Form): Laid {
+  const t = k.rnd(174);
+  // Vaults are palm houses, dim under their dirt, or mossed shells.
+  if (top === 'barrel' && t < 0.4) return { as: 'ribbed', mat: Mat.glasshouse, color: mixColor(lampFor(k) ?? DARK, DARK, 0.4), glow: lampFor(k) === null ? 0 : 0.1 };
+  if (top === 'barrel' && t < 0.75) return { as: 'cast', mat: Mat.mossConcrete, color: 0x84867a };
+  if (top === 'ridge' && t < 0.5) return { as: 'tile', mat: Mat.clayTile, color: t < 0.25 ? 0x86654f : 0x6f6a5e };
+  const [mat, color] = TIN[Math.floor(k.rnd(175) * TIN.length)]!;
+  return { as: 'sheet', mat, color };
+}
+
+/** What stands on the roof. Gives where more may stand on top of it. */
+export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Exclude<Top, 'greenhouse'>): Deck | null {
+  const look: HouseLook = {
+    wall: { mat: k.infill, color: k.infillColor, wear: 0.95 }, slab: k.frameColor, paint: shade(k.paint, -0.1), frame: k.sash, laid: laidOn(k, isForm(top) ? top : 'slope'),
+    joins: (cell) => !glazed(c.town, cell),
+    panes(l, y0, y1) {
+      const r = (n: number) => c.crnd(180 + n);
+      glazing(w, 0.02, y0, l - 0.02, y1, { lamp: lampFor(k), rnd: (i) => r(20 + (i % 60)), broken: 0.12, pane: 0.5 + 0.35 * k.rnd(178), sort: k.rnd(179) });
+    },
+  };
+  if (isForm(top)) {
+    const deck = houseRoof(w, c, top, look);
+    if (top === 'slope' || top === 'ridge') overgrown(w, c, k, top);
+    return deck;
   }
-  return flush;
+  if (top === 'bare') bare(w, c, k, (n) => c.crnd(180 + n));
+  else shack(w, c, k, look);
+  return null;
+}
+
+/** Creepers that came up over the eaves, thickest where they did. */
+function overgrown(w: MeshWriter, c: RoofCtx, k: Look, top: 'slope' | 'ridge'): void {
+  const turn = axisOf(c.town, c.cell, c.building);
+  const { low, rise } = measures(c.building, top);
+  for (const e of top === 'slope' ? [(turn + 2) % 4] : [turn, (turn + 2) % 4]) {
+    const r = (n: number) => c.frnd(e, 190 + n);
+    if (r(0) > 1.1 * k.grown) continue;
+    const mid = (i: number) => [0, 1].map((a) => (c.foot[(i % 4) * 2 + a]! + c.foot[((i + 1) % 4) * 2 + a]!) / 2) as [number, number];
+    const [[ax, az], [bx, bz]] = [mid(e), mid(e + 2)];
+    const run = Math.hypot(ax - bx, az - bz) / (top === 'ridge' ? 2 : 1);
+    const wide = edgeOut(w, c.foot, e, c.y);
+    const high = Math.hypot(run, rise);
+    const [root, far] = [wide * r(1), 0.6 + 0.9 * r(2)];
+    w.push().translate(0, low, 0).rotate('x', -Math.atan2(run, rise));
+    creeper(w, wide, high, {
+      cover: (x, y) => Math.min(1, 1.1 * far * k.grown + 0.3 - Math.abs(x - root) / wide - (0.8 * y) / high + 0.25 * Math.sin(x * 2.3 + r(3) * 9) * Math.sin(y * 1.9 + r(4) * 9)),
+      dead: () => 0.12, swell: (x, y) => 0.45 + 0.4 * Math.sin(x * 2.1 + y * 1.4 + r(5) * 20), front: () => 0.04, clear: [],
+    }, r(6), k.rnd(140));
+    w.pop();
+  }
+}
+
+/** Storey of sheet and boards, all over the house but for a way round it here and there and along taller walls. */
+function shack(w: MeshWriter, c: RoofCtx, k: Look, look: HouseLook): void {
+  const r = (n: number) => k.rnd(180 + n);
+  const back = [0, 1, 2, 3].map((e) => (c.edges[e] === 'abuts' ? 0.95 : c.edges[e] === 'open' && c.frnd(e, 171) < 0.45 ? 0.9 + 0.9 * c.frnd(e, 172) : 0));
+  const turn = axisOf(c.town, c.cell, c.building);
+  const door = back.findIndex(Boolean);
+  const walls = ([[k.cladding, k.claddingColor], [Mat.rustCorrugated, 0xffffff], [Mat.plywood, 0x857862], [Mat.brick, 0x86695a], [k.other, k.otherColor]] as const)[Math.floor(5 * r(8))]!;
+  cover(w, {
+    foot: insetBy(c.foot, (e) => back[e]!), y: c.y, turn, free: (e) => c.edges[e] === 'open' || back[e]! > 0,
+    form: r(9) < 0.7 ? 'slope' : 'ridge', low: 1.95 + 0.5 * r(5), rise: 0.35 + 0.6 * r(6), over: 0.22 + 0.22 * r(10),
+    draw: {
+      slope: (...q) => sheets(w, [look.laid.mat, look.laid.color], (n) => c.crnd(300 + n), q),
+      light: () => {},
+      wall: (e, l, line) => thinWall(w, walls, (n) => c.frnd(e, 180 + n), l, line, { paint: look.paint, door: e === (door < 0 ? (turn + 1) % 4 : door) }),
+    },
+  });
 }
 
 /** Columns and beams of a storey nobody finished, overgrown from the beds under it. */

@@ -1,6 +1,6 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y } from '../../../../model';
-import type { DeckCtx, QuayCtx, UnderCtx } from '../../context';
+import type { DeckCtx, UnderCtx, WallCtx } from '../../context';
 import { area } from '../../floor';
 import { bend, edgeOut, FLUORESCENT, gate, type Paving, shade, standardQuay, streetDeck, underside } from '../common';
 import { concrete, lookFor } from './look';
@@ -90,7 +90,7 @@ function treePit(w: MeshWriter, c: DeckCtx, s: number, tall: number): void {
 }
 
 /** Wet leaves lying on the ground. */
-export function litter(w: MeshWriter, x: number, z: number, r: number, seed: number): void {
+function litter(w: MeshWriter, x: number, z: number, r: number, seed: number): void {
   w.stream('foliage');
   const tones = [0x8a7a42, 0x6f7a48, 0x7a5f3a] as const;
   for (let i = 0; i < 4; i++) {
@@ -106,7 +106,7 @@ export function litter(w: MeshWriter, x: number, z: number, r: number, seed: num
 }
 
 /** Harbour wall with whatever hangs from its coping. */
-export function quay(w: MeshWriter, c: QuayCtx): void {
+export function quay(w: MeshWriter, c: WallCtx): void {
   standardQuay(w, c, { builds: ['cast', 'timber', 'brick', 'granite'], wall: 0x75776b, coping: 0x85867a });
   const e = c.wall.edge;
   if (c.frnd(e, 51) < 0.6) vineCurtain(w, c.w * 0.5 * c.frnd(e, 52), c.h - 0.05, 0.14, c.w * 0.45, 2.2, c.frnd(e, 53), green(c.crnd(7)));

@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoomCtx } from '../../context';
-import { mixColor, shade } from '../common';
+import { mixColor, pick, shade } from '../common';
 
 export type Rail = 'panel' | 'bars' | 'sheet' | 'wired' | 'timber';
 
@@ -56,12 +56,11 @@ const SASHES = [0x7d7a6e, 0x5a5348, 0x4d5a4c, 0x8f8a7c, 0x3c3f3c] as const;
 
 export function lookFor(c: RoomCtx): Look {
   const { rnd, family } = c.building;
-  const pick = <T>(a: readonly T[], salt: number): T => a[Math.floor(rnd(salt) * a.length)]!;
-  const [frame, frameColor] = pick(FRAMES, 101);
-  const infill = pick(INFILLS, 102);
-  const other = pick(INFILLS.filter((m) => m !== infill), 103);
-  const [cladding, claddingColor] = pick(CLADDINGS, 104);
-  const [foot, footColor] = pick(FOOTS, 115);
+  const [frame, frameColor] = pick(FRAMES, rnd(101));
+  const infill = pick(INFILLS, rnd(102));
+  const other = pick(INFILLS.filter((m) => m !== infill), rnd(103));
+  const [cladding, claddingColor] = pick(CLADDINGS, rnd(104));
+  const [foot, footColor] = pick(FOOTS, rnd(115));
   const wall = (m: MatId, t: number) => shade(mixColor(c.swatch.wall, m === Mat.peelingPlaster || m === Mat.plaster ? 0xb3ad9d : m === Mat.brick ? 0x8a6a58 : GREY, 0.42 + 0.2 * t), 0.06 - 0.22 * t);
   return {
     kind: KINDS[family(KINDS.length)]!,
@@ -74,9 +73,9 @@ export function lookFor(c: RoomCtx): Look {
     otherColor: wall(other, rnd(107)),
     cladding,
     claddingColor,
-    rail: pick(RAILS, 108),
+    rail: pick(RAILS, rnd(108)),
     paint: mixColor(c.swatch.wall, 0x6f7068, 0.3 + 0.3 * rnd(109)),
-    sash: pick(SASHES, 110),
+    sash: pick(SASHES, rnd(110)),
     grown: 0.2 + 0.8 * rnd(111),
     blocks: rnd(112) < 0.12,
     rnd,

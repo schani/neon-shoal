@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { type Act, balcony, did, lerp, litness, type Rect } from '../../plan';
-import { barsUp, batten, bulb, cage, clearSpan, cloth, FLUORESCENT, glazing, laundry, mixColor, nook, roomBehind, shade, signSeed, TUNGSTEN, wallSign } from '../common';
+import { barsUp, batten, bulb, cage, clearSpan, cloth, FLUORESCENT, glazing, laundry, mixColor, nook, pick, roomBehind, shade, signSeed, TUNGSTEN, wallSign } from '../common';
 import { FILM } from './claddings';
-import { faceOf, type Lot, pick } from './house';
+import { faceOf, type Lot } from './house';
 import type { Room } from './rooms';
 
 type Draw = (w: MeshWriter, c: WallCtx, o: Room, lot: Lot) => void;

@@ -1,8 +1,5 @@
 import { Color, Vector2, Vector3 } from 'three/webgpu';
-import { uniform } from 'three/tsl';
-import type { N } from '../nodes';
-
-const u = (value: unknown, type?: string): N => (uniform as N)(value, type);
+import { u } from '../nodes';
 
 /** What the sky, sea and rain need beyond the shared uniforms. Written by Environment, Sky and Water. */
 export const SKY = {

@@ -16,6 +16,8 @@ const MAX_ROUGHNESS = 0.6;
 const TAPS = 12;
 /** The sea has its own planar mirror. */
 const SEA_TOP = 0.7;
+/** Metres across a living body. */
+const BODY = 0.7;
 /** The pixel a texel at half resolution looks at. */
 const at = (texel: N): N => texel.mul(2).add(V.turn).min(ivec2(V.size).sub(1));
 
@@ -34,8 +36,6 @@ export class ReflectionPass {
   private readonly fresh: N = uniform(1);
   private lost = true;
   private readonly march: N = uniform(0);
-  /** Metres across a living body. */
-  readonly body: N = uniform(0.7);
   /** Steps of the ray, or 0. */
   reach = 20;
 
@@ -151,7 +151,7 @@ export class ReflectionPass {
         // Where that was a frame ago.
         const past: N = clipToUv(V.prevViewProj.mul(vec4(met, 1))).toVar();
         // Folds and curves of a living body are too small for the ray, and would only mirror themselves.
-        const self: N = matter.load(full).b.mul(4).greaterThanEqual(1).select(this.body, float(0)).toVar();
+        const self: N = matter.load(full).b.mul(4).greaterThanEqual(1).select(float(BODY), float(0)).toVar();
         const cover: N = smoothstep(0, 0.09, min(edge, past.x, past.x.oneMinus(), past.y, past.y.oneMinus()))
           .mul(smoothstep(MAX_ROUGHNESS, MAX_ROUGHNESS - 0.2, rough))
           .mul(smoothstep(0.25, 0, facing))

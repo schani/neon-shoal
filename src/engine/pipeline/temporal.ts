@@ -48,10 +48,6 @@ export class TemporalPass {
     this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, stir, exposure.value));
   }
 
-  get target(): RenderTarget {
-    return this.a;
-  }
-
   get texture(): Texture {
     return this.a.texture;
   }
