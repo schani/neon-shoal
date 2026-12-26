@@ -29,6 +29,8 @@ const finite = (c: N): N => broken(c).select(vec3(0), c.clamp(0, PEAK));
 
 /** Internal pixels that tell how bright it is somewhere: the noise is spread evenly over any 3 × 3 of them. */
 const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const));
+/** Pixels a frame between which a mover stops being trusted like what stands still. */
+const RUNS = [0.5, 4] as const;
 /** Samples that a pixel's record can count. */
 const COUNTED = 32;
 
@@ -219,10 +221,12 @@ export class TemporalPass {
       });
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
+      // What hardly stirs, a moored boat or somebody waiting, is known as well as a wall.
+      const runs: N = moves.mul(smoothstep(...RUNS, speed)).toVar();
       // Lines thinner than a pixel are hit now and then only: unless something moves, the past may vouch for them.
-      const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(moves.max(trodden).oneMinus()).mul(2);
+      const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(runs.max(trodden).oneMinus()).mul(2);
       // Close around movers, or their outlines would fray.
-      const box: N = sigma.mul(mix(mix(float(1.35), float(2.2), calm), float(0.5), moves)).add(known).add(0.002).toVar();
+      const box: N = sigma.mul(mix(mix(float(1.35), float(2.2), calm), float(0.5), runs)).add(known).add(0.002).toVar();
       const delta: N = before.sub(mean).toVar();
       const unit: N = delta.abs().div(box).toVar();
       const excess: N = max(unit.x, unit.y, unit.z).toVar();
