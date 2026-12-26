@@ -146,10 +146,12 @@ class Wearer {
       // What lies under a raincoat is drawn in, down to its hem.
       const ends: N = float(WAIST).sub(long.mul(WAIST - HEM)).max(0.58);
       const under: N = this.flag(3).equal(uint(1)).select(this.channel(5).z, float(0)).mul(smoothstep(0, 0.1, p.y.sub(ends)));
-      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.018), under).mul(cloth)));
+      p.addAssign(n.mul(mix(this.channel(1).y, float(-0.025), under).mul(cloth)));
       // Bows and pockets stand off the hips.
       const hip: N = under.mul(smoothstep(0.95, 1.1, p.y).oneMinus()).mul(0.1).oneMinus();
-      p.mulAssign(vec3(hip, 1, hip));
+      // Tools on a belt stay out of sight.
+      const kept: N = region.equal(uint(Region.hard)).and(this.flag(3).equal(uint(1))).and(this.channel(5).z.greaterThan(0)).select(float(0), hip);
+      p.mulAssign(vec3(kept, 1, kept));
       If(region.equal(uint(Region.coat)), () => {
         const below: N = float(WAIST).sub(p.y).max(0).toVar();
         const wide: N = this.channel(1).z.mul(83.1).fract().mul(0.16).sub(0.1).mul(long).mul(below).add(1);

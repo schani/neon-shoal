@@ -203,7 +203,7 @@ export function covered(body) {
   return Array.from({ length: body.count }, (_, v) => {
     const b = boneOf(body, v);
     const p = three(body.pos, v);
-    if (body.part[v] !== 0 || p[1] < 0.56 || /Hand|Finger|Foot|Toe|Calf/.test(b)) return 0;
+    if (body.part[v] === 1 || (body.part[v] === 2 && b === 'Head') || p[1] < 0.56 || /Hand|Finger|Foot|Toe|Calf/.test(b)) return 0;
     if (!/Forearm/.test(b)) return 1;
     const s = p[0] > 0 ? 'L' : 'R';
     const [h, f] = [joint(body, `${s}_Hand`), joint(body, `${s}_Forearm`)];
