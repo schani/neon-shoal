@@ -7,7 +7,7 @@ import { TextureArray } from '../textures/textureArray';
 import type { Animal } from './beastAssets';
 import { picture } from './people/assets';
 import { BodyMaterial, bodyVars, surfaceVars } from './people/lighting';
-import { frame } from './people/material';
+import { frame } from './people/noise';
 import type { RigPool } from './rigPool';
 
 /** Palette slots of a cat: coat and how striped it is, pale parts and how far they reach, stripes, eyes. */

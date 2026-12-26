@@ -262,19 +262,19 @@ export class Water {
         // From low down lights lie on the water in long columns.
         const slim: N = vec2(V.y.mul(1.5).clamp(0.25, 1), 1).toVar();
         // How far off things stand: first as on a still sea, then where the wave throws the ray.
-        const metres = (at: N, turn: N, looks?: number): N => {
-          const reach: N = mirror.reach(P, at, away, slim.mul(rough.mul(0.7).div(mirror.texel)), turn.mul(Math.PI * 2), looks).clamp(0.002, 0.98).toVar();
+        const metres = (at: N, turn: N, wide: number, looks?: number): N => {
+          const reach: N = mirror.reach(P, at, away, slim.mul(rough.mul(wide).div(mirror.texel)), turn.mul(Math.PI * 2), looks).clamp(0.002, 0.98).toVar();
           return away.mul(reach).div(reach.oneMinus()).toVar();
         };
-        const still: N = metres(P, jitter.z);
+        const still: N = metres(P, jitter.z, 0.15);
         // What stands there may end just below where the still sea looks.
-        const lower: N = metres(P.sub(vec3(ahead.x, 0, ahead.y).mul(flat.div(V.y.max(0.02)).mul(LOWER).min(away.mul(0.5)))), jitter.w, 1);
+        const lower: N = metres(P.sub(vec3(ahead.x, 0, ahead.y).mul(flat.div(V.y.max(0.02)).mul(LOWER).min(away.mul(0.5)))), jitter.w, 0.15, 1);
         close.assign(smoothstep(LEE[1], LEE[0], still.min(lower)));
         const wavy: N = slope.mul(mix(float(1), float(CALM), close)).toVar();
         rough.mulAssign(mix(float(1), float(SMOOTH), close));
-        const throwTo: N = metres(P.add(thrown(wavy).mul(still)), jitter.x).clamp(0.2, FAR).toVar();
-        // Each tap is half as blurred as the taps are far apart. They move from frame to frame, so together they draw one unbroken streak.
-        const blur: N = slim.mul(rough.mul((WIDE * 2) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).min(32)).max(1).toVar();
+        const throwTo: N = metres(P.add(thrown(wavy).mul(still)), jitter.x, 0.7).clamp(0.2, FAR).toVar();
+        // Each tap is half as blurred as the taps are far apart, and in the lee, where few pixels share the noise, as much as that. They move from frame to frame, so together they draw one unbroken streak.
+        const blur: N = slim.mul(rough.mul((WIDE * 2) / TAPS).mul(throwTo).div(throwTo.add(away)).div(mirror.texel).mul(close.add(1)).min(32)).max(1).toVar();
         const faced: N = float(0).toVar();
         for (let i = 0; i < TAPS; i++) {
           const t: N = jitter.y.add(i).mul(2 / TAPS).sub(1);

@@ -11,7 +11,8 @@ import { PictureQueue } from '../../textures/pictureQueue';
 import type { PeopleAssets, Range } from './assets';
 import type { BodyMesh } from './crowd';
 import { BodyMaterial, bodyVars, surfaceVars } from './lighting';
-import { Paint, PAINTS, type PeopleTextures, Region, luma } from './material';
+import { Paint, PAINTS, type PeopleTextures, Region } from './material';
+import { luma } from './noise';
 import { CHANNELS, Hold, holds, type Poser } from './poser';
 import type { Walkers } from './walkers';
 
@@ -373,7 +374,9 @@ export class FarCrowd {
       const carried: N = form.x.div(cover).toVar();
       const colour = (p: number): N => paints.element(who.mul(PAINTS).add(p));
       const tone = (k: number): N => tones.element(avatar.mul(3).add(k)).rgb;
-      const dyed = (p: number, k: number): N => mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1));
+      // Of another finish than photographed, it has the colour of its dye.
+      const finish: N = colour(Paint.finish);
+      const dyed = (p: number, k: number): N => finish.element(k).greaterThan(0).select(colour(p).rgb, mix(tone(k), mix(tone(k), vec3(luma(tone(k))), colour(p).w.sub(1).max(0)).mul(colour(p).rgb), colour(p).w.min(1)));
       const albedo: N = mix(dyed(Paint.upper, 0), colour(Paint.coat).rgb, look.bitAnd(Tint.coated).equal(Tint.coated).select(colour(Paint.coat).w, float(0))).mul(share.x).toVar();
       albedo.addAssign(dyed(Paint.lower, 1).mul(share.y));
       albedo.addAssign(tone(2).mul(colour(Paint.skin).rgb).mul(share.z));
