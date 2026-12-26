@@ -1,3 +1,4 @@
+import { MathUtils } from 'three/webgpu';
 import type { Emitter } from '../geometry/meshWriter';
 
 /**
@@ -18,12 +19,18 @@ export const LIFT = 6;
 export const FLAKES = 0.4;
 export const FLAKE_ROUGH = 0.42;
 
-/** Signs, shop fronts, lanterns and kitchens light the street once more by this much, as if a soft box hung beside each: that is what gives faces a bright side. */
-const SOFTBOX = 5;
+/** Signs, shop fronts, lanterns and kitchens light the street by this much more, as if a soft box hung beside each: white ones and coloured ones, or white would drown the neon. */
+const SOFTBOX = [2, 6] as const;
+/** Saturation of a lamp that counts as white, and as a colour. */
+const COLOURED = [0.45, 0.9] as const;
 /** Metres above the water over which that fades: upper walls stay dark. */
 const [LOW, HIGH] = [6, 14];
 /** Extra strength of a lamp over what its face shows. */
-export const boost = ({ kind, y }: Light): number => (kind !== 'spot' ? 1 + (SOFTBOX - 1) * Math.min(1, Math.max(0, (HIGH - y) / (HIGH - LOW))) : 1);
+export const boost = ({ kind, y, r, g, b }: Light): number => {
+  if (kind === 'spot') return 1;
+  const box = MathUtils.lerp(...SOFTBOX, MathUtils.smoothstep(1 - Math.min(r, g, b) / Math.max(r, g, b, 1e-6), ...COLOURED));
+  return MathUtils.lerp(box, 1, MathUtils.clamp((y - LOW) / (HIGH - LOW), 0, 1));
+};
 
 export type LightKind = 'point' | 'spot' | 'rect' | 'tube';
 
