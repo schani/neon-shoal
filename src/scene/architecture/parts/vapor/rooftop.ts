@@ -1,10 +1,9 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
-import type { RoofCtx, RoomCtx } from '../../context';
-import { alongEdges, at, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, insetBy, leftovers, mixColor, onPlot, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN, ventPipe } from '../common';
+import type { RoofCtx } from '../../context';
+import { alongEdges, at, type Building, buildingOf, centreFrame, dish, dryingLines, edgeIn, edgeOut, type Form, formOf, houseRoof, insetBy, type Laid, leftovers, mixColor, onPlot, pitchOf, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, stairCore, strungLights, tank, TUNGSTEN, ventPipe } from '../common';
 import { palm } from '../canopy/plants';
-import { body, chrome, lit, type Look, lookFor, panel, steel, trim } from './look';
+import { body, chrome, lit, type Look, lookFor, panel, roundOf, steel, trim } from './look';
 import { capEnd, cut, edgePath, enter, flatBack, nose, part, patch, type Patch, type Path, plate, roundedFoot, sweep } from './outline';
-import { crown, topOf } from './tops';
 
 type Rnd = (n: number) => number;
 type Use = 'head' | 'motor' | 'tank' | 'cooling' | 'chairs' | 'solarium' | 'bar' | 'palms' | 'lines' | 'solar' | 'junk' | 'shed' | 'sit';
@@ -22,7 +21,15 @@ const FAMILIES: readonly RoofFamily<Use>[] = [
 ];
 const LOW: readonly Use[] = ['chairs', 'lines', 'sit', 'junk', 'solar', 'cooling'];
 /** A pool takes the whole of a building. */
-const hasPool = (c: RoomCtx, k: Look): boolean => k.rnd(80) < 0.24 && c.building.to > 1;
+const hasPool = (b: Building): boolean => b.rnd(780) < 0.24 && b.to > 1;
+
+const FORMS: readonly Form[] = ['flat', 'steps', 'ridge', 'flat', 'barrel', 'steps', 'slope', 'flat', 'barrel', 'flat'];
+const roofOf = (b: Building): Form => (hasPool(b) ? 'flat' : formOf(b, FORMS));
+/** Height of its slopes above the walls; behind a rounded parapet they stand back. */
+export const vaporPitch = (b: Building): number => (roundOf(b) ? 0 : pitchOf(b, roofOf(b)));
+export const vaporFlat = (b: Building): boolean => roofOf(b) === 'flat';
+
+const LAID: readonly Laid[] = [{ as: 'tile', mat: Mat.clayTile, color: 0x9c6f56 }, { as: 'tile', mat: Mat.clayTile, color: 0x7a6a5e }, { as: 'sheet', mat: Mat.boxProfile, color: 0x7d857c }, { as: 'sheet', mat: Mat.corrugated, color: 0x7fa39a }];
 
 /** Height of the parapet, and whether a ship's rail stands on it. */
 interface Edge {
@@ -41,10 +48,10 @@ function edgeOf(k: Look): Edge {
 }
 
 /** Rendered parapet with a cast coping, rounded with the wall below; over the street it may step up. */
-function parapet(w: MeshWriter, c: RoofCtx, k: Look, skip: readonly number[]): void {
+function parapet(w: MeshWriter, c: RoofCtx, k: Look): void {
   const { height, rail, cap, lip } = edgeOf(k);
   for (let e = 0; e < 4; e++) {
-    if (c.edges[e] === 'joined' || skip.includes(e)) continue;
+    if (c.edges[e] === 'joined') continue;
     const p = edgePath(c, e, c.edges[e] === 'open' ? k.round : 0);
     enter(w, p, c.y).stream('core');
     if (c.edges[e] === 'abuts') {
@@ -90,8 +97,8 @@ function parapet(w: MeshWriter, c: RoofCtx, k: Look, skip: readonly number[]): v
       }
     }
     body(w.stream('core'), k);
-    if (c.edges[(e + 1) % 4] !== 'open' || skip.includes((e + 1) % 4)) capEnd(w, p, outline(0, height), 0);
-    if (c.edges[(e + 3) % 4] !== 'open' || skip.includes((e + 3) % 4)) capEnd(w, p, outline(0, height), 1);
+    if (c.edges[(e + 1) % 4] !== 'open') capEnd(w, p, outline(0, height), 0);
+    if (c.edges[(e + 3) % 4] !== 'open') capEnd(w, p, outline(0, height), 1);
     if (rail) {
       steel(w.stream('detail'), k);
       const line = (y: number) => p.x.map((x, i) => [x - p.mx[i]! * 0.09, y, p.z[i]! - p.mz[i]! * 0.09] as const);
@@ -129,21 +136,25 @@ function crest(w: MeshWriter, k: Look, x0: number, x1: number, y: number): void 
 const FLOORS: readonly (readonly [MatId, number])[] = [[Mat.terrazzo, 0x958c80], [Mat.stonePaving, 0x8f887c], [Mat.bitumen, 0x56534e], [Mat.stainedConcrete, 0x8a867a], [Mat.mosaic, 0x8f9a94]];
 export function rooftop(w: MeshWriter, c: RoofCtx): void {
   const k = lookFor(c);
-  const swim = !c.reserved && hasPool(c, k);
+  const swim = !c.reserved && hasPool(c.building);
+  const form = c.reserved ? 'flat' : roofOf(c.building);
   w.stream('core');
+  if (form !== 'flat') {
+    const shell = form === 'barrel' || form === 'slope';
+    const laid: Laid = shell && k.rnd(91) < 0.6 ? { as: 'cast', mat: k.body, color: k.trim } : LAID[Math.floor((shell ? 2 : 0) + k.rnd(92) * (shell ? 2 : 3))]!;
+    houseRoof(w, c, form, { wall: { mat: k.body, color: k.wall, wear: k.wear }, slab: k.trim, paint: k.cloth, frame: k.steel, laid, ...(k.round && { within: { low: 0.7 + 0.5 * k.rnd(93), rise: 0.9 + 0.5 * k.rnd(94) } }) });
+    if (form !== 'steps' && !k.round) return;
+  }
   if (swim) pool(w, c, k);
   else {
     const [mat, tint] = FLOORS[Math.floor(k.rnd(90) * FLOORS.length)]!;
     w.surface(mat, mixColor(tint, k.wall, mat === Mat.bitumen ? 0 : 0.15), { wear: 0.9 }).slab(roundedFoot(c, k.round), c.y);
   }
-  const top = swim ? 'flat' : topOf(c, k);
-  const covered = top === 'flat' || top === 'stairs' ? [] : crown(w, c, k, top);
-  parapet(w, c, k, covered);
-  if (c.reserved) return;
-  if (swim || top === 'tiled') return;
-  if (top === 'pent' || top === 'shack') return alongEdges(w, c, covered);
+  parapet(w, c, k);
+  if (c.reserved || swim) return;
+  if (form !== 'flat') return alongEdges(w, c, []);
   const start = Math.floor(4 * c.crnd(173));
-  const core = top === 'stairs' ? ([0, 1, 2, 3].map((i) => (start + i) % 4).find((e) => c.edges[e] === 'open') ?? -1) : -1;
+  const core = c.crnd(170) < 0.35 ? ([0, 1, 2, 3].map((i) => (start + i) % 4).find((e) => c.edges[e] === 'open') ?? -1) : -1;
   let deep = 0;
   if (core >= 0) {
     const { x0, x1 } = edgePath(c, core, k.round);

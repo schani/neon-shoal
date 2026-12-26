@@ -8,24 +8,22 @@ const SMOOTH = 0.6;
 /** Share of the light so far below which the shadow of a lamp has a hard edge. */
 const FAINT = 0.1;
 /**
- * As a gaffer would, people get a soft light more from where most of the lamplight on them comes, in its colour and this many times as strong: signs and
- * shop fronts are close to their walls, but metres from whoever walks by. It stands lower than the lamps, by this share of their height, so that it reaches under brows.
+ * As a gaffer would, faces get a little more light from where most of the lamplight on them comes, by this share of it. It stands lower than the lamps, by this share of
+ * their height, so that it reaches under brows.
  */
-const KEY = 3;
+const KEY = 0.6;
 const LOWER = 0.45;
-/** How far that light reaches round a body, as a cosine. */
-const ROUND = 0.3;
 /** He also puts a net before a lamp that would burn a face out: all of it together lights a grey card no more than this many times as bright as middle grey. */
 const HOT = 2;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
-const CATCH = 4;
+const CATCH = 6;
 /** Radius of that light, seen from the middle of the ball: a twelfth of the iris' width. */
 const POINT = 0.085;
-/** Pixels as wide as this on the eyeball, in radians, show no light in it, and all of it: faces 40 and 75 pixels high. */
-const FAR_EYES = '0.46, 0.25';
+/** Pixels as wide as this on the eyeball, in radians, show no light in it, and all of it: faces 50 and 95 pixels high. */
+const FAR_EYES = '0.38, 0.2';
 /** How much of the lamplight gets past brows and lids. */
-const SHADED = 0.55;
+const SHADED = 0.75;
 
 /**
  * Lamps at one point of the picture. Columns:
@@ -81,7 +79,8 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     if (lit <= 0.0) { continue; }
     let sent = lit * lampBeside(e.w, d);
     let light = b.rgb * (gain * sent); let add = light * here + light * back * through; let lum = dot(add, L);
-    total += lum; hue += add + light * full * 0.08; flow += l * (bright * sent * full); shine *= lit;
+    // On a body the strongest lamp sets the colour, or many together would wash each other out.
+    total += lum; let own = add + light * full * 0.08; hue += own * select(1.0, dot(own, L), body); flow += l * (bright * sent * full); shine *= lit;
     let w = bright * sent * here * (1.0 - mapped) * (1.0 - smoothstep(6.0, 9.0, d));
     if (w > key.w) { key = vec4f(v / d, w); }
     let pick = f32(id) + min(lit, 0.998);
@@ -91,7 +90,7 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
   }
   let small = (gloss * best.x + total) * least; picks = select(picks, vec3f(-1), best <= vec3f(small));
   // Never quite dark, so that a bump turned towards the lamps still knows their colour.
-  let fill = hue * (max(total, length(flow) * 0.01) / max(dot(hue, L), 1e-6));
+  let fill = hue * (max(total, length(flow) * 0.01) / max(dot(hue, L), 1e-12));
   return mat4x4f(vec4f(fill, key.w / max(total, 1e-6)), vec4f(flow, 0), vec4f(picks, 0), vec4f(key.xyz, 0));
 }`,
   [lampsWgsl],
@@ -141,11 +140,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
-  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let more = select(1.0, ${(1 + KEY / 2).toFixed(2)}, body);
+  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let face = ${KEY} * f32(skin || hair > 0.0);
   if (body) {
     let reach = bodyReach(select(vec3f(0), vec3f(1, 0.36, 0.2) * kind.y, skin), soft + hair * 0.5);
     let own = pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0); let side = dot(N, key);
-    diffuse = hue * (own * clamp(abs(nr) + reach.x + open, 0.0, 1.0) + ${KEY.toFixed(1)} * pure * bodyEdge(side, reach + ${ROUND}) * clamp(abs(side) + ${ROUND} + open, 0.0, 1.0));
+    diffuse = hue * (own * clamp(abs(nr) + reach.x + open, 0.0, 1.0) + face * pure * bodyEdge(side, reach) * clamp(abs(side) + reach.x + open, 0.0, 1.0));
   }
   var s: LampSurface; s.N = N; s.V = V; s.rough = rough; s.soft = 0.0; s.micro = open; s.analytic = 1.0;
   // The edge of a sleeve shines most in the lamps behind it, which the sum of all directions hides.
@@ -166,7 +165,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
       else { k = lampPoint(s, l.v, l.d, l.half.x).spec; }
       sharp += l.color * lampTrue(l.more, rough) * (f0 * k.x + k.y);
     }
-    spec += sharp * ((1.0 - blunt) * more);
+    spec += sharp * ((1.0 - blunt) * (1.0 + 0.5 * face));
   }
   if (body) {
     let to = R / pure; let edge = pow(1.0 - clamp(dot(N, V), 1e-3, 1.0), 2.5);
@@ -178,7 +177,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
         let l = lampPick(lamps, three[i], P, clock); let nl = dot(N, l.v) / l.d;
         locks += l.color * (l.fall * clamp(nl * 0.6 + 0.4, 0.0, 1.0)) * bodyHair(l.v / l.d, V, along, albedo, f0.y * 50.0, edge);
       }
-      spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair * more);
+      spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair * (1.0 + 0.5 * face));
     }
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin && !eye)));
@@ -189,10 +188,10 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
       let up = matter.w * 2.0 - 1.0; let round = tilt * 2.0 * LAMP_PI; let level = sqrt(max(1.0 - up * up, 0.0)); let gaze = vec3f(sin(round) * level, up, cos(round) * level);
       let bright = normalize(normalize(key + V) + 0.7 * gaze); var aside = bright - gaze * dot(bright, gaze); aside *= min(1.0, 0.36 / max(length(aside), 1e-4)); aside.y = min(aside.y, 0.22);
       let off = acos(clamp(dot(N, normalize(gaze + aside)), -1.0, 1.0)); let coarse = z * grain / ${EYEBALL};
-      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(0.0, 0.4, dot(gaze, key)) * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
+      spec += hue * (${CATCH.toFixed(1)} * pure * smoothstep(-0.2, 0.2, dot(gaze, key)) * smoothstep(1.0, 0.6, off / max(${POINT}, 0.7 * coarse)) * smoothstep(${FAR_EYES}, coarse));
     }
   }
-  if (body) { let hot = pure * ${(1 + KEY).toFixed(1)} * gain / ${HOT.toFixed(1)}; let net = 1.0 / sqrt(sqrt(1.0 + hot * hot * hot * hot)); diffuse *= net; spec *= net; }
+  if (body) { let hot = pure * (1.0 + face) * gain / ${HOT.toFixed(1)}; let net = 1.0 / sqrt(sqrt(1.0 + hot * hot * hot * hot)); diffuse *= net; spec *= net; }
   spec *= mirror;
   var pigment = albedo * (1.0 - metal);
   // Flakes under a clear coat: one broad highlight for all lamps together.

@@ -1,5 +1,5 @@
 import type { AnchorKind, Anchor as StreetAnchor } from '../../engine';
-import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, nodeCell, type NodeId, nodeId, nodeLevel, roomStyle, type Town } from '../../model';
+import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, nodeCell, type NodeId, nodeId, nodeLevel, type Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Anchor as PlaceAnchor } from '../formations/anchors';
 
@@ -12,6 +12,8 @@ export interface Surroundings {
   outlooks: readonly StreetAnchor[];
   /** Spots furnished by formations. */
   places: readonly PlaceAnchor[];
+  /** Whether something can settle on the roof of a room. */
+  flat(cell: number, level: number): boolean;
 }
 
 export type SpotKind = 'seat' | 'browse' | 'stall' | 'counter' | 'angler' | 'wait';
@@ -45,8 +47,6 @@ export interface Step {
 /** Facing used by actors: yaw 0 looks along +z. */
 export const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
 
-/** Styles whose roofs are neither pitched nor planted: stacks, spire, vapor. */
-const FLAT = new Set([0, 2, 5]);
 /** Places where people stand about, each for its own reason. */
 const WAITS = new Set<AnchorKind>(['queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard']);
 
@@ -57,7 +57,7 @@ export class World {
   heat = new Float32Array(0);
   /** Open street decks. */
   streets: NodeId[] = [];
-  /** Flat roofs without anything built on top: room for a cat, a flock or a parcel. */
+  /** Roofs without anything built on top that have room for a cat, a flock or a parcel. */
   roofs: NodeId[] = [];
   spots: Spot[] = [];
   readonly spotsAt = new Map<NodeId, Spot[]>();
@@ -95,7 +95,7 @@ export class World {
     this.rooms = town.roomCount();
     this.streets = nav.nodes.filter((n) => nodeLevel(n) === 0);
     const furnished = new Set(formations.filter((f) => f.level > 0).flatMap((f) => f.cells.map((c) => nodeId(c, f.level))));
-    this.roofs = nav.nodes.filter((n) => nodeLevel(n) > 0 && !furnished.has(n) && FLAT.has(roomStyle(town.rooms[n]!)));
+    this.roofs = nav.nodes.filter((n) => nodeLevel(n) > 0 && !furnished.has(n) && around?.flat(nodeCell(n), nodeLevel(n)));
     this.places = around?.places ?? [];
     this.ponds = this.places.filter((a) => a.kind === 'pool');
     this.heat = new Float32Array(town.rooms.length);

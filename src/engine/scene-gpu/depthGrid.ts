@@ -6,29 +6,29 @@ import type { N } from '../nodes';
 import { NO_OCCLUSION, screenInputs } from '../pipeline/screenLight';
 import { float, Fn, instanceIndex, int, ivec2, Loop, storage, uint, uniform } from '../pipeline/tsl';
 import { V } from '../pipeline/view';
-import { HIDDEN_WGSL, HIGH, WIDE } from './hidden.wgsl';
+import { GRIDS, gridStart, HIDDEN_WGSL, HIGH, WIDE } from './hidden.wgsl';
 import type { SceneView, Views } from './views';
 
-/** Farthest depth in each cell of last frame's picture, to leave out what stands behind it. */
+/** Farthest depth in each cell of last frame's picture, in grids of several sizes, to leave out what stands behind it. */
 export class DepthGrid {
   readonly buffer: GPUBuffer;
   /** For `isHidden`. */
   readonly was = new Matrix4();
-  /** Scale of the projection, then slack in cells. */
+  /** Scale of the projection, then how far what stands a metre away has moved, as a share of the picture's width. */
   readonly lens = new Vector3();
   private readonly wasNode: N = uniform(this.was);
   private readonly lensNode: N = uniform(this.lens);
   /** The same for the picture itself, between two of them. */
   private readonly mainLens: N = uniform(new Vector3());
   private readonly cells: StorageBufferAttribute;
-  private readonly kernel: N;
+  private readonly kernels: N[];
   private readonly eye = new Vector3();
   private stale = false;
 
   constructor(renderer: WebGPURenderer, views: Views) {
-    this.buffer = gpuDevice(renderer).createBuffer({ label: 'Depth grid', size: WIDE * HIGH * 4, usage: GPUBufferUsage.STORAGE });
+    this.buffer = gpuDevice(renderer).createBuffer({ label: 'Depth grid', size: CELLS * 4, usage: GPUBufferUsage.STORAGE });
     this.cells = lend(renderer, new StorageBufferAttribute(new Float32Array(1), 1), this.buffer);
-    this.kernel = this.node();
+    this.kernels = Array.from({ length: GRIDS }, (_, grid) => (grid ? this.halve(grid) : this.look()));
     views.each((view) => this.prepare(renderer, view));
   }
 
@@ -43,7 +43,7 @@ export class DepthGrid {
   }
 
   private test(lens: N, centre: N, radius: N): N {
-    return (hiddenNode as N)(this.wasNode, lens, centre, radius, storage(this.cells, 'float', WIDE * HIGH).toReadOnly());
+    return (hiddenNode as N)(this.wasNode, lens, centre, radius, storage(this.cells, 'float', CELLS).toReadOnly());
   }
 
   /** Something in the picture is gone: what it hid shows at once. */
@@ -57,17 +57,16 @@ export class DepthGrid {
     this.lens.set(elements[0]!, elements[5]!, 0).multiplyScalar(known ? 1 : 0);
     if (kind !== 'main') return;
     this.stale = false;
-    // What stands a metre away moves this many cells across the picture.
-    const moved = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(this.eye) * WIDE * 0.5 * elements[0]!;
-    this.lens.z = 1 + Math.min(4, moved);
+    this.lens.z = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(this.eye) * 0.5 * elements[0]!;
     this.mainLens.value.copy(this.lens);
     this.eye.copy(eye);
     this.was.copy(V.prevViewProj.value);
-    if (known) renderer.compute(this.kernel);
+    if (known) renderer.compute(this.kernels);
   }
 
-  private node(): N {
-    const out: N = storage(this.cells, 'float', WIDE * HIGH);
+  /** The finest grid, from the picture. */
+  private look(): N {
+    const out: N = storage(this.cells, 'float', CELLS);
     return Fn(() => {
       const size: N = ivec2(screenInputs.occlusion.size(int(0))).toVar();
       const cell: N = ivec2(int(instanceIndex.mod(WIDE)), int(instanceIndex.div(WIDE))).toVar();
@@ -84,7 +83,22 @@ export class DepthGrid {
       .compute(WIDE * HIGH, [64])
       .setName('Depth grid');
   }
+
+  /** A grid from the one before it. */
+  private halve(grid: number): N {
+    const cells: N = storage(this.cells, 'float', CELLS);
+    const wide = WIDE >> grid;
+    return Fn(() => {
+      const i: N = uint(instanceIndex);
+      const from: N = i.div(wide).mul(wide * 4).add(i.mod(wide).mul(2)).add(gridStart(grid - 1)).toVar();
+      const [a, b, c, d] = [0, 1, wide * 2, wide * 2 + 1].map((k): N => cells.element(from.add(k)));
+      cells.element(i.add(gridStart(grid))).assign(a.max(b).max(c.max(d)));
+    })()
+      .compute(gridStart(grid + 1) - gridStart(grid), [64])
+      .setName('Depth grid');
+  }
 }
 
+const CELLS = gridStart(GRIDS);
 const eye = new Vector3();
 const hiddenNode = /*@__PURE__*/ wgslFn(HIDDEN_WGSL);
