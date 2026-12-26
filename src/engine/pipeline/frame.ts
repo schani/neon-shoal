@@ -169,6 +169,7 @@ export class Frame {
       this.lamps.resize(w, h);
       this.reflections.resize(w, h);
       this.reach.resize(w, h);
+      this.temporal.prepared.resize(w, h);
       this.occluded = false;
     }
     if (outWidth !== this.outWidth || outHeight !== this.outHeight) {
@@ -243,7 +244,7 @@ export class Frame {
       restore();
     }
     this.develop.drops.value = drops ? 1 : 0;
-    this.reach.render(renderer);
+    renderer.compute([...this.reach.steps, this.temporal.prepared].map((s) => s.step));
     this.temporal.render(renderer, camera);
     this.tracker.end(camera);
     return !V.continuous.value;
@@ -265,7 +266,7 @@ export class Frame {
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
     const passes = [[this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
-    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.reach.steps, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
+    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.reach.steps, this.temporal.prepared, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent(camera, true)),

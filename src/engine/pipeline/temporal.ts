@@ -1,10 +1,11 @@
 import { HalfFloatType, type PerspectiveCamera, RedFormat, RenderTarget, type Texture, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { Computed } from './computed';
 import type { Exposure } from './exposure';
 import { input, ScreenPass, tap } from './screenPass';
 import { clipToUv, linearDepth, V, worldAt } from './view';
-import { exp, exp2, float, floatBitsToUint, floor, Fn, If, ivec2, log2, luminance, max, mix, outputStruct, property, sin, smoothstep, sqrt, step, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
+import { cos, exp, exp2, float, floatBitsToUint, floor, Fn, If, ivec2, log2, luminance, max, mix, outputStruct, property, sin, smoothstep, sqrt, step, texture, uint, uniform, uv, vec2, vec3, vec4 } from './tsl';
 
 /** Brightest scene value the image holds. */
 const PEAK = 2e4;
@@ -16,11 +17,17 @@ const expand = (c: N, k: N): N => c.div(max(c.r, c.g, c.b).mul(k).oneMinus().max
 const toYCoCg = (c: N): N => vec3(c.r.mul(0.25).add(c.g.mul(0.5)).add(c.b.mul(0.25)), c.r.mul(0.5).sub(c.b.mul(0.5)), c.g.mul(0.5).sub(c.r.mul(0.25)).sub(c.b.mul(0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
 
-const sinc = (x: N): N => sin(x).div(x);
-/** Lanczos over six pixels, at a distance of `x`. */
-const lanczos = (x: N): N => {
-  const a: N = x.abs().max(1e-3).mul(Math.PI).toVar();
-  return sinc(a).mul(sinc(a.div(3)));
+/** Lanczos over the six pixels around a point that lies `f` past the third. From one to the next the inner sine only changes its sign, and the outer one turns by a sixth. */
+const lanczos = (f: N): N[] => {
+  const x: N = f.clamp(1e-3, 1 - 1e-3).toVar();
+  const inner: N = sin(x.mul(Math.PI)).mul(3 / Math.PI ** 2).toVar();
+  const third: N = x.mul(Math.PI / 3).toVar();
+  const [s, c]: N[] = [sin(third).toVar(), cos(third).toVar()];
+  return [2, 1, 0, -1, -2, -3].map((i) => {
+    const away: N = x.add(i);
+    const turned: N = s.mul(Math.cos((i * Math.PI) / 3)).add(c.mul(Math.sin((i * Math.PI) / 3)));
+    return inner.mul(i % 2 ? -1 : 1).mul(turned).div(away.mul(away)).toVar();
+  });
 };
 
 /** Tests the bits, because shader compilers may assume that NaN does not happen. */
@@ -38,6 +45,9 @@ const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y, (x ? 0.125
 const RUNS = [0.5, 4] as const;
 /** Samples that a pixel's record can count. */
 const COUNTED = 32;
+/** Steps of how much transparent matter covers a pixel, and where between two of them those are that move, from standing to running. */
+const COVERS = 15;
+const GAIT = [0.25, 0.5] as const;
 
 /** The image, and how many samples each of its pixels is made of. */
 function historyTarget(name: string): RenderTarget {
@@ -56,6 +66,8 @@ function historyTarget(name: string): RenderTarget {
 export class TemporalPass {
   private a = historyTarget('Temporal A');
   private b = historyTarget('Temporal B');
+  /** Once per internal pixel: exposed colour for filtering, 1 / distance; and where that was a frame ago (uv), 1 / distance then, less than 0 where someone just walked, and what covers it and moves. */
+  readonly prepared: Computed;
   private readonly history: N;
   private readonly samples: N;
   private readonly pass: ScreenPass;
@@ -72,7 +84,9 @@ export class TemporalPass {
   constructor(color: N, depth: N, motion: N, stir: N, exposure: Exposure) {
     this.history = input(this.b.texture);
     this.samples = input(this.b.textures[1]!);
-    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, depth, motion, stir, exposure.value));
+    const [gain, k] = [exposure.value.max(1e-6), mix(float(1), float(0.03), this.still)];
+    this.prepared = new Computed('Temporal prepare', (_, pixel) => this.prepare(pixel, color, depth, motion, stir, gain.toVar(), k.toVar()), { nearest: true, types: [HalfFloatType, HalfFloatType] });
+    this.pass = new ScreenPass('Temporal upscale', this.resolve(color, gain, k));
   }
 
   get texture(): Texture {
@@ -114,7 +128,7 @@ export class TemporalPass {
     const p: N = at.mul(size).toVar();
     const c: N = floor(p.sub(0.5)).add(0.5).toVar();
     const f: N = p.sub(c).toVar();
-    const [w0, w1, w2, w3, w4, w5] = [-2, -1, 0, 1, 2, 3].map((i) => lanczos(f.sub(i)).toVar()) as [N, N, N, N, N, N];
+    const [w0, w1, w2, w3, w4, w5] = lanczos(f) as [N, N, N, N, N, N];
     const middle: N = w2.add(w3).toVar();
     // The two middle ones share a bilinear tap.
     const line: [N, N][] = [[c.sub(2), w0], [c.sub(1), w1], [c.add(w3.div(middle)), middle], [c.add(2), w4], [c.add(3), w5]];
@@ -141,77 +155,102 @@ export class TemporalPass {
     return vec4(sum.rgb.clamp(low.mul(0.7), high.mul(1.3)), sum.a);
   }
 
-  private resolve(color: N, depth: N, motion: N, stir: N, exposed: N): N {
+  private prepare(pixel: N, color: N, depth: N, motion: N, stir: N, gain: N, k: N): N[] {
+    const last: N = ivec2(V.size).sub(1).toVar();
+    const front: N = float(1).toVar();
+    const frontAt: N = pixel.toVar();
+    const reactive: N = float(0).toVar();
+    for (let y = -1; y <= 1; y++) {
+      for (let x = -1; x <= 1; x++) {
+        const at: N = pixel.add(ivec2(x, y)).clamp(ivec2(0), last).toVar();
+        const d: N = depth.load(at).r.toVar();
+        If(d.lessThan(front), () => {
+          front.assign(d);
+          frontAt.assign(at);
+        });
+        reactive.addAssign(color.load(at).a.min(1).mul(1 / 9));
+      }
+    }
+    const world: N = vec4(worldAt(vec2(frontAt).add(0.5).div(V.size), front), 1).toVar();
+    const prevClip: N = V.prevViewProj.mul(world).toVar();
+    const mover: N = motion.load(frontAt).toVar();
+    const moves: N = step(0.5, mover.w).toVar();
+    const unmoved: N = clipToUv(V.cleanViewProj.mul(world)).sub(clipToUv(prevClip)).toVar();
+    const velocity: N = mix(unmoved, mover.xy, moves).mul(this.still.oneMinus()).toVar();
+    // What hardly stirs, a moored boat or somebody waiting, is known as well as a wall, also while the camera moves.
+    const runs: N = smoothstep(...RUNS, velocity.mul(V.outSize).length().min(mover.xy.sub(unmoved).mul(V.outSize).length()));
+    // Where someone just walked, even a shoe's depth above the ground counts.
+    const trodden: N = step(0.5, tap(stir, vec2(pixel).add(0.5).div(V.size)).z).mul(moves.oneMinus()).mul(this.still.oneMinus());
+    const expected: N = mix(prevClip.w, linearDepth(front).add(mover.z), moves).max(1e-3).reciprocal();
+    return [
+      vec4(toYCoCg(compress(finite(color.load(pixel).rgb).mul(gain), k)), linearDepth(depth.load(pixel).r).reciprocal()),
+      vec4(velocity, expected.mul(trodden.mul(-2).add(1)), floor(reactive.mul(COVERS).add(0.5)).add(moves.mul(runs.mul(GAIT[1]).add(GAIT[0])))),
+    ];
+  }
+
+  private resolve(color: N, exposed: N, squeeze: N): N {
     const samples: N = property('float', 'samples');
+    const [ready, paths] = this.prepared.textures.map((t) => texture(t)) as [N, N];
     const image: N = Fn(() => {
-      const gain: N = exposed.max(1e-6).toVar();
       // A still averages light, so bokeh keeps its energy.
-      const k: N = mix(float(1), float(0.03), this.still).toVar();
+      const [gain, k]: N[] = [exposed.toVar(), squeeze.toVar()];
       const here: N = uv().toVar();
       const p: N = here.mul(V.size).toVar();
       const nearest: N = floor(p.add(V.jitter)).toVar();
-      const last: N = V.size.sub(1);
+      const last: N = ivec2(V.size).sub(1).toVar();
       const ratio: N = V.outSize.x.div(V.size.x).clamp(1, 2).toVar();
+      const narrow: N = ratio.mul(ratio).mul(-2.3).toVar();
+
+      // Distances to three columns and three rows, and what those count.
+      const middle: N = p.sub(nearest.add(0.5).sub(V.jitter)).toVar();
+      const lines = [middle.x, middle.y].map((m) => vec3(m.add(1), m, m.sub(1)).toVar()) as [N, N];
+      const weights = lines.map((l) => exp(l.mul(l).mul(narrow)).toVar()) as [N, N];
+      const areas = lines.map((l) => {
+        const fall: N = l.mul(l).div(2.25).oneMinus().max(0).toVar();
+        return fall.mul(fall).toVar();
+      }) as [N, N];
+      const all = ([x, y]: [N, N]): N => x.dot(vec3(1)).mul(y.dot(vec3(1)));
+      const cover: N = vec2(all(weights), all(areas)).toVar();
 
       const sharp: N = vec4(0).toVar();
-      const cover: N = vec2(0).toVar();
       const m1: N = vec3(0).toVar();
       const m2: N = vec3(0).toVar();
       const lo: N = vec4(1e4).toVar();
       const hi: N = vec4(-1e4).toVar();
-      const front: N = float(1).toVar();
-      const frontAt: N = nearest.clamp(vec2(0), last).toVar();
-      const reactive: N = float(0).toVar();
-      const around: { s: N; offset: N; r2: N }[] = [];
-
-      for (let y = -1; y <= 1; y++) {
-        for (let x = -1; x <= 1; x++) {
-          const at: N = nearest.add(vec2(x, y)).clamp(vec2(0), last).toVar();
-          const raw: N = color.load(ivec2(at)).toVar();
-          const c: N = toYCoCg(compress(finite(raw.rgb).mul(gain), k)).toVar();
-          const d: N = depth.load(ivec2(at)).r.toVar();
-          If(d.lessThan(front), () => {
-            front.assign(d);
-            frontAt.assign(at);
-          });
-          const s: N = vec4(c, linearDepth(d).reciprocal()).toVar();
-          const offset: N = p.sub(nearest.add(vec2(x, y)).add(0.5).sub(V.jitter)).toVar();
-          const r2: N = offset.dot(offset).toVar();
-          const fall: N = offset.mul(offset).div(2.25).oneMinus().max(0).toVar();
-          const area: N = fall.x.mul(fall.y).pow(2).toVar();
-          const w: N = exp(r2.mul(ratio).mul(ratio).mul(-2.3)).toVar();
-          around.push({ s, offset, r2 });
-          sharp.addAssign(s.mul(w));
-          cover.addAssign(vec2(w, area));
-          m1.addAssign(c.mul(area));
-          m2.addAssign(c.mul(c).mul(area));
+      const around: { s: N; offset: N }[] = [];
+      const XYZ = ['x', 'y', 'z'] as const;
+      XYZ.forEach((row, y) =>
+        XYZ.forEach((column, x) => {
+          const s: N = ready.load(ivec2(nearest).add(ivec2(x - 1, y - 1)).clamp(ivec2(0), last)).toVar();
+          const area: N = areas[0][column].mul(areas[1][row]).toVar();
+          around.push({ s, offset: vec2(lines[0][column], lines[1][row]) });
+          sharp.addAssign(s.mul(weights[0][column].mul(weights[1][row])));
+          m1.addAssign(s.xyz.mul(area));
+          m2.addAssign(s.xyz.mul(s.xyz).mul(area));
           lo.assign(lo.min(s));
           hi.assign(hi.max(s));
-          reactive.addAssign(raw.a.min(1).mul(1 / 9));
-        }
-      }
+        }),
+      );
 
       const mean: N = m1.div(cover.y).toVar();
       const sigma: N = sqrt(m2.div(cover.y).sub(mean.mul(mean)).max(0)).toVar();
-      const world: N = worldAt(frontAt.add(0.5).div(V.size), front).toVar();
-      const prevClip: N = V.prevViewProj.mul(vec4(world, 1)).toVar();
-      const mover: N = motion.load(ivec2(frontAt)).toVar();
-      const moves: N = step(0.5, mover.w).toVar();
-      const unmoved: N = clipToUv(V.cleanViewProj.mul(vec4(world, 1))).sub(clipToUv(prevClip)).toVar();
-      const velocity: N = mix(unmoved, mover.xy, moves).mul(this.still.oneMinus()).toVar();
-      const past: N = here.sub(velocity).toVar();
-      const speed: N = velocity.mul(V.outSize).length().toVar();
+      const path: N = paths.load(ivec2(nearest).clamp(ivec2(0), last)).toVar();
+      const gait: N = path.w.fract().toVar();
+      const moves: N = step(GAIT[0] / 2, gait).toVar();
+      const runs: N = gait.sub(GAIT[0]).div(GAIT[1]).clamp(0, 1).toVar();
+      const reactive: N = floor(path.w).div(COVERS);
+      const trodden: N = step(path.z, 0).toVar();
+      const expected: N = path.z.abs();
+      const past: N = here.sub(path.xy).toVar();
+      const speed: N = path.xy.mul(V.outSize).length().toVar();
 
       const was: N = vec2(0).toVar();
       const old: N = this.sampleHistory(past, (t) => {
         const y: N = compress(t.mul(gain), k).dot(vec3(0.25, 0.5, 0.25)).toVar();
         was.addAssign(vec2(y, y.mul(y)).div(5));
       }).toVar();
-      const expected: N = mix(prevClip.w, linearDepth(front).add(mover.z), moves).max(1e-3).reciprocal().toVar();
       const bad: N = broken(old).any().toVar();
       old.assign(bad.select(vec4(0), old.max(0)));
-      // Where someone just walked, even a shoe's depth above the ground counts.
-      const trodden: N = step(0.5, tap(stir, here).z).mul(moves.oneMinus()).mul(this.still.oneMinus()).toVar();
       const revealed: N = smoothstep(expected.mul(1.02), expected.mul(mix(float(1.25), float(1.08), trodden)).add(5e-4), old.a);
       const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
       const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves, trodden)).mul(this.still.oneMinus())).toVar();
@@ -223,15 +262,13 @@ export class TemporalPass {
         for (const [x, y, w] of AROUND) {
           const at: N = nearest.add(vec2(x, y)).toVar();
           const away: N = p.sub(at.add(0.5).sub(V.jitter)).abs().toVar();
-          const now: N = stops(color.load(ivec2(at.clamp(vec2(0), last)))).mul(spline(away.x)).mul(spline(away.y));
+          const now: N = stops(color.load(ivec2(at).clamp(ivec2(0), last))).mul(spline(away.x)).mul(spline(away.y));
           change.addAssign(now.sub(stops(tap(this.history, past.add(vec2(x, y).div(V.size)))).mul(w)));
         }
         old.rgb.mulAssign(exp2(change.clamp(-5, 5)));
       });
       const before: N = toYCoCg(compress(old.rgb.mul(gain), k)).toVar();
       const calm: N = speed.mul(2).oneMinus().clamp(0, 1).toVar();
-      // What hardly stirs, a moored boat or somebody waiting, is known as well as a wall, also while the camera moves.
-      const runs: N = moves.mul(smoothstep(...RUNS, speed.min(mover.xy.sub(unmoved).mul(V.outSize).length()))).toVar();
       // Lines thinner than a pixel are hit now and then only: unless something moves, the past may vouch for them.
       const known: N = sqrt(was.y.sub(was.x.mul(was.x)).max(0)).mul(speed.div(6).oneMinus().clamp(0, 1)).mul(runs.max(trodden).oneMinus()).mul(2);
       // Close around movers, or their outlines would fray.
@@ -260,9 +297,10 @@ export class TemporalPass {
         const edge: N = smoothstep(0.4, 0.8, clear.div(run.z.add(1e-4))).toVar();
         const sum: N = vec4(0).toVar();
         const total: N = float(0).toVar();
-        for (const { s, offset, r2 } of around) {
+        for (const { s, offset } of around) {
+          const r2: N = offset.dot(offset).toVar();
           const across: N = r2.add(vec2(offset.x.mul(offset.x).sub(offset.y.mul(offset.y)), offset.x.mul(offset.y).mul(2)).dot(turn)).mul(0.5).toVar();
-          const w: N = exp(mix(r2, across, edge.mul(0.8)).mul(ratio).mul(ratio).mul(-2.3)).toVar();
+          const w: N = exp(mix(r2, across, edge.mul(0.8)).mul(narrow)).toVar();
           sum.addAssign(s.mul(w));
           total.addAssign(w);
         }

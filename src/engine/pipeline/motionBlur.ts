@@ -1,4 +1,4 @@
-import type { Texture, WebGPURenderer } from 'three/webgpu';
+import type { Texture } from 'three/webgpu';
 import type { N } from '../nodes';
 import { Computed } from './computed';
 import type { DepthOfFieldPass } from './depthOfField';
@@ -57,10 +57,6 @@ export class MotionReach {
 
   get steps(): Computed[] {
     return [this.tiles, this.around];
-  }
-
-  render(renderer: WebGPURenderer): void {
-    renderer.compute(this.steps.map((s) => s.step));
   }
 
   private tile(here: N): N {
