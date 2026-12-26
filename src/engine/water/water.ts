@@ -41,6 +41,7 @@ import { plankton } from './plankton';
 import { PlanarReflection } from './reflection';
 import { Ripples } from './ripples';
 import { Seabed } from './seabed';
+import type { Body, Ride } from './seakeeping';
 import { Shore } from './shore';
 import { Streaks } from './streaks';
 import { Waves } from './waves';
@@ -332,6 +333,15 @@ export class Water {
   /** Height of the swell, for things that float. */
   heightAt(x: number, z: number): number {
     return this.waves.heightAt(x, z) * this.shore.openAt(x, z);
+  }
+
+  /** For a hull that is to ride the swell; `carry` takes it along, every frame. */
+  board(body: Body): Ride {
+    return this.waves.board(body);
+  }
+
+  carry(ride: Ride, dt: number, x: number, z: number, yaw: number, speed: number): void {
+    this.waves.carry(ride, dt, x, z, yaw, speed, this.shore.openAt(x, z));
   }
 
   /** `mirror`: resolution of the mirror as a share of the canvas. */

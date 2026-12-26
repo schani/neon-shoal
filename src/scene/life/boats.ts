@@ -1,15 +1,18 @@
 import { Vector3 } from 'three/webgpu';
-import { type Anchor as StreetAnchor, type Engine, G, HELM, linear, type Model, type Vehicle, type Waterline } from '../../engine';
+import { type Anchor as StreetAnchor, type Engine, HELM, linear, type Model, type Ride, type Vehicle } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import type { Doing } from './acting';
-import { call, type Course, type Passage } from './ferry';
-import { attitude, type Point, Spring, wrap } from './motion';
+import { SeaChart, type Track } from './fairway';
+import { call, type Passage } from './ferry';
+import { Helmsman } from './helmsman';
+import { type Build, type Hull, HULLS } from './hulls';
+import { attitude, type Point } from './motion';
 import { Packet } from './packet';
-import { type Chart, loop, type Route } from './routes';
+import { type Chart, loop } from './routes';
 import { Saloon } from './saloon';
-
-type Hull = Extract<Model, 'sampan' | 'tug' | 'waterTaxi' | 'ferry' | 'barge'>;
+import { Lines, reached, Rock } from './seaway';
+import { circle, type Pose, Ship } from './ship';
 
 /** Where somebody sits aboard, feet at `y`. */
 export interface Helm extends Point {
@@ -22,27 +25,29 @@ export interface Helm extends Point {
   passage?: Passage;
 }
 
-interface Boat {
+/** What a boat does next: sail a way, and stop at `stop` metres if that is told; come to lie at a place, or off it; lie there for a while. */
+export type Leg = { do: 'sail'; track: Track; from?: number; stop?: number } | { do: 'settle'; at: Pose; ease: number } | { do: 'lie'; at: Pose; seconds: number };
+
+export interface Boat {
   craft: Vehicle;
   hull: Hull;
-  route: Route | null;
+  build: Build;
+  ship: Ship;
+  hand: Helmsman;
+  /** In order; with none left it stops where it is. */
+  legs: Leg[];
+  /** Its number among those that go round the town. */
+  round: number | null;
   /** The mooring it is tied up at. */
   berth: number | null;
-  /** Distance along the route. */
-  s: number;
-  speed: number;
-  cruise: number;
-  x: number;
-  z: number;
-  yaw: number;
-  /** Leftover of the last route, fading out. */
-  dx: number;
-  dz: number;
-  heave: Spring;
-  pitch: Spring;
-  roll: Spring;
+  /** Where it is drawn: the ship, or a little off it on its lines. */
+  pose: Pose;
+  ride: Ride;
+  rock: Rock;
+  lines: Lines;
+  /** Metres run since it last stirred the water, and seconds since its screw did. */
   wake: number;
-  turn: number;
+  churn: number;
   /** Seconds of dawdling left. */
   linger: number;
   /** Out of sight, or about to be. */
@@ -58,6 +63,7 @@ interface Quays {
   places: readonly Anchor[];
   berths: readonly StreetAnchor[];
   rocks: readonly StreetAnchor[];
+  landings: readonly StreetAnchor[];
 }
 
 /** Where a boat is tied up. */
@@ -72,22 +78,16 @@ interface Spot {
 /** A boat that brings somebody. */
 interface Caller {
   boat: Boat;
-  arrive: Course;
-  leave: Course;
   ashore: Point[];
   passage: Passage;
-  /** Seconds it has been lying at the steps; -1 on the way in. */
-  lain: number;
 }
 
-/** Metres; `room` is open water needed, in texels of the chart; `quick` how fast the hull follows the sea. */
-const HULLS: Record<Hull, { half: number; beam: number; cruise: number; room: number; quick: number; line: Waterline }> = {
-  sampan: { half: 3.6, beam: 0.9, cruise: 1.8, room: 1, quick: 4.5, line: { bow: 2.93, stern: 3.28, beam: 1.08, entry: 0.25, tail: 0.6 } },
-  tug: { half: 6.8, beam: 2.3, cruise: 3.4, room: 2, quick: 2.6, line: { bow: 6.7, stern: 6.6, beam: 2.57, entry: 0.5, tail: 0.9 } },
-  waterTaxi: { half: 4.4, beam: 1.2, cruise: 5.2, room: 1, quick: 3.8, line: { bow: 4.25, stern: 4.44, beam: 1.42, entry: 0.36, tail: 0.8 } },
-  ferry: { half: 12.6, beam: 3.6, cruise: 4.2, room: 3, quick: 1.5, line: { bow: 12.87, stern: 12.86, beam: 4.25, entry: 0.27, tail: 0.4 } },
-  barge: { half: 14.6, beam: 4.4, cruise: 2.4, room: 3, quick: 1.1, line: { bow: 14.3, stern: 14.7, beam: 4.86, entry: 0.02, tail: 1 } },
-};
+/** A way round the town, and the steps it calls at. */
+interface Round {
+  track: Track;
+  call: { s: number; lie: Pose; off: Pose } | null;
+}
+
 /** Hull paint and second colour: ship's red, harbour green, company blue, bitumen. */
 const PAINTS: readonly (readonly [number, number])[] = [[0x5a1f18, 0x8c8676], [0x1f3a30, 0x9a9078], [0x1c2f40, 0x8a8a80], [0x1b1d1e, 0x6d3a22], [0x4a4438, 0x2f4a48]];
 /** What a sampan can be, and the colours of its cloth. */
@@ -97,18 +97,39 @@ const SAMPANS: readonly (readonly [Model, readonly number[]])[] = [
 const MOORED = 20;
 /** Metres from which one makes out who sits in a saloon. */
 const FACES = 70;
+/** Seconds between two looks round for others, and between two at whose wake is where. */
+const WATCH = 0.7;
+const FEEL = 0.1;
+/** Metres between a hull that lies at a quay and the way that leads past it, and how fast it is brought in, m/s. */
+const OFF = 1.8;
+const IN = 0.32;
+/** Room on a curve that a hull does not need, but its helmsman likes. */
+const SPARE = 1.5;
+
+/** Metres from the middle of the bay to where boats turn back. */
+const EDGE = 165;
+
+const half = (b: Build): number => b.how.length / 2;
+const needs = (b: Build) => ({ room: b.room, berth: b.how.beam / 2 + 1.7, radius: circle(b.how) * SPARE });
 
 /** Everything that floats: river boats, tugs, the ferry, and what is tied up at the quays. */
 export class Boats {
-  /** Everything afloat: on a route, at a berth or calling. */
+  /** Everything afloat: on a round, at a berth or calling. */
   private readonly boats: Boat[] = [];
   private readonly callers: Caller[] = [];
   private packet: (Packet & { hull: Boat }) | null = null;
+  private readonly sea: SeaChart;
+  private readonly rounds: (Round | null)[] = [];
   private readonly rng = new Rng(31);
   private planning: Generator<void, void> | null = null;
-  private readonly p: Point = { x: 0, y: 0, z: 0 };
-  private readonly q: Point = { x: 0, y: 0, z: 0 };
   private readonly spot = new Vector3();
+  private rocks: readonly StreetAnchor[] = [];
+  private watch = 0;
+  private turn = 0;
+  private moving: readonly Helmsman[] = [];
+  private feel = 0;
+  /** Metres each boat is ahead of the wake of each other one. */
+  private readonly crests = new WeakMap<Boat, WeakMap<Boat, number>>();
   /** Seats of everybody afloat. */
   readonly crew: Helm[] = [];
 
@@ -116,28 +137,35 @@ export class Boats {
     private readonly engine: Engine,
     private readonly town: Town,
     private readonly chart: Chart,
-  ) {}
+  ) {
+    this.sea = new SeaChart(town);
+  }
 
-  private make(hull: Hull, seed: number, route: Route | null, near: { x: number; z: number }): Boat | null {
+  private make(hull: Hull, seed: number, at: Pose): Boat | null {
     const r = new Rng(Math.floor(seed * 1e9) + 3);
     const [paint, paint2] = r.pick(PAINTS);
     // Of the sampans, the kind whose next is furthest away.
-    const apart = (model: Model) => this.boats.reduce((d, b) => (b.craft.model === model ? Math.min(d, Math.hypot(b.x - near.x, b.z - near.z)) : d), Infinity);
+    const apart = (model: Model) => this.boats.reduce((d, b) => (b.craft.model === model ? Math.min(d, Math.hypot(b.ship.x - at.x, b.ship.z - at.z)) : d), Infinity);
     const turn = Math.floor(seed * SAMPANS.length);
     const [kind, cloth] = SAMPANS.map((_, i) => SAMPANS[(i + turn) % SAMPANS.length]!).reduce((a, b) => (apart(b[0]) > apart(a[0]) ? b : a));
     const craft = this.engine.fleet.add(hull === 'sampan' ? kind : hull, {
       paint: linear(hull === 'ferry' ? 0x1f3a30 : hull === 'waterTaxi' ? 0x5a1f18 : paint), paint2: linear(hull === 'sampan' ? r.pick(cloth) : paint2), glow: [0.03, 3, 1.3], seed: r.next() * (hull === 'ferry' ? 0.5 : 1), dirt: r.range(0.55, 1), thrust: 1,
       cabin: hull === 'ferry' ? 1 : hull === 'sampan' ? 0 : 0.7,
     });
-    const manned = hull === 'sampan' && (route !== null || hash(Math.floor(seed * 1e6), 21) < 0.3);
     if (!craft) return null;
+    const build = HULLS[hull];
+    const ship = new Ship(build.how).place(at);
     const boat: Boat = {
-      craft, hull, route, berth: null, s: 0, speed: 0, cruise: HULLS[hull].cruise * r.range(0.9, 1.1), x: 0, z: 0, yaw: 0, dx: 0, dz: 0, heave: new Spring(), pitch: new Spring(), roll: new Spring(), wake: 0, turn: 0, linger: 0, gone: false,
-      helm: manned ? { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat } : null,
-      saloon: hull === 'ferry' ? new Saloon(seed) : null,
+      craft, hull, build, ship, hand: new Helmsman(ship, build.weight, build.cruise * r.range(0.9, 1.1)), legs: [], round: null, berth: null, pose: { x: at.x, z: at.z, yaw: at.yaw },
+      ride: this.engine.water.board({ length: build.how.length, beam: build.how.beam, draught: build.draught, roll: build.roll }), rock: new Rock(build, seed), lines: new Lines(build, seed), wake: 0, churn: 0, linger: 0, gone: false,
+      helm: null, saloon: hull === 'ferry' ? new Saloon(seed) : null,
     };
     this.boats.push(boat);
     return boat;
+  }
+
+  private man(b: Boat): void {
+    if (b.hull === 'sampan') b.helm ??= { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat };
   }
 
   private scrap(b: Boat): void {
@@ -150,12 +178,12 @@ export class Boats {
     this.packet?.dismiss();
     if (this.packet) this.scrap(this.packet.hull);
     this.packet = null;
-    const boat = yaw === null ? null : this.make('ferry', 0.37, null, { x: 0, z: 0 });
+    const boat = yaw === null ? null : this.make('ferry', 0.37, { x: 0, z: 0, yaw: 0 });
     if (!boat) return;
     const { centers } = this.town.grid;
     const mark = this.town.grid.cellAt(0, 0);
     boat.craft.presence = 1;
-    this.packet = new Packet(boat, mark, { x: centers[mark * 2]!, z: centers[mark * 2 + 1]! }, yaw!) as Packet & { hull: Boat };
+    this.packet = new Packet(boat, this.sea, mark, { x: centers[mark * 2]!, z: centers[mark * 2 + 1]! }, yaw!) as Packet & { hull: Boat };
   }
 
   /** A large boat lies here, or is about to. */
@@ -169,15 +197,23 @@ export class Boats {
     if (aboard) return aboard;
     if (this.callers.length >= 2) return null;
     const near = [...landings].sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z));
+    this.survey();
     for (const steps of near.slice(0, 3)) {
-      if (this.callers.some((c) => Math.hypot(c.ashore[1]!.x - steps.x, c.ashore[1]!.z - steps.z) < 9)) continue;
-      const plan = call(this.town, steps, (x, z) => this.taken(x, z, 1.5));
-      const boat = plan && this.make('sampan', this.rng.next(), null, steps);
-      if (!boat) continue;
-      const { x, z, yaw } = plan.arrive.sample(0);
-      boat.helm ??= { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat };
+      if (this.boats.some((b) => b.legs.some((l) => l.do !== 'sail' && Math.hypot(l.at.x - steps.x, l.at.z - steps.z) < 9))) continue;
+      const plan = call(this.sea, steps, needs(HULLS.sampan), HULLS.sampan.how, (x, z) => this.taken(x, z, 1.5));
+      if (!plan) continue;
+      const { x, z } = plan.arrive.at(0, { x: 0, y: 0, z: 0 });
+      const yaw = plan.arrive.yaw(0);
+      const boat = this.make('sampan', this.rng.next(), { x, z, yaw });
+      if (!boat) return null;
+      this.man(boat);
       const passage: Passage = { seat: { x, y: 0.1, z, yaw, seat: 0 }, ashore: null };
-      this.callers.push({ ...plan, boat: Object.assign(boat, { x, z, yaw, speed: 4 }), passage, lain: -1 });
+      boat.hand.cruise = boat.ship.ahead = 2.6;
+      boat.legs = [
+        { do: 'sail', track: plan.arrive, stop: plan.arrive.length }, { do: 'settle', at: plan.lie, ease: IN }, { do: 'lie', at: plan.lie, seconds: 5 },
+        { do: 'settle', at: plan.off, ease: IN }, { do: 'sail', track: plan.leave },
+      ];
+      this.callers.push({ boat, ashore: plan.ashore, passage });
       return passage;
     }
     return null;
@@ -185,45 +221,130 @@ export class Boats {
 
   replan(tier: number, quays: Quays): void {
     this.moor(tier, quays);
-    this.planning = this.plan(tier);
+    this.rocks = quays.rocks;
+    this.planning = this.plan(tier, quays.landings);
   }
 
-  private *plan(tier: number): Generator<void, void> {
+  /** Chart the water as it is now. */
+  private survey(): void {
+    const lying = this.boats.filter((b) => b.berth !== null).flatMap((b) => [-0.8, -0.3, 0.3, 0.8].map((k) => b.ship.at(half(b.build) * k, 0, { x: 0, y: 0, z: 0 })));
+    this.sea.update([...lying, ...this.rocks, ...(this.packet?.hulls ?? [])]);
+  }
+
+  private *plan(tier: number, landings: readonly StreetAnchor[]): Generator<void, void> {
     const { chart } = this;
-    const rng = new Rng(5);
+    this.survey();
+    // Built upon.
+    for (const b of this.boats) if (b.berth === null && b !== this.packet?.hull && !this.sea.fits(b.ship, half(b.build) * 0.8, 0, 0)) b.gone = true;
+    yield;
     const near = Math.max(17, chart.radius);
-    const wanted: { hull: Hull; radius: number; wobble: number; stops: number }[] = [{ hull: 'sampan', radius: near + 9, wobble: 0.08, stops: 6 }];
-    if (tier >= 1) wanted.push({ hull: 'waterTaxi', radius: near + 15, wobble: 0.12, stops: 6 });
-    if (tier >= 2) wanted.push({ hull: 'tug', radius: near + 24, wobble: 0.1, stops: 6 }, { hull: 'sampan', radius: near * 0.7, wobble: 0.5, stops: 5 });
-    if (tier >= 3) wanted.push({ hull: 'ferry', radius: near + 30, wobble: 0.06, stops: 6 }, { hull: 'waterTaxi', radius: near * 0.8, wobble: 0.5, stops: 6 });
-    if (tier >= 4) wanted.push({ hull: 'barge', radius: near + 44, wobble: 0.05, stops: 7 }, { hull: 'tug', radius: near + 36, wobble: 0.12, stops: 6 });
-    const old = this.boats.filter((b) => b.route);
+    // The larger, the further out.
+    const out = (metres: number) => Math.min(near + metres, EDGE);
+    const wanted: { hull: Hull; radius: number; wobble: number; stops: number }[] = [{ hull: 'sampan', radius: out(9), wobble: 0.05, stops: 6 }];
+    if (tier >= 1) wanted.push({ hull: 'waterTaxi', radius: out(16), wobble: 0.05, stops: 6 });
+    if (tier >= 2) wanted.push({ hull: 'tug', radius: out(23), wobble: 0.04, stops: 6 }, { hull: 'sampan', radius: near * 0.7, wobble: 0.5, stops: 5 });
+    if (tier >= 3) wanted.push({ hull: 'ferry', radius: out(32), wobble: 0.03, stops: 6 }, { hull: 'waterTaxi', radius: near * 0.8, wobble: 0.5, stops: 6 });
+    if (tier >= 4) wanted.push({ hull: 'barge', radius: out(53), wobble: 0.03, stops: 7 }, { hull: 'tug', radius: out(43), wobble: 0.04, stops: 6 });
+    for (const b of [...this.boats]) if (b.round !== null && b.round >= wanted.length) b.gone = true;
     for (const [i, w] of wanted.entries()) {
-      const cost = chart.bar(chart.seaCost(HULLS[w.hull].room), this.packet?.hulls ?? [], 9);
+      const build = HULLS[w.hull];
+      const old = this.boats.find((b) => b.round === i && !b.gone);
+      const known = this.rounds[i];
+      if (old && known && this.holds(known, build)) continue;
+      if (old) old.legs = [];
       yield;
-      const stops = loop(rng, chart.cx, chart.cz, w.radius, w.stops, w.wobble, i % 2 === 0);
-      const route = yield* chart.plan(cost, stops, () => 0);
-      if (!route || route.length < 30) continue;
-      const k = old.findIndex((b) => b.hull === w.hull);
-      const fresh = k < 0;
-      const b = fresh ? this.make(w.hull, hash(i, 71), route, { x: chart.cx, z: chart.cz }) : old.splice(k, 1)[0]!;
+      // Those further out go round one way and those closer in the other: whoever meets has the other to port.
+      const round = yield* this.lay(new Rng(5 + i * 13), w, build, w.radius < out(14), landings);
+      this.rounds[i] = round;
+      if (!round) {
+        if (old) old.gone = true;
+        continue;
+      }
+      if (old && (yield* this.rejoin(old, round, build))) continue;
+      if (old) Object.assign(old, { gone: true, round: null });
+      const [s, { x, z }] = this.start(round.track);
+      const b = this.make(w.hull, hash(i, 71), { x, z, yaw: round.track.yaw(s) });
       if (!b) continue;
-      b.route = route;
-      b.s = fresh ? rng.next() * route.length : route.nearest(b.x, b.z);
-      route.sample(b.s, this.p);
-      if (fresh) Object.assign(b, { x: this.p.x, z: this.p.z });
-      else Object.assign(b, { dx: b.x - this.p.x, dz: b.z - this.p.z });
-      route.sample(b.s + 1, this.q);
-      if (fresh) b.yaw = Math.atan2(this.q.x - this.p.x, this.q.z - this.p.z);
+      this.man(b);
+      b.round = i;
+      b.ship.ahead = b.hand.cruise * 0.7;
       yield;
     }
-    for (const b of old) this.scrap(b);
+  }
+
+  /** Where on a way there is most room between the others. */
+  private start(track: Track): [number, Point] {
+    const free = (p: Point) => this.boats.reduce((d, b) => Math.min(d, Math.hypot(b.ship.x - p.x, b.ship.z - p.z)), Infinity);
+    const some = Array.from({ length: 12 }, (_, i): [number, Point] => {
+      const s = ((i + this.rng.next()) / 12) * track.length;
+      return [s, track.at(s, { x: 0, y: 0, z: 0 })];
+    });
+    return some.reduce((a, b) => (free(b[1]) > free(a[1]) ? b : a));
+  }
+
+  /** Whether nothing has come into the way of a round. */
+  private holds({ track, call }: Round, build: Build): boolean {
+    const least = build.how.beam / 2 + 0.5;
+    for (let i = 0; i < track.count; i++) if (this.sea.room(track.xs[i]!, track.zs[i]!) < least) return false;
+    return !call || this.sea.fits(call.lie, half(build), build.how.beam / 2, 0);
+  }
+
+  /** A way round the town for a hull, with a call at some steps if it carries passengers. */
+  private *lay(rng: Rng, w: { hull: Hull; radius: number; wobble: number; stops: number }, build: Build, clockwise: boolean, landings: readonly StreetAnchor[]): Generator<void, Round | null> {
+    const { chart, sea } = this;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const marks: (Pose & { fixed?: boolean })[] = loop(rng, chart.cx, chart.cz, w.radius + attempt * 7, w.stops, w.wobble, clockwise, EDGE).map(([x, z]) => ({ x, z, yaw: 0 }));
+      const around = (p: { x: number; z: number }) => Math.atan2(p.z - chart.cz, p.x - chart.cx);
+      const berth = attempt < 2 && (w.hull === 'waterTaxi' || w.hull === 'sampan') ? this.steps(landings, build, clockwise, w.radius) : null;
+      if (berth) {
+        // In the place of the mark that is nearest to it.
+        const turn = (m: Pose) => Math.abs(Math.atan2(Math.sin(around(m) - around(berth.off)), Math.cos(around(m) - around(berth.off))));
+        const k = marks.reduce((best, m, i) => (turn(m) < turn(marks[best]!) ? i : best), 0);
+        marks[k] = { ...berth.off, fixed: true };
+      }
+      const track = yield* sea.way(marks, needs(build), true);
+      if (track && track.length > 60) return { track, call: berth && { ...berth, s: track.nearest(berth.off.x, berth.off.z) } };
+    }
+    return null;
+  }
+
+  /** Steps where a hull can call on its way round, and that nobody else calls at. */
+  private steps(landings: readonly StreetAnchor[], build: Build, clockwise: boolean, radius: number): { lie: Pose; off: Pose } | null {
+    const { chart, sea, rounds } = this;
+    let best: { lie: Pose; off: Pose } | null = null;
+    let least = 40;
+    for (const a of landings) {
+      const out = build.how.beam / 2 + 1.3;
+      const lie = { x: a.x + a.dx * out, z: a.z + a.dz * out, yaw: 0 };
+      const ahead = Math.atan2(lie.z - chart.cz, lie.x - chart.cx) + (clockwise ? Math.PI / 2 : -Math.PI / 2);
+      const side = a.dz * Math.cos(ahead) - a.dx * Math.sin(ahead) > 0 ? 1 : -1;
+      lie.yaw = Math.atan2(a.dz * side, -a.dx * side);
+      const off = { x: lie.x + a.dx * OFF, z: lie.z + a.dz * OFF, yaw: lie.yaw };
+      const far = Math.abs(Math.hypot(lie.x - chart.cx, lie.z - chart.cz) - radius) + hash(Math.round(a.x * 9), Math.round(a.z * 9), 7) * 25;
+      if (far > least || !sea.fits(lie, half(build), build.how.beam / 2, 0.2) || !sea.fits(off, half(build) * 2, build.how.beam / 2, 0.3)) continue;
+      if (rounds.some((r) => r?.call && Math.hypot(r.call.lie.x - lie.x, r.call.lie.z - lie.z) < 14)) continue;
+      [least, best] = [far, { lie, off }];
+    }
+    return best;
+  }
+
+  /** From where a boat is on to its new round. False when it cannot get there. */
+  private *rejoin(b: Boat, { track }: Round, build: Build): Generator<void, boolean> {
+    const { ship } = b;
+    if (!this.sea.fits(ship, half(build), build.how.beam / 2, 0)) return false;
+    const s = track.nearest(ship.x, ship.z) + build.how.length * 5;
+    const p = track.at(s, { x: 0, y: 0, z: 0 });
+    const way = yield* this.sea.way([{ x: ship.x, z: ship.z, yaw: ship.yaw, fixed: true }, { x: p.x, z: p.z, yaw: track.yaw(s), fixed: true }], needs(build), false);
+    if (!way || way.length > 260) return false;
+    b.legs = [{ do: 'sail', track: way }];
+    return true;
   }
 
   /** Where a hull can lie near `s`, a little way along if need be: water under all of it, clear of the others and of the rocks. */
   private slip(s: Spot, others: readonly Spot[], rocks: readonly StreetAnchor[]): Spot | null {
     const { grid } = this.town;
-    const { half, beam } = HULLS[s.hull];
+    const { length, beam: wide } = HULLS[s.hull].how;
+    const [reach, beam] = [length / 2, wide / 2];
     const [dx, dz] = [Math.sin(s.yaw), Math.cos(s.yaw)];
     const along = [-1, -0.5, 0, 0.5, 1];
     const wet = (x: number, z: number) => {
@@ -232,10 +353,10 @@ export class Boats {
     };
     for (const shift of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]) {
       const [x, z] = [s.x + dx * shift, s.z + dz * shift];
-      const keel = along.map((k) => [x + dx * half * k, z + dz * half * k] as const);
+      const keel = along.map((k) => [x + dx * reach * k, z + dz * reach * k] as const);
       if (!keel.every(([a, b]) => [-1, 0, 1].every((i) => wet(a + dz * beam * i, b - dx * beam * i)))) continue;
       if (rocks.some((r) => keel.some(([a, b]) => Math.hypot(r.x - a, r.z - b) < 2.9))) continue;
-      if (others.some((o) => along.some((k) => keel.some(([a, b]) => Math.hypot(o.x + Math.sin(o.yaw) * HULLS[o.hull].half * k - a, o.z + Math.cos(o.yaw) * HULLS[o.hull].half * k - b) < 2.5)))) continue;
+      if (others.some((o) => along.some((k) => keel.some(([a, b]) => Math.hypot(o.x + Math.sin(o.yaw) * (HULLS[o.hull].how.length / 2) * k - a, o.z + Math.cos(o.yaw) * (HULLS[o.hull].how.length / 2) * k - b) < 2.5)))) continue;
       return { ...s, x, z };
     }
     return null;
@@ -273,131 +394,169 @@ export class Boats {
     const old = this.boats.filter((b) => b.berth !== null);
     for (const s of spots.slice(0, MOORED)) {
       const k = old.findIndex((b) => b.berth === s.id);
-      const b = k < 0 ? this.make(s.hull, hash(s.id, 4), null, s) : old.splice(k, 1)[0]!;
+      const b = k < 0 ? this.make(s.hull, hash(s.id, 4), s) : old.splice(k, 1)[0]!;
       if (!b) break;
       // Somebody left a lamp burning on every other one, and kitchens are open.
       b.craft.lamps = berths.length || b.craft.model === 'kitchenSampan' || hash(s.id, 6) < 0.55 ? 0.8 : 0;
       b.craft.cabin = b.hull === 'waterTaxi' && b.craft.lamps ? 0.5 : 0;
-      Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, berth: s.id });
+      if (k < 0 && hash(s.id, 21) < 0.3) this.man(b);
+      b.ship.place(s);
+      b.berth = s.id;
     }
     for (const b of old) this.scrap(b);
   }
 
   update(dt: number): void {
     if (this.planning?.next().done) this.planning = null;
-    const { water } = this.engine;
-    for (const b of this.boats) if (b.route) this.sail(b, dt);
-    for (const c of [...this.callers]) this.serve(c, dt);
-    const eye = this.engine.camera.position;
+    const { water, camera } = this.engine;
+    const eye = camera.position;
     this.packet?.update(dt, this.town, eye);
-    if (this.packet) this.wash(this.packet.hull, dt);
+    this.lookOut(dt);
+    for (const b of [...this.boats]) this.sail(b, dt);
+    this.rockEachOther(dt);
     this.crew.length = 0;
     for (const b of this.boats) {
-      const { half, beam, quick, line } = HULLS[b.hull];
-      b.craft.presence = Math.max(0, Math.min(1, b.craft.presence + dt * (b.gone ? -0.7 : 0.7)));
-      const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
-      const at = (along: number, across: number) => water.heightAt(b.x + s * along + c * across, b.z + c * along - s * across);
-      const [bow, stern, left, right] = [at(half * 0.8, 0), at(-half * 0.8, 0), at(0, beam), at(0, -beam)];
-      // A hull is a damped spring on the water: small boats bob, freight barely stirs.
-      const y = b.heave.update((bow + stern + left + right) / 4, dt, quick, 0.5);
-      const pitch = b.pitch.update(Math.atan2(bow - stern, half * 1.6) * 0.9 + (b.speed / b.cruise) * 0.012, dt, quick, 0.4);
-      const roll = b.roll.update(Math.atan2(left - right, beam * 2) * 0.7 + b.turn * 0.12, dt, quick, 0.3);
-      // Tied up, it sways on its lines.
-      const sway = b.route || b.speed > 0.1 ? 0 : Math.sin(G.time.value * 0.45 + b.craft.seed * 30) * 0.12;
-      water.plough(line, b.x, y, b.z, b.yaw, b.speed, b.s, b.craft.presence);
-      attitude(b.craft.matrix, b.x + c * sway, y, b.z - s * sway, b.yaw + sway * 0.18, pitch, roll);
-      if (b.helm) {
-        const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
-        this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
-      }
-      if (b.saloon && Math.hypot(b.x - eye.x, b.z - eye.z) < FACES) {
-        b.saloon.carry((x, y, z) => this.spot.set(x, y, z).applyMatrix4(b.craft.matrix), b.yaw);
+      const { ship, pose, ride, rock, build, craft } = b;
+      craft.presence = Math.max(0, Math.min(1, craft.presence + dt * (b.gone ? -0.7 : 0.7)));
+      const lying = b.legs[0]?.do === 'lie' ? b.legs[0].at : b.berth !== null ? ship : null;
+      if (lying) b.lines.update(dt, lying, rock, pose);
+      else Object.assign(pose, { x: ship.x, z: ship.z, yaw: ship.yaw });
+      water.carry(ride, dt, pose.x, pose.z, pose.yaw, ship.ahead);
+      rock.update(dt, ship);
+      const y = ride.heave + rock.heave.value;
+      water.plough(build.line, pose.x, y, pose.z, pose.yaw, Math.max(0, ship.ahead), ship.run, craft.presence);
+      attitude(craft.matrix, pose.x, y, pose.z, pose.yaw, ride.pitch + rock.pitch.value, ride.roll + rock.roll.value);
+      this.wash(b, dt);
+      if (b.helm) this.crew.push(Object.assign(b.helm, this.on(b, 0, HELM.y, HELM.z), { yaw: pose.yaw }));
+      if (b.saloon && Math.hypot(pose.x - eye.x, pose.z - eye.z) < FACES) {
+        b.saloon.carry((x, y, z) => this.on(b, x, y, z), pose.yaw);
         this.crew.push(...b.saloon.seats);
       }
     }
     if (this.packet) {
       const { hull } = this.packet;
-      this.packet.carry((x, y, z) => this.spot.set(x, y, z).applyMatrix4(hull.craft.matrix), hull.yaw);
+      this.packet.carry((x, y, z) => this.on(hull, x, y, z), hull.pose.yaw);
       this.crew.push(...this.packet.seats);
       if (hull.gone && !hull.craft.presence) this.expect(null);
     }
-    for (const { boat, passage } of this.callers) {
-      if (passage.ashore) continue;
-      const { x, y, z } = this.spot.set(0, HELM.y, 1.7).applyMatrix4(boat.craft.matrix);
-      Object.assign(passage.seat, { x, y, z, yaw: boat.yaw });
-    }
+    for (const c of [...this.callers]) this.serve(c);
+    for (const b of [...this.boats]) if (b.gone && !b.craft.presence && b !== this.packet?.hull) this.scrap(b);
   }
 
-  /** In to the steps, a word with whoever gets off, and away. */
-  private serve(c: Caller, dt: number): void {
-    const { boat: b, arrive, leave } = c;
-    const away = c.lain > 4;
-    const course = away ? leave : arrive;
-    const left = course.length - b.s;
-    const want = away ? 4 : Math.min(4.6, left * 0.45);
-    b.speed += (want - b.speed) * (1 - Math.exp(-dt * (away ? 0.6 : 3)));
-    b.s = Math.min(course.length, b.s + b.speed * dt);
-    const { x, z, yaw } = course.sample(b.s);
-    b.turn += (wrap(yaw - b.yaw) / Math.max(dt, 1e-3) - b.turn) * (1 - Math.exp(-dt * 2));
-    Object.assign(b, { x, z, yaw });
-    this.wash(b, dt);
-    if (c.lain < 0 ? left < 0.25 : !away) {
-      if (c.lain < 0) c.lain = 0;
-      c.lain += dt;
-      if (c.lain > 0.8) c.passage.ashore ??= c.ashore;
-      if (c.lain > 4) b.s = 0;
-    }
-    b.gone = away && left < 6;
-    if (!b.gone || b.craft.presence > 0) return;
-    this.scrap(b);
+  /** A point of a hull in the world. */
+  private on(b: Boat, port: number, up: number, ahead: number): Point {
+    const { x, y, z } = this.spot.set(port, up, ahead).applyMatrix4(b.craft.matrix);
+    return { x, y, z };
+  }
+
+  /** Whoever is brought steps out while the boat lies at the steps. */
+  private serve(c: Caller): void {
+    const { boat, passage, ashore } = c;
+    if (boat.legs[0]?.do === 'lie') passage.ashore ??= ashore;
+    if (!passage.ashore) Object.assign(passage.seat, this.on(boat, 0, HELM.y, 1.7), { yaw: boat.pose.yaw });
+    if (!boat.legs.length) boat.gone = true;
+    if (!boat.gone) return;
+    passage.lost = !passage.ashore;
     this.callers.splice(this.callers.indexOf(c), 1);
   }
 
   private sail(b: Boat, dt: number): void {
-    const { p, q } = this;
-    const route = b.route!;
-    if (b.hull === 'sampan' && b.linger <= 0 && this.rng.chance(dt * 0.02)) b.linger = 5 + this.rng.next() * 12;
-    b.linger -= dt;
-    const { half } = HULLS[b.hull];
-    route.sample(b.s + 4 + half, q);
-    route.sample(b.s, p);
-    const off = wrap(Math.atan2(q.x - p.x, q.z - p.z) - b.yaw);
-    let want = b.linger > 0 ? 0 : b.cruise * (1 - 0.5 * Math.min(1, Math.abs(off) * 1.4));
-    // Give way to a boat ahead.
-    for (const o of this.boats) {
-      if (o === b || !o.route) continue;
-      const ox = o.x - b.x;
-      const oz = o.z - b.z;
-      const d = Math.hypot(ox, oz);
-      const reach = half + HULLS[o.hull].half + 5;
-      if (d < reach && ox * Math.sin(b.yaw) + oz * Math.cos(b.yaw) > 0.6 * d && b.craft.seed > o.craft.seed) want *= Math.max(0, (d - reach * 0.6) / (reach * 0.4));
+    const { ship, hand } = b;
+    if (b.berth !== null) return;
+    let leg = b.legs[0];
+    if (!leg && b.round !== null && !b.gone) {
+      this.goRound(b);
+      leg = b.legs[0];
     }
-    const heavy = half > 10;
-    b.speed += (want - b.speed) * (1 - Math.exp(-dt * (heavy ? 0.2 : 0.5)));
-    b.s = (b.s + b.speed * dt) % route.length;
-    const rate = heavy ? 0.22 : 0.7;
-    const turn = Math.max(-rate, Math.min(rate, off * 1.1)) * Math.min(1, 0.15 + b.speed / b.cruise);
-    b.turn += (turn - b.turn) * (1 - Math.exp(-dt * 1.6));
-    b.yaw = wrap(b.yaw + b.turn * dt);
-    const k = Math.exp(-dt * 0.35);
-    b.dx *= k;
-    b.dz *= k;
-    route.sample(b.s, p);
-    b.x = p.x + b.dx;
-    b.z = p.z + b.dz;
-    this.wash(b, dt);
+    if (!leg) {
+      ship.update(dt, () => ship.settle(ship, 0));
+      return;
+    }
+    if (leg.do === 'sail') {
+      const { track, from, stop } = leg;
+      if (hand.track !== track) hand.follow(track, this.sea, from);
+      if (b.hull === 'sampan' && b.round !== null && b.linger < -20 && this.rng.chance(dt * 0.02)) b.linger = 5 + this.rng.next() * 12;
+      b.linger -= dt;
+      ship.update(dt, () => hand.steer(ship, stop === undefined ? undefined : stop - hand.s, b.linger > 0));
+      if (stop === undefined ? !track.closed && track.length - hand.s < ship.how.length : stop - hand.s < 1.5 && ship.ahead < 0.25) b.legs.shift();
+    } else if (leg.do === 'settle') {
+      hand.track = null;
+      ship.update(dt, () => ship.settle(leg.at, leg.ease));
+      const next = b.legs[1];
+      if (!ship.rests(leg.at, next?.do === 'lie' ? 0.12 : 0.5)) return;
+      if (next?.do === 'lie') b.lines.tie(next.at, ship);
+      b.legs.shift();
+    } else {
+      Object.assign(ship.orders, { power: 0, rudder: 0, haul: 0, shove: 0, twist: 0 });
+      ship.ahead = ship.aside = ship.turn = 0;
+      ship.update(dt, () => {});
+      if ((leg.seconds -= dt) <= 0 && hand.quiet(b.legs[1]?.do === 'settle' ? b.legs[1].at : leg.at, this.moving)) {
+        ship.place(b.pose);
+        b.legs.shift();
+      }
+    }
   }
 
+  /** Once round the town, with a call on the way. */
+  private goRound(b: Boat): void {
+    const round = this.rounds[b.round!];
+    if (!round) return;
+    const { track, call } = round;
+    if (!call) b.legs = [{ do: 'sail', track }];
+    else {
+      const from = track.nearest(b.ship.x, b.ship.z);
+      b.legs = [{ do: 'sail', track, from, stop: call.s > from + b.ship.how.length * 3 ? call.s : call.s + track.length }, { do: 'settle', at: call.lie, ease: IN }, { do: 'lie', at: call.lie, seconds: 30 + this.rng.next() * 40 }, { do: 'settle', at: call.off, ease: IN }];
+    }
+  }
+
+  /** One after the other, those under way see where the others are bound for. */
+  private lookOut(dt: number): void {
+    const moving = this.boats.filter((b) => b.berth === null && !b.gone);
+    this.moving = moving.map((b) => b.hand);
+    if ((this.watch += (dt * moving.length) / WATCH) < 1) return;
+    this.watch = Math.min(1, this.watch - 1);
+    const b = moving[(this.turn = (this.turn + 1) % moving.length)]!;
+    const leg = b.legs[0];
+    b.hand.mind(this.moving, this.sea, leg && leg.do !== 'sail' ? leg.at : undefined);
+  }
+
+  /** Wakes run out from whoever passes and rock the others. */
+  private rockEachOther(dt: number): void {
+    if ((this.feel -= dt) > 0) return;
+    this.feel = FEEL;
+    for (const m of this.boats) {
+      if (m.ship.ahead < 1.2) continue;
+      let known = this.crests.get(m);
+      if (!known) this.crests.set(m, (known = new WeakMap()));
+      for (const b of this.boats) {
+        if (b === m) continue;
+        const { ahead, side, hit } = reached(m.ship, b.pose.x, b.pose.z, known.get(b) ?? -1);
+        known.set(b, ahead);
+        if (hit) b.rock.wake(m.build, m.ship.ahead, m.ship.yaw, side);
+      }
+    }
+  }
+
+  /** Bow wave to both sides, and what the screw leaves behind; engines astern drive theirs forward along the hull. */
   private wash(b: Boat, dt: number): void {
-    const { half, beam } = HULLS[b.hull];
-    b.wake += b.speed * dt;
-    if (b.wake < Math.max(0.9, beam * 0.7) || b.speed < 0.4) return;
-    b.wake = 0;
-    const power = Math.min(0.6, 0.05 + b.speed * 0.045 + beam * 0.05);
-    const [s, c] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+    const { ship, build } = b;
+    const { beam, thrust } = build.how;
     const { water } = this.engine;
-    // Bow wave to both sides, and the screw's wash.
-    for (const side of [-1, 1]) water.splash(b.x + s * half * 0.75 + c * beam * side * 0.85, b.z + c * half * 0.75 - s * beam * side * 0.85, power * 0.6);
-    water.splash(b.x - s * half * 1.05, b.z - c * half * 1.05, power);
+    const [x, z] = [ship.x, ship.z];
+    const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
+    const stir = (ahead: number, port: number, power: number) => power > 0.015 && water.splash(x + s * ahead + c * port, z + c * ahead - s * port, power);
+    b.wake += Math.abs(ship.ahead) * dt;
+    if (b.wake > 1.4) {
+      b.wake = this.rng.next() * 0.5;
+      const power = build.wash * Math.min(1.3, Math.abs(ship.ahead) / build.cruise) ** 2;
+      for (const side of [-1, 1]) stir(half(build) * 0.75, beam * 0.43 * side, power * 0.45);
+      const rows = Math.ceil(beam / 3);
+      for (let i = 0; i < rows; i++) stir(-half(build) * 1.05, beam * 0.6 * ((i + 0.3 + this.rng.next() * 0.4) / rows - 0.5), power);
+    }
+    b.churn += dt;
+    const slow = 1 - Math.min(1, Math.abs(ship.ahead) / build.cruise);
+    if (b.churn < 0.3 || b.berth !== null) return;
+    b.churn = 0;
+    stir(half(build) * (ship.power < 0 ? -0.7 : -1.1), 0, Math.max(0, Math.abs(ship.power) - 0.12) * slow * build.wash * (0.4 + thrust * 0.2));
   }
 }
