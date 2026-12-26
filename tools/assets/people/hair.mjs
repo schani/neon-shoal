@@ -1,14 +1,14 @@
 // Which parts of a head are hair: by colour where hair and skin differ enough, else by where hair grows.
 import { sample } from './pix.mjs';
 
-/** Hair or a hat painted on these is neither: bald men, one with a helmet, two in knitted caps. */
-const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male_02', 'Delivery_Male_01', 'Male_Adult_15']);
+/** Hair or a hat painted on these is neither: bald men, one with a helmet, one in a knitted cap. */
+const BARE = new Set(['Business_Male_07', 'Business_Male_04', 'Construction_Male_02', 'Delivery_Male_01']);
 /** On these, skin above the hairline is meant. */
 const THIN = new Set(['Male_Adult_14', 'Medical_Male_03', 'Male_Adult_13']);
 /** Hair with strands as light as skin is told by its hue. */
 const FAIR = new Set(['Business_Female_02', 'Female_Adult_14']);
 /** Whose hat is painted on the head. */
-const HATTED = new Set(['Security_Male_01', 'Police_Male_04', 'Male_Adult_17']);
+const HATTED = new Set(['Security_Male_01', 'Police_Male_04', 'Male_Adult_17', 'Male_Adult_15']);
 /** The hairline: height above the eyes, in metres, by degrees from the front to the nape. */
 const LINE = [[0, 0.068], [30, 0.064], [50, 0.05], [65, 0.028], [80, 0.018], [95, 0], [110, -0.02], [130, -0.05], [180, -0.068]];
 

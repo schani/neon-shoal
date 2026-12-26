@@ -21,18 +21,26 @@ const BASE = 430;
 const TOP = 1050;
 /** The deck bends down to meet the horizon instead of running to infinity. */
 const BEND = 0.035;
+/** Metres between two looks into a cloud. */
+const STEP = 16;
+/** How far below the level of cloud the billows are where nothing is near. */
+const CLEAR = 0.08;
 /** Extinction per metre in the thick of a cloud. */
 const SIGMA = 0.021;
 /** Clouds sail faster than the wind on the ground. */
 const PACE = 3;
 /** Metres the wind pushes a cloud over per metre of height. */
-const LEAN: N = vec2(0.8, 0.5);
+const LEAN: N = vec2(0.4, 0.25);
 /** Heading of the brightest district across the bay, whose light rakes the underside of the deck. */
 const TOWN = [0.62, -0.78] as const;
 
 const turned = (p: N): N => vec2(p.x.mul(0.78).sub(p.y.mul(0.63)), p.x.mul(0.63).add(p.y.mul(0.78)));
 const remap = (x: N, lo: N): N => x.sub(lo).div(lo.oneMinus().max(0.02)).clamp(0, 1);
 const henyey = (c: N, g: number): N => float(1 - g * g).div(c.mul(-2 * g).add(1 + g * g).pow(1.5));
+
+const leaning = (p: N): N => vec3(p.x.sub(p.y.mul(LEAN.x)), p.y, p.z.sub(p.y.mul(LEAN.y)));
+
+const solid = (billows: N, cover: N): N => billows.x.div(billows.y.max(0.02)).clamp(0, 1).mul(cover.mul(0.6).add(0.4));
 
 /** How much cloud stands over a point of the ground, 0..1. */
 const coverage = (noise: StorageTexture, xz: N): N => {
@@ -122,14 +130,25 @@ export class Clouds {
 
   /** Density 0..1 at `p` metres, y above the base, under a given coverage. */
   private density(p: N, cover: N, fine: boolean): N {
+    const body: N = solid(this.billows(p, cover), cover).toVar();
+    return fine ? this.carved(p, body) : body;
+  }
+
+  /** By how much the billows stand above the level at which cloud begins, x, and could at most, y. */
+  private billows(p: N, cover: N): N {
     const h: N = p.y.div(TOP - BASE).toVar();
-    const lean: N = vec3(p.x.sub(p.y.mul(LEAN.x)), p.y.mul(2.2), p.z.sub(p.y.mul(LEAN.y))).toVar();
+    const lean: N = leaning(p).mul(vec3(1, 2.2, 1)).toVar();
     const crown: N = cover.mul(0.62).add(0.36);
-    const profile: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h));
-    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 1.2, 1)).div(470).add(0.4)).r.mul(0.4));
-    const body: N = remap(shape, cover.mul(profile).mul(0.88).oneMinus()).mul(cover.mul(0.6).add(0.4)).toVar();
-    if (!fine) return body;
-    const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(113)).g.mul(0.4));
+    const room: N = smoothstep(0, 0.16, h).mul(smoothstep(crown, crown.mul(0.5), h)).mul(cover).mul(0.88).toVar();
+    const shape: N = block(this.volume, lean.div(1630)).r.mul(0.6).add(block(this.volume, lean.mul(vec3(1, 0.6, 1)).div(470).add(0.4)).r.mul(0.4));
+    return vec2(shape.add(room).sub(1), room);
+  }
+
+  /** A body frayed at its edges. */
+  private carved(p: N, body: N): N {
+    const h: N = p.y.div(TOP - BASE);
+    const lean: N = leaning(p).toVar();
+    const wisps: N = block(this.volume, lean.div(370).add(0.31)).g.mul(0.6).add(block(this.volume, lean.div(140)).g.mul(0.4));
     return remap(body, wisps.mul(mix(float(0.42), float(0.24), h)).mul(body.mul(1.6).oneMinus().clamp(0.18, 1)));
   }
 
@@ -139,7 +158,9 @@ export class Clouds {
     const near: N = float(BASE).div(bend).toVar();
     const span: N = float(TOP - BASE).div(bend).min(5600).toVar();
     // Long strides through clear air, short ones inside a cloud, growing again once most of the light is gone.
-    const short: N = span.div(84).max(16).toVar();
+    // All are multiples of one step from the eye, so that rows above each other meet the same folds.
+    const short: N = span.greaterThan(2000).select(float(STEP * 2), float(STEP)).toVar();
+    const long: N = span.div(50).div(short).ceil().mul(short).toVar();
     const light: N = vec3(0).toVar();
     const through: N = float(1).toVar();
     const sun: N = SKY.sunPos;
@@ -147,14 +168,14 @@ export class Clouds {
     const toSun: N = vec3(sun.x, sun.y.max(-0.02).add(0.03), sun.z).normalize().toVar();
     const facing: N = dir.dot(sun).toVar();
     const facingMoon: N = dir.dot(SKY.moonPos).toVar();
-    // Interleaved gradient noise: neighbouring texels start at different depths, so steps never line up into bands.
-    const start: N = vec2(id).dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract().toVar();
+    // Four neighbours start at four depths, so steps never line up into bands. `sharp` averages just such four.
+    const start: N = float(id.x.add(id.y).mod(2)).mul(0.5).add(float(id.y.mod(2)).mul(0.25)).add(0.125).toVar();
     const day: N = G.night.oneMinus();
     const over: N = SKY.city.mul(1.4).add(0.35);
-    const reach: N = start.mul(short).toVar();
+    const reach: N = near.div(long).floor().mul(long).add(start.mul(short)).sub(near).toVar();
     const coarse: N = float(1).toVar();
     const empty: N = float(0).toVar();
-    Loop(130, () => {
+    Loop(180, () => {
       If(reach.greaterThan(span).or(through.lessThan(0.012)), () => {
         Break();
       });
@@ -162,16 +183,24 @@ export class Clouds {
       const flat: N = dir.xz.mul(near.add(reach)).toVar();
       const p: N = vec3(flat.x.sub(this.drawn.x), reach.mul(bend), flat.y.sub(this.drawn.y)).toVar();
       const cover: N = coverage(noise, p.xz.sub(p.y.mul(LEAN))).toVar();
-      const d: N = this.density(p, cover, true).toVar();
-      If(d.lessThan(0.003), () => {
+      const billows: N = this.billows(p, cover).toVar();
+      const d: N = float(0).toVar();
+      If(billows.x.greaterThan(0).and(coarse.lessThan(0.5)), () => {
+        d.assign(this.carved(p, solid(billows, cover)));
+      });
+      // Long strides keep clear of all that might be cloud between them.
+      If(billows.x.lessThan(-CLEAR), () => {
         empty.addAssign(1);
         coarse.assign(empty.greaterThan(5).select(float(1), coarse));
-        reach.addAssign(coarse.greaterThan(0.5).select(short.mul(1.7), short.min(32)));
+        reach.addAssign(coarse.greaterThan(0.5).select(long, short));
       })
         .ElseIf(coarse.greaterThan(0.5), () => {
           coarse.assign(0);
           empty.assign(0);
-          reach.assign(reach.sub(short.mul(1.7)).max(0).add(start.mul(short.min(32))));
+          reach.subAssign(long.sub(short));
+        })
+        .ElseIf(d.lessThan(0.003), () => {
+          reach.addAssign(short);
         })
         .Else(() => {
           empty.assign(0);
@@ -202,7 +231,7 @@ export class Clouds {
           // Skylight from above, greyer and weaker towards the base and in the folds.
           const ambient: N = mix(G.skyHorizon.mul(0.6), G.skyZenith, h.mul(0.75).add(0.25)).mul(h.mul(0.95).add(0.22)).mul(exp(d.mul(-1.8)).mul(0.5).add(0.5)).mul(SKY.gloom.mul(-0.5).add(1)).mul(day.mul(0.5).add(0.5));
           const lit: N = SKY.cloudSun.mul(sunlit).mul(SKY.gloom.mul(-0.75).add(1)).add(ambient).add(town).add(vec3(0.6, 0.76, 1).mul(moonlit).mul(SKY.moon).mul(0.006));
-          const step: N = mix(short, short.min(20), through.sqrt()).toVar();
+          const step: N = through.greaterThan(0.4).select(float(STEP), short).toVar();
           const t: N = exp(d.mul(step).mul(-SIGMA)).toVar();
           light.addAssign(lit.mul(through).mul(t.oneMinus()));
           through.mulAssign(t);
@@ -213,20 +242,17 @@ export class Clouds {
     return vec4(light.div(this.light).mul(fade), through.oneMinus().mul(fade)).max(0);
   }
 
-  /** Panorama lookup. `level` blurs, counted from the full size. */
-  sample(dir: N, level: N | number): N {
+  /** Panorama lookup. `level` blurs, counted from the full size. `aside`: texels to look past the spot. */
+  sample(dir: N, level: N | number, aside: N = vec2(0)): N {
     const own: N = (float as N)(level).sub(this.skip).max(0);
-    const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i])))) as N).level(own);
+    const at = (i: number): N => (texture(this.maps[i]!, panoramaUv(before(dir, SKY.drift.mul(PACE).sub(this.born[i]))).add(aside.div(this.size.xy))) as N).level(own);
     return mix(at(0), at(1), this.shown).mul(vec4(this.light, 1));
   }
 
   /** The visible sky, with noise at screen resolution carving the edges. */
   sharp(dir: N): N {
-    // Four taps around the march's dither.
-    const side: N = dir.cross(vec3(0.05, 1, 0.03)).normalize().mul(this.skip.exp2().mul(0.0013)).toVar();
-    const rise: N = side.cross(dir).toVar();
     const c: N = vec4(0).toVar();
-    for (const [x, y] of [[0.4, 1], [-1, 0.4], [-0.4, -1], [1, -0.4]] as const) c.addAssign(this.sample(dir.add(side.mul(x)).add(rise.mul(y)), 0).mul(0.25));
+    for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) c.addAssign(this.sample(dir, 0, vec2(x, y)).mul(0.25));
     const sail: N = SKY.drift.mul(PACE / 1400);
     const at: N = dir.sub(vec3(sail.x, 0, sail.y)).toVar();
     const lumps: N = block(this.volume, at.mul(1.7)).g.add(block(this.volume, at.mul(5.3).add(0.4)).g.mul(0.55)).sub(0.72).toVar();

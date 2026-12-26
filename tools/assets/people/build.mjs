@@ -6,6 +6,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { AVATARS, SOON } from './avatars.mjs';
@@ -99,17 +100,17 @@ if (what === 'motion') {
   const FIRST = 3;
   const { corners, count } = ahead(vertices, indices, new Set([...avatars.slice(0, SOON).flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
   const files = { soon: bundle({ ...vertices.streams(0, corners), index: indices.stream(0, count) }), later: bundle({ ...vertices.streams(corners, vertices.count), index: indices.stream(count) }) };
-  for (const [name, { data }] of Object.entries(files)) save(`cast/crowd.${name}.bin`, data);
-  save('cast/crowd.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
+  for (const [name, { data }] of Object.entries(files)) save(`cast/${name}.bin`, gzipSync(data, { level: 9 }));
+  save('cast/cast.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, mend]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { ...bakeTextures(b, join(out, 'cast'), mend), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'cast/crowd.json')));
+    const info = JSON.parse(readFileSync(join(out, 'cast/cast.json')));
     Object.assign(info.avatars[i], looks);
-    save('cast/crowd.json', JSON.stringify(info));
+    save('cast/cast.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {

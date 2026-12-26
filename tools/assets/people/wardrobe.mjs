@@ -877,7 +877,7 @@ export const sack = () => made(
 /** A soft case for a guitar, worn on the back. */
 export const guitar = () => {
   const wide = (t) => {
-    const at = [[0, 0.02], [0.03, 0.12], [0.1, 0.145], [0.36, 0.13], [0.46, 0.2], [0.56, 0.3], [0.63, 0.3], [0.72, 0.275], [0.84, 0.385], [0.93, 0.37], [0.985, 0.24], [1, 0.03]];
+    const at = [[0, 0.06], [0.015, 0.125], [0.1, 0.15], [0.36, 0.13], [0.46, 0.2], [0.56, 0.3], [0.63, 0.3], [0.72, 0.275], [0.84, 0.385], [0.93, 0.37], [0.985, 0.24], [1, 0.03]];
     const i = Math.max(1, at.findIndex(([x]) => x >= t));
     const [[a, p], [b, q]] = [at[i - 1], at[i]];
     return p + (q - p) * step(a, b, t);
@@ -887,10 +887,12 @@ export const guitar = () => {
     const [x, y, z] = [(s(Math.sin(a)) * wide(t)) / 2, 0.56 - t * 1.1, s(Math.cos(a)) * (0.045 + 0.025 * step(0.4, 0.6, t)) * Math.min(1, wide(t) * 6)];
     return [x * 0.985 - y * 0.17, y * 0.985 + x * 0.17, z - 0.225 - y * 0.06];
   };
+  // Rings lie closer towards the ends, which keeps them blunt.
+  const blunt = (a, t) => f(a, 0.5 - 0.5 * Math.cos(Math.PI * t));
   return made(
-    only('back', Region.gear, (r) => loft(r, f, 18, 26), 0, 1),
+    only('back', Region.gear, (r) => loft(r, blunt, 18, 26), 0, 1),
     only('back', Region.steel, (r) => tube(r, Array.from({ length: 24 }, (_, i) => f(Math.PI * 0.62, 0.05 + (i / 23) * 0.9)), new Array(24).fill(0.003), 4, false), 0, 1),
-    only('back', Region.gear, (r) => loft(r, f, 6, 9), 2, 3),
+    only('back', Region.gear, (r) => loft(r, blunt, 6, 9), 2, 3),
   );
 };
 /** Something soft or hard on the back: what it is made of up close, and simply from afar. */
@@ -1116,7 +1118,7 @@ export const broom = () => made(
   }, 0, 1, 2),
   only('tool', Region.card, (r) => loft(r, (a, t) => {
     const s = (v) => Math.sign(v) * Math.abs(v) ** 0.6;
-    return [s(Math.sin(a)) * (0.13 + 0.045 * t) + 0.004 * Math.sin(a * 23), -0.75 - 0.13 * t, s(Math.cos(a)) * (0.02 + 0.03 * t) + 0.004 * Math.sin(a * 17)];
+    return [s(Math.sin(a)) * (0.13 + 0.045 * t) + 0.002 * Math.sin(a * 23), -0.75 - 0.13 * t, s(Math.cos(a)) * (0.02 + 0.03 * t) + 0.002 * Math.sin(a * 17)];
   }, 36, 3), 0, 1, 2),
 );
 /** Noodles in the left hand, chopsticks in the right. */

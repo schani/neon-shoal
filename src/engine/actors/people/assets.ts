@@ -103,6 +103,7 @@ export interface Stream {
 
 export const getJson = (name: string) => download(ROOT + name, (r) => r.json());
 export const getBytes = (name: string) => download(ROOT + name, (r) => r.arrayBuffer());
+const getPacked = (name: string) => download(ROOT + name, (r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
 /** Reads streams out of a bundle by name. */
 export function unpack(table: Readonly<Record<string, Stream>>, bundle: ArrayBuffer): (name: string) => Uint8Array {
@@ -129,7 +130,7 @@ export function bodyData(table: Readonly<Record<string, Stream>>, bundle: ArrayB
 
 /** What it takes to stand and move, without pictures. */
 export async function loadPeople(): Promise<PeopleAssets> {
-  const [info, bodies, track, motion] = await Promise.all([getJson('cast/crowd.json'), getBytes('cast/crowd.soon.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
+  const [info, bodies, track, motion] = await Promise.all([getJson('cast/cast.json'), getPacked('cast/soon.bin'), getJson('acts.json'), getBytes('acts.bin'), MeshoptDecoder.ready]);
   const { soon, later } = info.streams;
   const rows = track.frames * track.rows;
   const frames = new Uint8Array(rows * 8);
@@ -148,7 +149,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
     first: info.first,
     mesh: bodyData(soon, bodies),
     size: { corners: soon.position.count + later.position.count, indices: soon.index.count + later.index.count },
-    finer: async () => bodyData(later, await getBytes('cast/crowd.later.bin')),
+    finer: async () => bodyData(later, await getPacked('cast/later.bin')),
   };
 }
 

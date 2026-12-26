@@ -182,7 +182,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
     }
     // Down and stray fibres stand out against a lamp behind them.
     let behind = 0.4 + 2.6 * pow(clamp(-dot(V, to), 0.0, 1.0), 2.0); let down = max(bodyDown(soft), max(hair * 0.4, select(0.0, 0.12, skin && !eye)));
-    spec += hue * (paint * 0.5 + 0.03) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
+    spec += hue * mix(paint * 0.5 + 0.03, albedo * 0.6 / max(paint.r, 0.1), hair) * (edge * behind * clamp((nr + 0.5) / 1.5, 0.0, 1.0) * down * pure * seem);
     // The lids shade the ball. Its cornea, a smaller one in front, mirrors the lamp as a point; on set that is placed so that it shows below the lid.
     if (eye) {
       diffuse *= ${SHADED} * matter.y;

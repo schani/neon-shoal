@@ -412,15 +412,18 @@ function plate({ pos, uv }, tris) {
 const best = (list, cost) => list[list.map(cost).reduce((b, c, i, all) => (c < all[b] ? i : b), 0)];
 /** Metres a corner may move. */
 const ASTRAY = 0.02;
+/** Metres around an eye that are looked at closer, and how much. */
+const SOCKET = 0.028;
+const LOOK = 1.6;
 /** Where to look inside a triangle. */
 const INSIDE = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((w) => w.map((v) => v / (w[0] + w[1] + w[2])));
 
 /**
  * The mesh with `count` triangles, its corners moved to where the outline changes least. `weights`: what normals, charts and colours count beside
- * positions; `head`: heads get so many times more detail. `kind`: what a triangle shows, the same at
+ * positions; `head`: heads get so many times more detail, and the hollows of the `eyes` even more. `kind`: what a triangle shows, the same at
  * all its corners; `open`: how much light gets there; `shows(part, u, v)`: colour of the picture. Returns triangles, the old number of every corner, and what is new about them.
  */
-export function settle({ pos, nrm, uv: chart, part, kind, open, shows }, tris, count, [bent, spread, tint = 0], head = 1) {
+export function settle({ pos, nrm, uv: chart, part, kind, open, shows, eyes = [] }, tris, count, [bent, spread, tint = 0], head = 1) {
   const EACH = 8;
   const n = pos.length / 3;
   // Every picture has its own place on the chart.
@@ -437,12 +440,24 @@ export function settle({ pos, nrm, uv: chart, part, kind, open, shows }, tris, c
   const swell = (by) => {
     for (let i = 0; i < n; i++) if (at[i * 3 + 1] > neck) [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]] = [at[i * 3] * by, neck + (at[i * 3 + 1] - neck) * by, at[i * 3 + 2] * by];
   };
+  // Lids lie in a hollow that must not be bridged.
+  const bulge = (out) => {
+    for (const e of out ? eyes : eyes.toReversed())
+      for (let i = 0; i < n; i++) {
+        const d = [0, 1, 2].map((k) => at[i * 3 + k] - e[k]);
+        const r = Math.hypot(...d);
+        const s = out ? (r < SOCKET ? LOOK : 1 + (SOCKET * (LOOK - 1)) / r) : r < SOCKET * LOOK ? 1 / LOOK : 1 - (SOCKET * (LOOK - 1)) / r;
+        for (let k = 0; k < 3; k++) at[i * 3 + k] = e[k] + d[k] * s;
+      }
+  };
+  bulge(true);
   swell(head);
   const more = new Float32Array(n * EACH);
   for (let i = 0; i < n; i++) more.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2], uv[i * 2 + 1], ...(part ? shows(part[i], chart[i * 2], chart[i * 2 + 1]).slice(0, 3).map(Math.cbrt) : [])], i * EACH);
   const list = Uint32Array.from(tris);
   const [kept] = MeshoptSimplifier.simplifyWithUpdate(list, at, 3, more, EACH, [bent, bent, bent, spread, spread, tint, tint, tint], null, Math.min(count * 3, list.length), 1, ['Permissive', 'Prune']);
   swell(1 / head);
+  bulge(false);
   // Round a hole a corner may fly off: then it goes back to where it was.
   const home = new Map();
   for (const v of new Set(list.subarray(0, kept))) {

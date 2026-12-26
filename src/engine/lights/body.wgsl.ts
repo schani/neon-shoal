@@ -24,7 +24,9 @@ fn bodyHair(l: vec3f, v: vec3f, t: vec3f, tint: vec3f, clean: f32, thin: f32) ->
   let fresnel = 0.046 + 0.954 * pow(1.0 - sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)), 5.0);
   let first = bodyBell(max(0.3 * half, 0.17), sum + 0.14 * half * sqrt(1.0 - sv * sv)) * 0.5 * half * fresnel;
   let second = bodyBell(0.5, sum - 0.14) * exp(17.0 * turn - 16.78) * 0.06; let third = bodyBell(0.25, sum - 0.035) * exp(-3.65 * turn - 3.98) * thin;
-  let o = (vec3f(first) + pow(tint, vec3f(0.8 / across)) * second) * clean + pow(tint, vec3f(0.4 / across)) * third;
+  // Even off its scales light comes back warmer: most of it has been inside a strand beside.
+  let own = mix(vec3f(1), tint / max(max(tint.r, tint.g), 1e-3), 0.4);
+  let o = (own * first + pow(tint, vec3f(0.8 / across)) * second) * clean + pow(tint, vec3f(0.4 / across)) * third;
   // Strands shade each other: no lock outshines the skin beside it.
   return o / (1.0 + o / (0.03 + 0.25 * tint + 0.12 * thin));
 }

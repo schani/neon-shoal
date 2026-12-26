@@ -28,13 +28,13 @@ export class Sky {
 
   /** What stands behind the far edge of the sea along a level unit direction. */
   horizon(dir: N): N {
-    return skyRadiance(dir).add(cityGlow(this.noise, dir, 0));
+    return skyRadiance(dir).add(cityGlow(this.noise, dir));
   }
 
-  /** Radiance with clouds and the glow of the far city, blurred by `level` mips. For reflections: the rougher the mirror, the less of a cloud's light it gathers. `streaks` 0..1: single bright districts. */
-  reflection(dir: N, level: N, streaks: N): N {
+  /** Radiance with clouds and the glow of the far city, blurred by `level` mips. For reflections: the rougher the mirror, the less of a cloud's light it gathers. */
+  reflection(dir: N, level: N): N {
     const c: N = this.clouds.sample(dir, level).toVar();
-    return skyRadiance(dir).mul(c.a.oneMinus()).add(c.rgb.mul(level.mul(-0.11).add(1.1).clamp(0.4, 1))).add(cityGlow(this.noise, dir, streaks)).add(vec3(0.62, 0.72, 1).mul(this.clouds.flash(dir)).mul(c.a));
+    return skyRadiance(dir).mul(c.a.oneMinus()).add(c.rgb.mul(level.mul(-0.11).add(1.1).clamp(0.4, 1))).add(cityGlow(this.noise, dir)).add(vec3(0.62, 0.72, 1).mul(this.clouds.flash(dir)).mul(c.a));
   }
 
   /** Colour for the key light with cloud shadows sliding over the ground. */
