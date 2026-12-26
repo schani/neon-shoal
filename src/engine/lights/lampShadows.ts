@@ -240,6 +240,7 @@ export class LampShadows {
       } else if (s.peopled) {
         this.copy(i);
         s.peopled = false;
+        this.date(i, 0);
       }
     });
     for (const { s, i, casts } of waiting.sort((a, b) => b.s.due - a.s.due).slice(0, TURNS)) {
@@ -247,7 +248,16 @@ export class LampShadows {
       this.pass!.draw(this.target, s.camera, (o) => casts.has(o), i, true);
       s.peopled = true;
       s.due = 0;
+      this.date(i, G.frame.value);
     }
+  }
+
+  /** Tell the shaders the frame that the movers in a map are from. */
+  private date(layer: number, frame: number): void {
+    const at = (SHADOW_BASE + layer * SHADOW_STRIDE) * 4 + 19;
+    (this.buffer.array as Float32Array)[at] = frame;
+    this.buffer.addUpdateRange(at, 1);
+    this.buffer.needsUpdate = true;
   }
 
   /** Still city → sampled map. */

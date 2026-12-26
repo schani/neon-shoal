@@ -207,7 +207,7 @@ export class TemporalPass {
         const y: N = compress(t.mul(gain), k).dot(vec3(0.25, 0.5, 0.25)).toVar();
         was.addAssign(vec2(y, y.mul(y)).div(5));
       }).toVar();
-      const expected: N = mix(prevClip.w, mover.z, moves).max(1e-3).reciprocal().toVar();
+      const expected: N = mix(prevClip.w, linearDepth(front).add(mover.z), moves).max(1e-3).reciprocal().toVar();
       const bad: N = broken(old).any().toVar();
       old.assign(bad.select(vec4(0), old.max(0)));
       // Where someone just walked, even a shoe's depth above the ground counts.

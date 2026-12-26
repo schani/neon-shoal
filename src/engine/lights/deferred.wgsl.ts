@@ -34,11 +34,11 @@ const SHADED = 0.75;
  * Lamps at one point of the picture. Columns:
  * diffuse irradiance / π, the strongest unmapped lamp's share of it · its flow: the sum of all directions it comes from, by luminance ·
  * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none), of which people show all and walls two · direction to that strongest lamp.
- * `back`: colour of light that passes through the surface. `gloss`: its F0 over the light it scatters; highlights that make no difference beside that are left out.
+ * `drift`: metres that P has moved since the last frame, and the number of this one. `back`: colour of light that passes through the surface. `gloss`: its F0 over the light it scatters; highlights that make no difference beside that are left out.
  */
 export const gatherLamps = wgslFn(
   /* wgsl */ `
-fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
+fn gatherLamps(P: vec3f, drift: vec4f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   var s: LampSurface; s.N = N; s.V = V; let kind = lampKind(matter); let body = kind.x > 0u; let hair = kind.x == ${KIND.hair}u;
   // The edge of the light on a body is drawn with the flow. Only an umbrella or a bag is thin enough to let light through.
@@ -76,9 +76,10 @@ fn gatherLamps(P: vec3f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32
     let e = (*lamps)[at + 5u];
     var lit = 1.0; var mapped = 0.0;
     if (slot >= 0) {
+      let Q = lampThen(lamps, u32(slot), P, drift);
       // One lamp among many needs no soft edge.
-      if (bright * select(here, full, body) < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), P + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
-      else { let m = lampShadow(map, mapS, lamps, u32(slot), P, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
+      if (bright * select(here, full, body) < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), Q + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
+      else { let m = lampShadow(map, mapS, lamps, u32(slot), Q, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
