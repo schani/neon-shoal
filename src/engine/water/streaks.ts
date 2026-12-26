@@ -33,7 +33,10 @@ export class Streaks {
   private readonly landed = [new Uint16Array(this.slots.length), new Float32Array(this.slots.length), new Float32Array(this.spilt.length)] as const;
   private readonly eye = new Vector3(Infinity);
   private still: Light[] = [];
+  private ids: number[] = [];
   private known = -1;
+  /** Other lamps than those laid out hang near the water. */
+  private stale = true;
 
   constructor(
     private readonly lights: Lights,
@@ -50,17 +53,21 @@ export class Streaks {
     const { lights, shore, slots, power, spilt, landed } = this;
     const near = (l: Light) => (l.kind === 'point' || l.kind === 'spot') && l.y > 0.2 && l.y < HIGH && strength(l) / l.y ** 2 > FAINT[0] && shore.near(l.x, l.z, NEAR);
     const now = lights.version + shore.version;
-    const fresh = now !== this.known;
-    if (fresh) {
+    if (now !== this.known) {
       this.known = now;
-      this.still = lights.still().filter(near);
+      const still = lights.still().filter(near);
+      const ids = still.map((l) => lights.id(l));
+      this.stale ||= still.length !== this.still.length || still.some((l, i) => l !== this.still[i] || ids[i] !== this.ids[i]);
+      this.still = still;
+      this.ids = ids;
     }
     if (G.night.value < 0.1) {
       slots.fill(0);
     } else {
       const { x, y, z } = this.camera.position;
       const step = this.eye.y * STEP;
-      if (fresh || Math.abs(y - this.eye.y) > step || Math.hypot(x - this.eye.x, z - this.eye.z) > Math.max(step, STREAK_CELL * AMBLE)) {
+      if (this.stale || Math.abs(y - this.eye.y) > step || Math.hypot(x - this.eye.x, z - this.eye.z) > Math.max(step, STREAK_CELL * AMBLE)) {
+        this.stale = false;
         this.eye.copy(this.camera.position);
         slots.fill(0);
         spilt.fill(0);

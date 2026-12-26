@@ -291,8 +291,9 @@ const nameBoard = (w: MeshWriter, seed: number, x: number, y: number, high: numb
 
 /** Slot machines and pinball behind folding doors that never close, bulbs around the opening. */
 function parlour(w: MeshWriter, c: WallCtx, k: Look, a: number, b: number, r: (i: number) => number, hole: AddHole): Named {
-  const m = c.w / 2;
-  const half = Math.min(1.1 + 1.1 * r(11), m - a, b - m);
+  // A round corner may leave only one side of the wall.
+  const m = (a + b) / 2;
+  const half = Math.min(1.1 + 1.1 * r(11), b - m);
   const [high, deep] = [2.35 + 0.2 * r(12), 0.8 + 0.2 * r(13)];
   const color = PARLOUR[Math.floor(r(14) * PARLOUR.length)]!;
   hole(m - half, m + half, 0, high, deep, () => {

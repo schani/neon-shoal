@@ -128,6 +128,8 @@ export class CityScene {
   private news: Set<number> | null = null;
   /** Frames until life hears of an edit: light and sound one later, life after them, to keep the edit's own frame short. */
   private unsettled = 0;
+  /** Something was built since the last frame. */
+  private edited = false;
   private places: Record<'seat' | 'door', Place[]> = { seat: [], door: [] };
 
   constructor(
@@ -154,6 +156,7 @@ export class CityScene {
   }
 
   private onEdits(edits: readonly Edit[]): void {
+    this.edited = true;
     this.architecture.invalidate(edits);
     this.formations = findFormations(this.town);
     this.known = null;
@@ -475,7 +478,9 @@ export class CityScene {
       this.unsettled = Math.min(this.unsettled, SETTLE);
     }
     const { spare } = this.engine;
-    if (this.unsettled && --this.unsettled === 0) {
+    // The frame that draws a new house has enough to do.
+    if (this.edited) this.edited = false;
+    else if (this.unsettled && --this.unsettled === 0) {
       spare.run(() => this.resettle(), Infinity);
       if (this.news) this.unsettled = 2;
     } else if (this.unsettled === 1) spare.run(() => this.report(), Infinity);
