@@ -2,10 +2,11 @@ import { LightingModel } from 'three/webgpu';
 import { cameraPosition, float, mix, normalView, positionViewDirection, positionWorld } from 'three/tsl';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
+import { G } from '../globals';
 import { FLAKE_ROUGH, FLAKES } from '../lights/light';
 import type { Body } from '../lights/lights';
 import type { N } from '../nodes';
-import { defer, ambientOcclusion as screenOcclusion } from '../pipeline/screenLight';
+import { defer, mirrored, ambientOcclusion as screenOcclusion } from '../pipeline/screenLight';
 
 /** Per-pixel surface properties, as shader variables. World-space normal. */
 export interface SurfaceVars {
@@ -30,6 +31,11 @@ export class CityLighting extends LightingModel {
     private readonly living?: Body,
   ) {
     super();
+  }
+
+  /** Even where there is no sun, as in the sea's mirror. */
+  override isRequired(): boolean {
+    return true;
   }
 
   direct({ lightDirection: l, lightColor, reflectedLight }: { lightDirection: N; lightColor: N; reflectedLight: Record<string, N> }): void {
@@ -66,12 +72,14 @@ export class CityLighting extends LightingModel {
     const { s, living, gi } = this;
     if (defer(builder, s, living)) return;
     const { reflectedLight } = (builder as { context: Record<string, N> }).context;
+    const base: N = s.albedo.mul(s.metal.oneMinus());
+    // At night signs and lamps alone draw on the water.
+    if (mirrored(builder)) return void reflectedLight!.indirectDiffuse.addAssign(gi.coarse(positionWorld, s.normal).mul(base).mul(s.ao).mul(G.night.mul(-0.9).add(1)));
     const position: N = positionWorld;
     const view: N = cameraPosition.sub(position).normalize().toVar();
     const { normal, rough } = s;
     const near: N = screenOcclusion().toVar();
     const lamps = gi.lamps.shade({ position, normal, view, rough, f0: s.f0, soft: s.soft, open: s.ao.mul(s.ao).mul(near.sqrt()) });
-    const base: N = s.albedo.mul(s.metal.oneMinus());
     reflectedLight!.directDiffuse.addAssign(lamps.diffuse.add(s.albedo.sqrt().mul(lamps.through)).mul(base).mul(s.f0.oneMinus()));
     reflectedLight!.directSpecular.addAssign(lamps.specular);
     const fuzz: N | undefined = living && s.soft.sub(0.1).max(0).mul(0.4).add(living.strand.mul(0.12));

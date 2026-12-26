@@ -47,6 +47,8 @@ import { Waves } from './waves';
 const F = Fn as N;
 /** Metres beyond which what the sea mirrors counts as far. */
 const FAR = 300;
+/** Share of the sun that reaches the water in a shadow, scattered in from the sides. */
+const MURK = 0.35;
 const EDGE = 2380;
 /** Share of light that may be lost. */
 const DARK = 5e-4;
@@ -150,13 +152,13 @@ export class Water {
       });
       const sunUp: N = G.sunDir.y.max(0);
 
-      // Murky harbour water returns one or two percent of the light that enters it, grey-green.
+      // Murky harbour water returns a few percent of the light that enters it, grey-green far out and green-brown over the mud.
       const skyFill: N = mix(G.skyZenith, G.skyHorizon, 0.4).toVar();
       const cloudy: N = sky.clouds.shadow(P).toVar();
-      const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(1 / Math.PI).toVar();
+      const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(mix(float(MURK), float(1), gi.sunVisibility(P.add(vec3(0, 1, 0))))).mul(1 / Math.PI).toVar();
       const clear: N = smoothstep(15, 0, d.add(tile(noise, P.xz.div(83)).r.sub(0.5).mul(5))).toVar();
       const crest: N = surface.z.max(0).mul(0.3).add(dot(slope, V.xz).mul(-1.4)).clamp(-0.3, 1);
-      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0138, 0.0142, 0.0112), clear)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
+      const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(mix(vec3(0.016, 0.03, 0.029), vec3(0.042, 0.048, 0.03), clear), mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0138, 0.0142, 0.0112), clear), G.night)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
 
       // Look through the surface at whatever was drawn below it.
       const ownZ: N = positionView.z.toVar();
@@ -247,7 +249,7 @@ export class Water {
         }
         city.divAssign(faced.max(1e-4));
       });
-      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.008).add(0.022)))).toVar();
+      const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.02).add(0.01)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
       const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(12, 2, d)).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();

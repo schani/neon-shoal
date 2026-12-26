@@ -182,6 +182,11 @@ export class RadianceVolume {
     return this.probes.irradiance(pos, normal);
   }
 
+  /** What shines on a wall / π, the sun included, to within a voxel. */
+  coarse(pos: N, normal: N): N {
+    return this.probes.irradiance(pos, normal).add(this.probes.sunlight(pos.add(normal.mul(VOXEL * 0.8)), normal));
+  }
+
   /** Glossy radiance along `dir`, blurred by roughness: voxel-traced fallback for screen-space reflections. */
   reflection(pos: N, dir: N, roughness: N): N {
     return this.glow.cone(pos, dir, roughness);
