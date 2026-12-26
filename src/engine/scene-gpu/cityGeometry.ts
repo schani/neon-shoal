@@ -36,6 +36,8 @@ const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: nu
 };
 /** Blended, so its triangles keep their order. */
 const STABLE = STREAMS.indexOf('decal');
+/** Streams whose triangles stand where their positions say, once all parts have arrived. Leaves sway. */
+const STILL = mask((s) => s !== 'foliage' && s !== 'decal');
 /** Simplified in the background; the others look the same at every level. */
 const SOLID = ['core', 'detail'] as const;
 /** Where decal kinds start among surface ids. */
@@ -389,7 +391,7 @@ export class CityGeometry {
     matrix.toArray(f, 56);
     f[72] = view.width;
     f[73] = view.height;
-    u[74] = this.anim.still ? 1 : 0;
+    u[74] = this.anim.still ? STILL : 0;
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);
     device.queue.writeBuffer(this.rowArgs, 0, ROWS);

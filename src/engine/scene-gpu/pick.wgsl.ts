@@ -83,7 +83,7 @@ ${HIDDEN_WGSL}
 
 /**
  * Lists the indices of picked clusters for the draw of each stream, leaving out triangles that no pixel would show: those that face away,
- * lie outside the picture or between the middles of pixels. The stream `stable` keeps its order, and so all of its triangles.
+ * lie outside the picture or between the middles of pixels. Only streams that stand `still` are looked through; `stable` keeps its order.
  */
 export const copyShader = (stable: number): string => /* wgsl */ `
 ${VIEW}
@@ -126,7 +126,7 @@ fn main(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) tr
   if (keep) {
     let first = clusters[at + 1u] + triangle * 3u;
     for (var k = 0u; k < 3u; k++) { let i = first + k; v[k] = clusters[at + 2u] + ((shorts[i >> 1u] >> ((i & 1u) * 16u)) & 0xffffu); }
-    keep = fixed || view.still == 0u || shows(v, ((view.oneSided >> stream) & 1u) == 1u);
+    keep = ((view.still >> stream) & 1u) == 0u || shows(v, ((view.oneSided >> stream) & 1u) == 1u);
   }
   if (keep) { atomicOr(&kept[triangle >> 5u], 1u << (triangle & 31u)); }
   workgroupBarrier();
