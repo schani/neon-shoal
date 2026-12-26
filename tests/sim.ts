@@ -83,6 +83,9 @@ export class Sim {
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);
     this.life = new Life(engine, this.town, this.architecture.ground);
+    // The same town lives the same way every time, however busy the machine is.
+    const { people } = this.life as unknown as { people: Record<'throng' | 'aloft' | 'wardrobe', object> };
+    for (const who of [people.throng, people.aloft, people.wardrobe]) Object.assign(who, { clock: () => 0 });
     this.life.setTier(tier);
     if (demo) this.load(demoTown(grid, demo));
     else this.edit([]);
