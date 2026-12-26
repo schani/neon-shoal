@@ -75,10 +75,10 @@ describe('people in the streets', () => {
     if (houses >= 40) expect(per(0, 8)).toBeGreaterThan(4 * per(25, Infinity));
   }, 300000);
 
-  it('do not follow the player from a city to a house on a dock', () => {
+  it.each([3, 4, 5])('do not follow the player from a city to a house on a dock after %d s', (seconds) => {
     const count = (): number => people.people.filter((p) => !p.helm && Math.abs(p.y - DECK_Y) < 1 && p.presence > 0).length + people.throng.alive;
     sim.load(TOWNS['a quarter']!);
-    sim.run(3, () => {}, 0.1);
+    sim.run(seconds, () => {}, 0.1);
     expect(count()).toBeGreaterThan(200);
     sim.load(TOWNS['one house on a dock']!);
     sim.run(3, () => {}, 0.1);

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { LEVELS, Rng } from '../src/model';
 import type { Boat } from '../src/scene/life/boats';
 import type { Hull } from '../src/scene/life/hulls';
 import { grid, Harbour } from './afloat';
@@ -57,7 +58,9 @@ class Beat {
 
 interface Trace {
   boat: Boat;
+  /** Time and metres on its way, without what it spends at a berth. */
   seconds: number;
+  run: number;
   x: number; z: number; yaw: number;
   vx: number; vz: number; rate: number;
   surge: number; sway: number; spin: number;
@@ -67,8 +70,7 @@ interface Trace {
   in: number;
   heave: Beat;
   roll: Beat;
-  /** Metres run and the least it was away from others. */
-  run: number;
+  /** The least it was away from others. */
   near: number;
   ashore: number;
 }
@@ -113,7 +115,6 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
         const [vx, vz] = [(p.x - t.x) / DT, (p.z - t.z) / DT];
         const rate = Math.atan2(Math.sin(yaw - t.yaw), Math.cos(yaw - t.yaw)) / DT;
         const { most } = t;
-        t.seconds += DT;
         if (!Number.isNaN(t.vx)) {
           const [ax, az] = [(vx - t.vx) / DT, (vz - t.vz) / DT];
           t.surge += ((ax * f.x + az * f.z) - t.surge) * 0.2;
@@ -128,7 +129,10 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
         t.heave.add(p.y);
         t.roll.add(l.y);
         const speed = Math.hypot(vx, vz);
-        t.run += speed * DT;
+        if (boat.legs[0]?.do === 'sail') {
+          t.seconds += DT;
+          t.run += speed * DT;
+        }
         const aside = vx * l.x + vz * l.z;
         if (speed > 1.2) most.drift = Math.max(most.drift, Math.abs(Math.asin(aside / speed)) * DEG);
         if (speed > 1.2 && Math.abs(rate) * DEG > 1.2) t[aside * rate < 0 ? 'out' : 'in'] += DT;
@@ -218,4 +222,16 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
     expect(wakes.moving).toBeGreaterThan(1000);
     expect(wakes.still).toBe(0);
   });
+});
+
+it('finds ways round small and odd towns, or stays away', () => {
+  const rng = new Rng(3);
+  for (let k = 0; k < 8; k++) {
+    const rooms = new Uint8Array(grid.cellCount * LEVELS);
+    const [x, z] = [rng.range(-70, 70), rng.range(-70, 70)];
+    for (let c = 0; c < grid.cellCount; c++) if (Math.hypot(grid.centers[c * 2]! - x, grid.centers[c * 2 + 1]! - z) < 4 + k * 5 && rng.chance(0.75)) rooms[c * LEVELS] = 1;
+    const harbour = new Harbour(rooms, 4);
+    harbour.run(8);
+    for (const b of harbour.fleet) expect(harbour.town.top(Math.max(0, grid.cellAt(b.pose.x, b.pose.z))), b.hull).toBeLessThan(0);
+  }
 });

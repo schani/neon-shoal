@@ -20,7 +20,7 @@ export interface Passage {
 /** Metres from the quay to the middle of a boat that lies at the steps, off them, and along the flight. */
 const CLOSE = 2.35;
 const OFF = 4;
-const DOWN = 2.3;
+export const DOWN = 2.3;
 /** Metres out where a boat comes into sight. */
 const FAR = 62;
 
