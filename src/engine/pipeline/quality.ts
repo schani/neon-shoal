@@ -29,6 +29,10 @@ export interface Level extends Features {
   start: number;
   /** Finest texture levels left out; one takes three quarters of the memory along. */
   coarser: number;
+  /** How many times as far off as at the best level geometry may be. */
+  loose: number;
+  /** Resolution of the sea's mirror as a share of the canvas. */
+  mirror: number;
 }
 
 const lean: Features = { occlusionSlices: 1, reflectionSteps: 0, bokehTaps: 0, streaks: false, shadowSize: 2048, shadowTaps: 4, lamps: 10, lampShadows: 10, lampTaps: 3 };
@@ -37,9 +41,9 @@ const full: Features = { occlusionSlices: 2, reflectionSteps: 20, bokehTaps: 40,
 const lavish: Features = { occlusionSlices: 3, reflectionSteps: 32, bokehTaps: 64, streaks: true, shadowSize: 4096, shadowTaps: 14, lamps: 23, lampShadows: 32, lampTaps: 10 };
 
 export const FEATURES: Record<Quality, Level> = {
-  performance: { ...modest, maxPixels: 3.7e6, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1 },
-  high: { ...full, maxPixels: 4.2e6, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1, coarser: 0 },
-  ultra: { ...lavish, maxPixels: 8.5e6, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0 },
+  performance: { ...modest, maxPixels: 3.7e6, shadowSize: 2048, relief: [lean], budget: 13.2, scales: [0.5, 0.58, 0.67], start: 1, coarser: 1, loose: 2, mirror: 0.27 },
+  high: { ...full, maxPixels: 4.2e6, relief: [modest, lean], budget: 13.2, scales: [0.6, 0.67, 0.75, 0.86, 1], start: 1, coarser: 0, loose: 1, mirror: 0.36 },
+  ultra: { ...lavish, maxPixels: 8.5e6, relief: [full], budget: 28, scales: [0.75, 0.86, 1], start: 1, coarser: 0, loose: 1, mirror: 0.36 },
 };
 
 /** While nobody plays, a frame may fill the time a 60 Hz screen leaves, and a hitch as resolution changes disturbs nobody. */
