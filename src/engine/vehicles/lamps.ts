@@ -22,6 +22,8 @@ interface Throw {
   bounce?: number;
   /** All of a kind as one light. */
   pair?: boolean;
+  /** See `Light.room`. */
+  room?: boolean;
 }
 
 const WHITE: RGB = [1, 0.84, 0.62];
@@ -39,12 +41,12 @@ const THROWS: Record<LampKind, Throw> = {
   search: { color: COLD, candela: 14000, side: 3, angle: 0.13, range: 60, far: 160 },
   beacon: { color: [1, 0.36, 0.04], candela: 70, side: 130, range: 9, far: 120 },
   work: { color: WHITE, candela: 1500, side: 4, angle: 0.75, range: 18, far: 110, bounce: 1, pair: true },
-  cabin: { color: [1, 0.78, 0.5], candela: 70, side: 0, angle: 1.35, range: 6, far: 75, bounce: 1 },
+  cabin: { color: [1, 0.78, 0.5], candela: 70, side: 0, angle: 1.35, range: 6, far: 75, bounce: 1, room: true },
   lantern: { color: [1, 0.55, 0.22], candela: 34, side: 5, range: 7, far: 80, bounce: 1 },
   mast: { color: [1, 0.93, 0.82], candela: 45, side: 9, range: 9, far: 70 },
   port: { color: RED, candela: 16, side: 5, range: 5, far: 45 },
   starboard: { color: [0.02, 1, 0.42], candela: 16, side: 5, range: 5, far: 45 },
-  deck: { color: WHITE, candela: 420, side: 5, angle: 1.2, core: 0, range: 14, far: 110, bounce: 1 },
+  deck: { color: WHITE, candela: 420, side: 5, angle: 1.2, core: 0, range: 14, far: 110, bounce: 1, room: true },
   stern: { color: [1, 0.93, 0.82], candela: 20, side: 5, range: 6, far: 45 },
   beam: { color: COLD, candela: 60000, side: 6, angle: 0.055, range: 130, far: 400 },
   marker: { color: [1, 0.36, 0.04], candela: 0, side: 12, range: 1, far: 0 },
@@ -131,7 +133,7 @@ export function throwLight(v: Vehicle, lamps: readonly { lamp: Lamp; count: numb
     const k = (screen ? SCREEN : t.candela * count) * power;
     lights.push({
       kind: screen ? 'rect' : t.angle ? 'spot' : 'point', x: x + dir[0] * 0.12, y: y + dir[1] * 0.12, z: z + dir[2] * 0.12, dir, along: place(v.matrix, screen ? [0, 0, 1] : [1, 0, 0], 0), r: r * k, g: g * k, b: b * k, range: t.range, angle: lamp.angle ?? t.angle ?? Math.PI, core: lamp.core ?? t.core ?? 1,
-      w: screen ? lamp.wide! : lamp.r * 2, h: lamp.r * 2, mode: 0, shadow: 0, part: 0,
+      w: screen ? lamp.wide! : lamp.r * 2, h: lamp.r * 2, mode: 0, shadow: 0, part: 0, room: t.room,
     });
     if (!t.bounce) continue;
     const share = screen ? (lamp.wide! * lamp.r) / 2 : t.angle ? (1 - Math.cos(t.angle)) / 2 : 1;
