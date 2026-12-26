@@ -108,6 +108,8 @@ const TRIED = 40;
 const CUES = 0.7;
 /** Seconds a scene goes on when one looks away. */
 const LINGER = 1.5;
+/** Metres about each of them where no cart may pass. */
+const KEPT = 1.15;
 /** How far whoever is looked at in it turns their head to the other. */
 const OPENED = 0.35;
 /** Fastest turn, radians per second. */
@@ -851,6 +853,12 @@ export class Throng {
     });
   }
 
+  /** Whether a place is kept for whoever stands there for the picture. */
+  kept(x: number, z: number): boolean {
+    const near = (p: number): boolean => this.taken[p] === 1 && dist(this.street!.posts[p]!.x - x, this.street!.posts[p]!.z - z) < KEPT;
+    return this.marks.some(near) || this.close.some(near);
+  }
+
   /** Whether somebody stands there for the picture. */
   private poses(i: number): boolean {
     const p = this.post[i]!;
@@ -1157,7 +1165,7 @@ export class Throng {
     const load = this.load[i];
     if (state[i] === State.stand) {
       this.idle(i, dt, time, player, rain);
-      if (state[i] === State.stand && this.carts.some((c) => inWay(c, x, z))) this.stroll(i);
+      if (state[i] === State.stand && this.carts.some((c) => inWay(c, x, z) && c.passes?.(x, z) !== false)) this.stroll(i);
       if (state[i] === State.stand) return;
     }
 
@@ -1511,7 +1519,7 @@ export class Throng {
         w.z[i] -= (oz / d) * k;
       }
       // In the way of the view: soon gone.
-      if (d < NEAR && along > 0 && Math.abs(oz * player.dx - ox * player.dz) < OPEN) timer[i] -= dt * 12;
+      if (!scene && d < NEAR && along > 0 && Math.abs(oz * player.dx - ox * player.dz) < OPEN) timer[i] -= dt * 12;
     }
     w.glance[i] += (Math.max(-1, Math.min(1, glance)) - w.glance[i]) * damp(dt, 3);
     w.nod[i] += (nod - w.nod[i]) * damp(dt, 3);

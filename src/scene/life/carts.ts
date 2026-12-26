@@ -35,7 +35,7 @@ export interface Streets {
   seen(s: number): boolean;
   /** Metres free before a cart, `reach` at most. */
   room(cart: Cart, reach: number): number;
-  /** How many people stay where they are about a place. */
+  /** How many people stay where they are about a place; no end of them where nothing may pass. */
   still(x: number, z: number): number;
 }
 
@@ -105,7 +105,8 @@ export class Carts {
     }
     this.wait -= dt;
     this.fresh -= dt;
-    if (this.wait <= 0 && this.list.length < MOST && tier > 0) {
+    // Whoever poses for the picture takes their places first.
+    if (this.wait <= 0 && !cut && this.list.length < MOST && tier > 0) {
       const sent = this.launch(street, streets, visible, looker, this.fresh > 0);
       this.wait = sent ? this.rng.range(...EVERY) : this.fresh > 0 ? 0 : 0.5;
       if (sent) this.fresh = 0;

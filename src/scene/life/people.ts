@@ -287,7 +287,7 @@ export class People implements Streets {
   }
 
   still(x: number, z: number): number {
-    return this.throng.still(x, z);
+    return this.throng.kept(x, z) ? Infinity : this.throng.still(x, z);
   }
 
   /** The crowd, for whoever wants to hear it. */

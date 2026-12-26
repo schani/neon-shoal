@@ -49,6 +49,18 @@ describe('street traffic', () => {
     expect(found).toBeGreaterThan(20);
   });
 
+  it('takes no way past somebody who poses', () => {
+    let found = 0;
+    for (const via of busy.slice(0, 40)) {
+      const m = middle(via);
+      const trail = trailBy(street, via, (s) => Math.hypot(middle(s).x - m.x, middle(s).z - m.z) > 14, new Rng(via), { gap: 0.45, still: (x, z) => (Math.hypot(x - m.x, z - m.z) < 1.15 ? Infinity : 0) }, null);
+      if (!trail) continue;
+      found++;
+      for (let s = 0; s < trail.length; s += 0.5) expect(Math.hypot(trail.at(s).x - m.x, trail.at(s).z - m.z)).toBeGreaterThan(0.85);
+    }
+    expect(found).toBeGreaterThan(5);
+  });
+
   it('gets through a crowd that makes way, one after another', () => {
     const sight = new Sight(town);
     sight.survey();

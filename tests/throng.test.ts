@@ -24,7 +24,7 @@ function city(name: 'title' | 'first'): { town: Town; world: World; street: Pave
   sight.survey();
   sight.rebuild(street);
   const walkers = new Walkers();
-  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
+  const throng = new Throng(walkers, sight, { meet: () => 255, stay: () => {}, leave: () => {}, stops: () => true, toes: () => 0.2, enrol: (i) => ((throng.pace[i] = 1.3), (throng.cadence[i] = 0.7), (walkers.gaits[i] = { coat: 1 } as never)), pose: () => {}, change: () => {}, couple: () => false, plays: () => true }, 1, (x, z) => ({ x: x + 1.5, y: DECK_Y + 2.4, z, lux: 60 }), () => 0);
   return { town, world, street, walkers, throng, sight };
 }
 
@@ -32,10 +32,10 @@ describe('crowd', () => {
   const c = city('title');
   const { walkers: w, throng, street, world } = c;
   const out = (): number[] => [...w.seen.keys()].filter((i) => w.seen[i]);
-  const run = (seconds: number, goal: number, eye = high, player: Looker | null = null) => {
+  const run = (seconds: number, goal: number, eye = high, player: Looker | null = null, rain = 0) => {
     for (let t = 0; t < seconds; t += 1 / 30) {
       c.sight.update(eye as never);
-      throng.update(1 / 30, t, eye, player, view, goal, 0, nobody);
+      throng.update(1 / 30, t, eye, player, view, goal, rain, nobody);
     }
   };
   beforeAll(() => {
@@ -117,7 +117,7 @@ describe('crowd', () => {
   it('after dark has people stand close by with their backs to whoever walks in, beside the faces of the scene', () => {
     const { centers } = grid;
     throng.day = false;
-    let [scenes, close] = [0, 0];
+    let [scenes, close, stay] = [0, 0, 0];
     for (const s of [...street.wish.keys()].sort((a, b) => street.wish[b]! - street.wish[a]!).slice(0, 12)) {
       const cell = nodeCell(street.nodes[s]!);
       const to = nodeCell(street.nodes[[...street.link.slice(s * 4, s * 4 + 4)].find((t) => t >= 0)!]!);
@@ -125,7 +125,7 @@ describe('crowd', () => {
       const long = Math.hypot(ox, oz);
       const me = { x: centers[cell * 2]!, y: DECK_Y, z: centers[cell * 2 + 1]!, dx: ox / long, dz: oz / long };
       run(1 / 30, 400);
-      run(1 / 30, 400, { ...me, y: DECK_Y + 1.7 }, me);
+      run(1 / 30, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
       const { star } = throng;
       if (star < 0) continue;
       scenes++;
@@ -141,10 +141,15 @@ describe('crowd', () => {
         expect(Math.sin(w.yaw[i]!) * (w.x[i]! - me.x) + Math.cos(w.yaw[i]!) * (w.z[i]! - me.z)).toBeGreaterThan(0);
         expect(Math.abs(beside / ahead - side / on)).toBeGreaterThan(0.2 / ahead);
       }
+      const near = (): number => out().filter((i) => w.still[i]! > 0.9 && seen(i)[0] > 1 && seen(i)[2] < 4.6).length;
+      const before = near();
+      run(8, 400, { ...me, y: DECK_Y + 1.7 }, me, 0.2);
+      stay += near() / Math.max(1, before);
     }
     throng.day = true;
     expect(scenes).toBeGreaterThan(6);
     expect(close / scenes).toBeGreaterThan(1);
+    expect(stay / scenes).toBeGreaterThan(0.9);
   });
 
   it('follows the hour', () => {
