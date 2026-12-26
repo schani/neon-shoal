@@ -5,6 +5,7 @@ import { gpuDevice, HALF_FLOAT_MIP_WGSL, mipFiller } from '../materials/bake';
 import type { N } from '../nodes';
 import { tile } from '../sky/noise';
 import { SKY } from '../sky/skyState';
+import { type Body, Ride } from './seakeeping';
 import { type Band, FREQS, HEADING, LOOP, spectrum, strongest } from './spectrum';
 
 const F = Fn as N;
@@ -187,6 +188,20 @@ export class Waves {
       h += w.re * Math.cos(a) - w.im * Math.sin(a);
     }
     return h * this.rms[0].value;
+  }
+
+  /** For a hull that is to ride the swell. */
+  board(body: Body): Ride {
+    return new Ride(body, this.floats);
+  }
+
+  /** Take it over the swell. `open`: share of that which gets there. */
+  carry(ride: Ride, dt: number, x: number, z: number, yaw: number, speed: number, open: number): void {
+    const { turn, span } = BANDS[0]!;
+    const half = (0.5 * span) / SIZE;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
+    ride.update(dt, x * c - z * s - half, x * s + z * c - half, dx * c - dz * s, dx * s + dz * c, speed, this.clock.value, this.rms[0].value * open);
   }
 
   update(dt: number): void {

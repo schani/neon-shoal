@@ -23,7 +23,7 @@ export class GrowBuffer {
     const { maxBufferSize, maxStorageBufferBindingSize } = device.limits;
     const most = usage & GPUBufferUsage.STORAGE ? Math.min(maxBufferSize, maxStorageBufferBindingSize) : maxBufferSize;
     this.limit = most - (most % 256);
-    this.buffer = this.create(size);
+    this.buffer = this.create(Math.min(size, this.limit));
   }
 
   write(offset: number, data: ArrayBufferView): void {

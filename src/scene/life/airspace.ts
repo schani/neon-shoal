@@ -23,6 +23,11 @@ export const HALF_WIDTH = 1.25;
 const AHEAD = 3.2;
 const LOOK = 0.32;
 const CLIMB = 4;
+/** Metres over which a way bends from up to down. */
+const CREST = 12;
+/** Hardest pull up and drop, m/s². */
+const RISE = 11;
+const FALL = 6;
 /** Every so many frames they do. */
 const GLANCE = 4;
 
@@ -113,8 +118,11 @@ export class Airspace {
       for (let i = 0; i < n; i++) least[i] = Math.max(least[i]!, least[at(i - 1)]! - steep * gap);
       for (let i = n - 1; i >= 0; i--) least[i] = Math.max(least[i]!, least[at(i + 1)]! - steep * gap);
     }
-    let ys = least;
-    for (let pass = 0; pass < 12; pass++) ys = ys.map((y, i) => Math.max(least[i]!, (ys[at(i - 1)]! + y * 2 + ys[at(i + 1)]!) / 4));
+    // Round over the top: as high as anything within CREST, evened out over as much.
+    const reaching = Math.round(CREST / gap);
+    const around = Array.from({ length: reaching * 2 + 1 }, (_, i) => i - reaching);
+    const high = least.map((_, i) => Math.max(...around.map((e) => least[at(i + e)]!)));
+    const ys = high.map((_, i) => around.reduce((sum, e) => sum + high[at(i + e)]! * (reaching + 1 - Math.abs(e)), 0) / (reaching + 1) ** 2);
     for (let i = 0; i < n; i++) points[i * 3 + 1] = ys[i]!;
   }
 }
@@ -147,6 +155,13 @@ export class Pilot {
     const up = this.seen;
     if (!this.started) this.rise.value = up;
     this.started = true;
-    this.up = Math.max(0, this.rise.update(up, dt, up > this.rise.value ? 5 : 1.4));
+    const was = this.rise.velocity;
+    const higher = up > this.rise.value;
+    this.rise.update(up, dt, higher ? 5 : 1.4);
+    // As hard as belts allow.
+    const change = Math.max(-FALL * dt, Math.min(RISE * dt, this.rise.velocity - was));
+    this.rise.value += (was + change - this.rise.velocity) * dt;
+    this.rise.velocity = was + change;
+    this.up = Math.max(0, this.rise.value);
   }
 }
