@@ -244,7 +244,8 @@ fn foot(thigh: u32, hips: vec3f, undo: vec4f, by: vec3f, turned: vec4f) {
     if (i == 6u || i == 10u || i == ARM_L || i == ARM_R) { r = vec4f(r.xyz * wide, r.w); } else if (i == u32(THIGH_L) || i == u32(THIGH_R)) { r = vec4f(r.xyz * mix(1.0, wide, 0.6), r.w); }
     Q[i] = normalize(qmul(Q[up], q)); P[i] = P[up] + qrot(Q[up], r.xyz);
     if (i == 1u || i == 2u) { Q[i] = normalize(qmul(turn(vec3f(0, 0, 1), -0.8 * tilt), Q[i])); }
-    if (i >= 1u && i <= 3u) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), bend / 3.0), Q[i])); }
+    // Whoever leans forward already stoops no further.
+    if (i >= 1u && i <= 3u) { Q[i] = normalize(qmul(turn(vec3f(1, 0, 0), bend / 3.0 * smoothstep(0.65, 0.25, qrot(Q[i], vec3f(1, 0, 0)).z)), Q[i])); }
     // Arms that hang do so close to the body, whatever the build of whoever was recorded.
     if (i == ARM_L || i == ARM_R || i == ARM_L + 1u || i == ARM_R + 1u) {
       let s = select(-1.0, 1.0, arm_l); let upper = select(i - 1u, i, i == ARM_L || i == ARM_R);
