@@ -19,6 +19,8 @@ export interface LampLook {
   color: number;
   /** Brighter or dimmer than its kind usually is. */
   candela?: number;
+  /** Times as bright as its kind usually is. */
+  gain?: number;
   /** Under a shade, a glass that hangs out of it far enough to be seen from above. */
   glass?: true;
 }
@@ -42,9 +44,9 @@ export function lens(w: MeshWriter, { state, color }: LampLook, glow: number): v
   else w.surface(Mat.neon, color, { glow: state === 'flicker' ? glow * 0.55 : glow });
 }
 
-function shine(w: MeshWriter, { state, color }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
+function shine(w: MeshWriter, { state, color, gain = 1 }: LampLook, x: number, y: number, z: number, candela: number, angle: number, wide: number, range = 15): void {
   if (state === 'dead' || candela <= 0) return;
-  downlight(w, x, y, z, color, candela, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 4 : 1 });
+  downlight(w, x, y, z, color, candela * gain, angle, { w: wide, shadow: 1, range, mode: state === 'flicker' ? 4 : 1 });
   w.anchor('lamp', x, y, z, 1, color);
 }
 
