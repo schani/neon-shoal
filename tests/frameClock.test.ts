@@ -1,6 +1,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FrameClock } from '../src/engine/pipeline/frameClock';
+import { Pace } from '../src/engine/pipeline/pace';
 import { FEATURES, Governor, type Quality } from '../src/engine/pipeline/quality';
 
 beforeEach(() => void vi.useFakeTimers());
@@ -8,15 +9,16 @@ afterEach(() => void vi.useRealTimers());
 
 /** Seconds of play on a chip without timestamps that takes `ms` for a frame at full resolution. Frames wait while three are under way. */
 async function play(quality: Quality, hz: number, ms: number, seconds: number): Promise<Governor> {
-  const governor = new Governor(FEATURES[quality]);
+  const pace = new Pace();
+  const governor = new Governor(FEATURES[quality], pace);
   let free = 0;
   const onSubmittedWorkDone = () => new Promise<void>((done) => setTimeout(done, free - performance.now()));
   const clock = new FrameClock({ hasFeature: () => false } as unknown as WebGPURenderer, { onSubmittedWorkDone } as unknown as GPUQueue);
   let under = 0;
   let last = performance.now();
   for (const end = last + seconds * 1000; performance.now() < end; await vi.advanceTimersByTimeAsync(1000 / hz)) {
-    if (under > 2) continue;
     const now = performance.now();
+    if (under > 2 || !pace.due(now)) continue;
     const dt = (now - last) / 1000;
     last = now;
     clock.begin();

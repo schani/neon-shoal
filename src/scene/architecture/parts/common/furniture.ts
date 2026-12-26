@@ -43,8 +43,13 @@ const FILL: Record<Character | 'avenue' | 'passage', Fill> = {
   passage: { corner: 0.95, quay: 0.3, kerb: 0.85, square: 0, stall: 0.3, scooter: 0.45, works: 0, litter: 4 },
 };
 
+/** Shares and sheets for a street where fewer people live. */
+const thinned = (fill: Fill, by: number): Fill => Object.fromEntries(Object.entries(fill).map(([k, v]) => [k, v * by])) as unknown as Fill;
+
 /** Lamp posts and bollards round the corner of a street. */
 const POSTS = 0.3;
+/** Width of the way past what stands on a dock where nobody lives. */
+const PATH = 1.8;
 /** Two things round one corner may reach out this far together. */
 const TURN = 2.6;
 
@@ -63,7 +68,7 @@ class Width {
       return { x, z, dx: (bx - x) / l, dz: (bz - z) / l };
     });
     this.aisles = p.plan.aisles();
-    const lamps = [0, 1, 2, 3].flatMap((k) => p.plan.post(k) ?? []);
+    const lamps = [0, 1, 2, 3].flatMap((k) => (c.lamps[k] && p.plan.post(k)) || []);
     this.free = [0, 1, 2, 3].map((k) => {
       const corners = [2, 3].map((i) => (k + i) & 3).filter((j) => p.plan.bound[j]).map((j) => this.depth(k, c.foot[j * 2]!, c.foot[j * 2 + 1]!) + (p.plan.wall(j) ? WALL_INSET : 0));
       const beyond = lamps.map((q) => this.depth(k, q.x, q.z) - 0.15).filter((d) => d > LANE);
@@ -96,17 +101,18 @@ class Width {
 
   /**
    * Whether there is room on side k, `reach` out from its line, between `x0` and `x1` along it, for something that covers `f`: not if
-   * that would close the lane or if it cannot stand there. See `Floor.free` for `beforeDoors`.
+   * that would close the lane or if it cannot stand there. See `Floor.free` for `beforeDoors`; in a `lonely` place a narrow way round is enough.
    */
-  fits(k: number, reach: number, x0: number, x1: number, f: () => Footing, at: Lie, beforeDoors = false): boolean {
+  fits(k: number, reach: number, x0: number, x1: number, f: () => Footing, at: Lie, beforeDoors = false, lonely = false): boolean {
     const { x, z, dx, dz } = this.lines[k]!;
     const o = (k + 2) & 3;
     const joined = this.c.edges[o] === 'joined';
-    if (this.free[k]! < reach + LANE + (joined ? POSTS : this.used[o]!)) return false;
-    if ([1, 3].some((e) => this.used[(k + e) & 3]! + reach > TURN)) return false;
+    const lane = lonely ? PATH : LANE;
+    if (this.free[k]! < reach + lane + (joined ? POSTS : this.used[o]!)) return false;
+    if (!lonely && [1, 3].some((e) => this.used[(k + e) & 3]! + reach > TURN)) return false;
     const ahead = [x0, (x0 + x1) / 2, x1].map((u) => this.p.plan.across(x + dx * u - dz * reach, z + dz * u + dx * reach, -dz, dx));
-    if (Math.min(...ahead) < LANE + (joined ? 0 : this.used[o]!)) return false;
-    return !this.closes(k, reach, x0, x1) && this.p.floor.free(f(), at, beforeDoors);
+    if (Math.min(...ahead) < lane + (joined ? 0 : this.used[o]!)) return false;
+    return (lonely || !this.closes(k, reach, x0, x1)) && this.p.floor.free(f(), at, beforeDoors);
   }
 
   /** Take that room, if there is any. */
@@ -158,9 +164,10 @@ function equip(w: MeshWriter, c: DeckCtx, p: Paving): void {
   posts(w, c, p);
   if (c.reserved) return;
   const character = characterAt(c.style, c.cx, c.cz);
-  const fill = FILL[c.covered && c.headroom < 9 ? 'passage' : c.style === 2 && (character === 'wide' || character === 'living') ? 'avenue' : character];
+  const usual = FILL[c.covered && c.headroom < 9 ? 'passage' : c.style === 2 && (character === 'wide' || character === 'living') ? 'avenue' : character];
+  const fill = c.lived < 1 ? thinned(usual, c.lived) : usual;
   const width = new Width(c, p);
-  const sold = trade(w, c, width, fill);
+  const sold = (c.lived < 0.5 ? dock(w, c, width) : null) ?? trade(w, c, width, fill);
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open' && k !== sold) leftBehind(w, c, k);
   const taken = sold ?? works(w, c, p, width, fill);
   for (let k = 0; k < 4; k++) {
@@ -171,6 +178,35 @@ function equip(w: MeshWriter, c: DeckCtx, p: Paving): void {
   harbourLight(w, c);
   kerbside(w, c, p, width, fill, taken);
   litter(p, c, fill);
+}
+
+/** Metres from the edge of a dock to what stands on it: behind the railing, or behind what boats tie up to. */
+const [EDGE, BERTH] = [0.4, 0.95];
+
+/** One thing that the dock is for, by the water where there is room. Returns the side it took. */
+function dock(w: MeshWriter, c: DeckCtx, width: Width): number | null {
+  if (c.covered) return null;
+  const first = Math.floor(c.crnd(1499) * 4);
+  const square = c.edges.every((e) => e === 'joined');
+  // Never where somebody comes ashore; on a square in the middle of the platform.
+  const sides = [0, 1, 2, 3].map((i) => (first + i) & 3).filter((k) => (c.edges[k] === 'open' ? !['steps', 'ladder'].includes(quayUse(c, k)) : square));
+  for (const kind of clustersOf(c.town.grid, c.style).dock(c.cell)) {
+    const draw = (v: MeshWriter) => kind.draw(v, (i) => c.crnd(1500 + i));
+    let f: Footing | undefined;
+    const covers = () => (f ??= footingOf(w, draw));
+    for (const k of sides) {
+      const z = ['mooring', 'tyres', 'piles'].includes(quayUse(c, k)) ? BERTH : EDGE;
+      const l = edgeIn(w, c.foot, k, DECK_Y);
+      const x = [0.5, 0.25, 0.75, 0, 1].map((t) => 0.15 + (l - 0.3 - kind.wide) * t).find((x) => l > kind.wide + 0.3 && width.fits(k, z + kind.deep, x, x + kind.wide, covers, width.at(k, x, z), false, !c.lived));
+      if (x === undefined) continue;
+      width.stand(k, z + kind.deep, covers(), width.at(k, x, z));
+      w.translate(x, 0, z);
+      blocked(w, 0, 0, kind.wide, kind.deep);
+      draw(w);
+      return k;
+    }
+  }
+  return null;
 }
 
 /** How far something moves off a wall whose pipes, signs or tubs are in its way. */
@@ -288,7 +324,7 @@ function place(w: MeshWriter, c: DeckCtx, k: number, width: Width, fill: Fill, s
   const x = kind ? l * 0.5 - kind.wide / 2 + (c.frnd(k, 172) - 0.5) * (l - kind.wide - 1.2) : 0;
   const draw = (v: MeshWriter) => kind?.draw(v, (i) => c.frnd(k, 1300 + i));
   if (!kind || l < kind.wide + 1.4 || !width.take(k, 0.85 + kind.deep, x, x + kind.wide, () => footingOf(w, draw), width.at(k, x, 0.85))) {
-    for (let i = 0; i < 3; i++) if (c.frnd(k, 173 + i) < 0.7) facing(w, 'lean', l * (0.2 + i * 0.3 + c.frnd(k, 176 + i) * 0.1), 0.5);
+    for (let i = 0; i < 3; i++) if (c.frnd(k, 173 + i) < 0.7 * c.lived) facing(w, 'lean', l * (0.2 + i * 0.3 + c.frnd(k, 176 + i) * 0.1), 0.5);
     return;
   }
   // Someone sitting here looks across the lane or out to sea.

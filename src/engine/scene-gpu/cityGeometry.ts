@@ -4,6 +4,7 @@ import { CHUNK_VERTICES } from '../geometry/portions';
 import { LAYER_REFLECT } from '../layers';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
+import type { PartAnim } from '../materials/partAnim';
 import type { Sight } from '../textures/sight';
 import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
 import type { DepthGrid } from './depthGrid';
@@ -35,10 +36,14 @@ const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: nu
 };
 /** Blended, so its triangles keep their order. */
 const STABLE = STREAMS.indexOf('decal');
+/** Streams whose triangles stand where their positions say, once all parts have arrived. Leaves sway. */
+const STILL = mask((s) => s !== 'foliage' && s !== 'decal');
 /** Simplified in the background; the others look the same at every level. */
 const SOLID = ['core', 'detail'] as const;
 /** Where decal kinds start among surface ids. */
 export const FIRST_DECAL = 128;
+/** Before anything is picked: each row of the copying dispatch is 256 clusters. */
+const ROWS = Uint32Array.of(256, 0, 1, 0);
 /** Level errors of a unit that waits for its levels. */
 const NEVER = [1e9, 1e9, 1e9, 1e9];
 
@@ -93,10 +98,12 @@ export class CityGeometry {
   private readonly unitTable: GrowBuffer;
   private readonly picked: GrowBuffer;
   private readonly drawn: GrowBuffer;
+  /** Arguments of the copying dispatch, and clusters picked. */
+  private readonly rowArgs: GPUBuffer;
   private readonly args: GPUBuffer;
   private readonly view: GPUBuffer;
   private readonly viewData = new ArrayBuffer(VIEW_BYTES);
-  private readonly argData = new Uint32Array(STREAMS.length * ARGS + 4);
+  private readonly argData = new Uint32Array(STREAMS.length * ARGS);
   private readonly triangles = STREAMS.map(() => 0);
   private readonly box = new Box3();
   private readonly frustum = new Frustum();
@@ -113,6 +120,7 @@ export class CityGeometry {
     materials: Record<Stream, NodeMaterial>,
     views: Views,
     private readonly depths: DepthGrid,
+    private readonly anim: PartAnim,
   ) {
     const device = (this.device = gpuDevice(renderer));
     const { VERTEX, INDEX, STORAGE, INDIRECT, UNIFORM, COPY_DST, COPY_SRC } = GPUBufferUsage;
@@ -128,7 +136,7 @@ export class CityGeometry {
       };
       return lend(renderer, attribute, b.buffer);
     };
-    this.vertexBuffers = LAYOUT.map(([name, type, items]) => grow(name, VERTEX, (1 << 20) * items * type.BYTES_PER_ELEMENT));
+    this.vertexBuffers = LAYOUT.map(([name, type, items]) => grow(name, name === 'position' ? VERTEX | STORAGE : VERTEX, (1 << 20) * items * type.BYTES_PER_ELEMENT));
     this.shorts = grow('index store', STORAGE, 1 << 22);
     this.clusters = grow('clusters', STORAGE, 1 << 20);
     this.unitTable = grow('units', STORAGE, 1 << 17);
@@ -136,6 +144,7 @@ export class CityGeometry {
     this.drawn = grow('indices', STORAGE | INDEX, 1 << 22);
     this.view = device.createBuffer({ label: 'City view', size: VIEW_BYTES, usage: UNIFORM | COPY_DST });
     this.args = device.createBuffer({ label: 'City draws', size: this.argData.byteLength, usage: STORAGE | INDIRECT | COPY_DST | COPY_SRC });
+    this.rowArgs = device.createBuffer({ label: 'City rows', size: ROWS.byteLength, usage: STORAGE | INDIRECT | COPY_DST });
 
     const attributes = LAYOUT.map(([name, type, items, normalized], i) => [name, follow(new BufferAttribute(new type(items), items, normalized), this.vertexBuffers[i]!)] as const);
     const index = follow(new BufferAttribute(new Uint32Array(3), 1), this.drawn);
@@ -159,8 +168,8 @@ export class CityGeometry {
     });
 
     const pipeline = (label: string, code: string): GPUComputePipeline => device.createComputePipeline({ label, layout: 'auto', compute: { module: device.createShaderModule({ label, code }) } });
-    this.pick = pipeline('City pick', pickShader(STREAMS.length, STABLE));
-    this.copy = pipeline('City copy', copyShader(STREAMS.length));
+    this.pick = pipeline('City pick', pickShader);
+    this.copy = pipeline('City copy', copyShader(STABLE));
     views.each((v) => this.prepare(v));
     this.workers = Array.from({ length: Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 2)) }, () => {
       const w = new Worker(new URL('./lod.worker.ts', import.meta.url), { type: 'module' });
@@ -341,10 +350,8 @@ export class CityGeometry {
       this.argData.set([i === STABLE ? count : 0, 1, first, 0, 0], i * ARGS);
       first += count;
     });
-    // Rows of the copying dispatch, and clusters picked.
-    this.argData.set([256, 0, 1, 0], STREAMS.length * ARGS);
     this.drawn.reserve(first * 4);
-    this.picked.reserve(this.clusterHeap.high * 8);
+    this.picked.reserve(this.clusterHeap.high * 4);
     this.box.makeEmpty();
     for (let i = 0; i < this.spheres.length; i += 4) {
       const [x, y, z, r] = [this.spheres[i]!, this.spheres[i + 1]!, this.spheres[i + 2]!, this.spheres[i + 3]!];
@@ -382,8 +389,13 @@ export class CityGeometry {
     f[33] = kind.least * view.loose;
     this.depths.lens.toArray(f, 36);
     this.depths.was.toArray(f, 40);
+    matrix.toArray(f, 56);
+    f[72] = view.width;
+    f[73] = view.height;
+    u[74] = this.anim.still ? STILL : 0;
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);
+    device.queue.writeBuffer(this.rowArgs, 0, ROWS);
     if (!this.clusterHeap.high) return;
 
     const [pick, copy] = (this.groups ??= this.bind());
@@ -396,7 +408,7 @@ export class CityGeometry {
     pass.dispatchWorkgroups(Math.ceil(this.clusterHeap.high / 64));
     pass.setPipeline(this.copy);
     pass.setBindGroup(0, copy);
-    pass.dispatchWorkgroupsIndirect(this.args, STREAMS.length * ARGS * 4);
+    pass.dispatchWorkgroupsIndirect(this.rowArgs, 0);
     pass.end();
     device.queue.submit([encoder.finish()]);
   }
@@ -405,8 +417,8 @@ export class CityGeometry {
     const group = (pipeline: GPUComputePipeline, ...buffers: GPUBuffer[]): GPUBindGroup =>
       this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
     return [
-      group(this.pick, this.view, this.unitTable.buffer, this.clusters.buffer, this.args, this.picked.buffer, this.depths.buffer),
-      group(this.copy, this.clusters.buffer, this.args, this.picked.buffer, this.shorts.buffer, this.drawn.buffer),
+      group(this.pick, this.view, this.unitTable.buffer, this.clusters.buffer, this.rowArgs, this.picked.buffer, this.depths.buffer),
+      group(this.copy, this.view, this.clusters.buffer, this.rowArgs, this.picked.buffer, this.shorts.buffer, this.vertexBuffers[0]!.buffer, this.args, this.drawn.buffer),
     ];
   }
 }

@@ -75,7 +75,7 @@ export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
   pieced(p, c, look);
   repairs(p, c, look);
   mended(p, c, look);
-  if (!c.reserved) markings(p, c, look);
+  if (!c.reserved && c.lived) markings(p, c, look);
   furnish(w, c, p);
   return p;
 }

@@ -10,9 +10,13 @@ export interface Edit {
 
 type TownListener = (edits: readonly Edit[]) => void;
 
-/** The whole mutable state of a city: one byte per (cell, level). */
+/** The whole mutable state of a city: one byte per (cell, level), and who must not be driven out. */
 export class Town {
   readonly rooms: Uint8Array;
+  /** Counts the changes of `rooms`. */
+  version = 0;
+  /** Rooms somebody lives in, as cell * LEVELS + level: they stay fit to live in, whatever is built around them. To be set before the rooms change. */
+  homes: ReadonlySet<number> = new Set();
   private count = 0;
   private readonly listeners = new Set<TownListener>();
   private readonly undoStack: Edit[][] = [];
@@ -133,16 +137,18 @@ export class Town {
     if (edits.length) this.emit(edits);
   }
 
+  /** Become a copy of another town after one more edit, untold to anybody. */
+  mirror(other: Town, { cell, level, to }: Pick<Edit, 'cell' | 'level' | 'to'>): void {
+    this.rooms.set(other.rooms);
+    this.count = other.count;
+    this.put(cell * LEVELS + level, to);
+    this.homes = other.homes;
+    this.version++;
+  }
+
   onChange(fn: TownListener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
-  }
-
-  /** Be the same as another town but for one room. Nobody hears of it. */
-  imitate(town: Town, cell: number, level: number, to: number): void {
-    this.rooms.set(town.rooms);
-    this.count = town.count;
-    this.put(cell * LEVELS + level, to);
   }
 
   private replay(edits: readonly Edit[]): readonly Edit[] {
@@ -153,6 +159,7 @@ export class Town {
   }
 
   private emit(edits: readonly Edit[]): void {
+    this.version++;
     for (const fn of this.listeners) fn(edits);
   }
 }

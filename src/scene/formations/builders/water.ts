@@ -2,9 +2,10 @@ import { Mat, type PropName } from '../../../engine';
 import { DECK_Y, levelBase, levelTop } from '../../../model';
 import { edgeIn, edgeOut } from '../../architecture/parts/common/frames';
 import { bulb, downlight, SODIUM } from '../../architecture/parts/common/lamps';
+import { crabPot, float, net, rope } from '../../architecture/parts/common/tackle';
 import { bareBulb, projector } from '../kit/cabin';
 import { bankLamp } from '../kit/lamps';
-import { crabPot, float, lilies, net, rod, rope } from '../kit/harbour';
+import { lilies, rod } from '../kit/harbour';
 import { bar } from '../kit/shapes';
 import { corners, Region } from '../region';
 import type { Builder, Stage } from '../stage';
@@ -63,7 +64,7 @@ export const lagoon: Builder = (s) => {
   for (const e of [-1, 1]) {
     const x = l / 2 + e * Math.min(2.4, l / 2 - 0.2);
     w.stream('detail').surface(Mat.rust, 0xffffff).cylinder(x, 1.12, 0.03, 1.2, 0.05, 0.05, 8, 'both');
-    rope(s, [x, 1.16, 0.06], [l / 2 + e * 1.75, 0.42, 0.95], 0.14);
+    rope(w, [x, 1.16, 0.06], [l / 2 + e * 1.75, 0.42, 0.95], 0.14);
   }
   w.prop('rope_coil', l / 2 - 0.9, 0.12, 1.0, { scale: 0.7 }).prop('basket', l / 2 - 0.35, 0.16, 0.98, { yaw: 0.5 });
   // Rungs in the wall, tyres to fend off.
@@ -74,7 +75,7 @@ export const lagoon: Builder = (s) => {
   for (const [i, t] of [0.3, 0.66].entries()) {
     w.push().translate(l * t, 0.95, 0.02).rotate('x', Math.PI / 2);
     w.prop('tyre', 0, 0, 0, { yaw: i * 2, wear: 0.9 }).pop();
-    rope(s, [l * t, 1.2, 0.09], [l * t, DECK_Y + 0.02, 0.03], 0);
+    rope(w, [l * t, 1.2, 0.09], [l * t, DECK_Y + 0.02, 0.03], 0);
   }
   // A lamp clamped to the wall leans over the water where the koi gather.
   w.push().translate(l * 0.12, 0.5, 0.05);
@@ -161,15 +162,15 @@ export function* pier(s: Stage): Generator<void> {
 
   // Tackle, pots and floats at the edges; the middle stays clear.
   s.beat(0.4, ...w.point(m, y, long * 0.6));
-  crabPot(s, m - half + 0.4, y, 2.5, 0.2, 0.2);
-  crabPot(s, m - half + 0.38, y, 3.15, -0.12, 0.8);
-  crabPot(s, m - half + 0.42, y + 0.36, 2.82, 0.5, 0.6);
+  crabPot(w, m - half + 0.4, y, 2.5, 0.2, 0.2);
+  crabPot(w, m - half + 0.38, y, 3.15, -0.12, 0.8);
+  crabPot(w, m - half + 0.42, y + 0.36, 2.82, 0.5, 0.6);
   yield;
-  rope(s, [m - half + 0.4, y + 0.72, 2.8], [m - half + 0.1, y + 0.05, 1.6], 0.2);
+  rope(w, [m - half + 0.4, y + 0.72, 2.8], [m - half + 0.1, y + 0.05, 1.6], 0.2);
   w.prop('rope_coil', m + half - 0.42, y, 1.35).prop('bucket', m + half - 0.3, y, long - 1.7, { yaw: 1, scale: 0.75, wear: 0.8 }).prop('styrofoam_box', m + half - 0.42, y, 2.55, { yaw: 1.5, wear: 0.7 });
   w.prop('lifebuoy', m + half - 0.02, y + 1.25, 3.4, { yaw: -Math.PI / 2, wear: 0.6 });
   bar(w.stream('detail').surface(Mat.timber, 0x6b5f4e), [m + half + 0.05, y - 0.4, 3.4], [m + half + 0.05, y + 1.75, 3.4], 0.09);
-  for (let i = 0; i < 4; i++) float(s, m + half - 0.2 - (i % 2) * 0.2, y, 1.8 + i * 0.16, 0.1 + 0.02 * (i % 2), [0xa85a34, 0xb8b2a0, 0xa07a34][i % 3]!);
+  for (let i = 0; i < 4; i++) float(w, m + half - 0.2 - (i % 2) * 0.2, y, 1.8 + i * 0.16, 0.1 + 0.02 * (i % 2), [0xa85a34, 0xb8b2a0, 0xa07a34][i % 3]!);
   for (const [i, x] of [m - 0.55, m + 0.6].entries()) {
     rod(s, x + (i ? 0.35 : -0.35), y, long - 0.75, i ? 0.35 : -0.45, 0.04);
     s.spot('angler', x, y, long - 0.75, 0.6);
@@ -201,9 +202,9 @@ export function* pier(s: Stage): Generator<void> {
         bar(w, [x, 0, 1.05], [x, 1.62, 0.8], 0.07);
       }
       bar(w, [a - 0.2, 1.64, 0.8], [b + 0.2, 1.64, 0.8], 0.07);
-      net(s, [a, 1.69, 0.85], [b, 1.69, 0.85], 1.35, s.rnd(c, 9));
+      net(w, [a, 1.69, 0.85], [b, 1.69, 0.85], 1.35, s.rnd(c, 9));
       yield;
-      net(s, [b, 1.69, 0.75], [a, 1.69, 0.75], 1.1, s.rnd(c, 8));
+      net(w, [b, 1.69, 0.75], [a, 1.69, 0.75], 1.1, s.rnd(c, 8));
     }
   }
   w.frame(0, 0, 0);
@@ -231,11 +232,11 @@ export const stilt: Builder = (s) => {
         w.stream('detail').surface(Mat.timber, 0x6b5f4e, { wear: 0.9 });
         for (const x of [0.5, l - 0.5]) bar(w, [x, -0.16, -0.3], [x, -0.16, 0.5], 0.08);
         bar(w, [0.3, -0.1, 0.42], [l - 0.3, -0.1, 0.42], 0.06);
-        net(s, [0.5, -0.12, 0.42], [l * 0.62, -0.12, 0.42], 1.9, seed);
-        crabPot(s, l * 0.8, -1.5, 0.42, 0.4, seed);
-        rope(s, [l * 0.8, -0.1, 0.42], [l * 0.8, -1.16, 0.42], 0);
-        for (let j = 0; j < 3; j++) float(s, l * 0.7 + 0.07 * j, -0.62 - 0.2 * j, 0.45, 0.095, [0xa85a34, 0xb8b2a0, 0xa07a34][j]!);
-        rope(s, [l * 0.7 + 0.05, -0.1, 0.42], [l * 0.7 + 0.12, -0.9, 0.44], 0);
+        net(w, [0.5, -0.12, 0.42], [l * 0.62, -0.12, 0.42], 1.9, seed);
+        crabPot(w, l * 0.8, -1.5, 0.42, 0.4, seed);
+        rope(w, [l * 0.8, -0.1, 0.42], [l * 0.8, -1.16, 0.42], 0);
+        for (let j = 0; j < 3; j++) float(w, l * 0.7 + 0.07 * j, -0.62 - 0.2 * j, 0.45, 0.095, [0xa85a34, 0xb8b2a0, 0xa07a34][j]!);
+        rope(w, [l * 0.7 + 0.05, -0.1, 0.42], [l * 0.7 + 0.12, -0.9, 0.44], 0);
       }
     }
     // A boat waits below, a ladder comes down to it.
@@ -248,7 +249,7 @@ export const stilt: Builder = (s) => {
       for (const dx of [-0.19, 0.19]) w.cable([x + dx, -0.12, 0.9], [x + dx * 0.9, -y + 0.35, 1.05], 0.02, 0.013, 5);
       w.surface(Mat.timber, 0x7d715f, { wear: 0.8 });
       for (let h = 0.45; h < y - 0.4; h += 0.36) bar(w, [x - 0.23, -h, 0.91 + h * 0.02], [x + 0.23, -h, 0.91 + h * 0.02], 0.035);
-      rope(s, [x, -0.12, 0.8], [l * 0.42 + 1.85, -y + 0.45, 1.1], 0.05);
+      rope(w, [x, -0.12, 0.8], [l * 0.42 + 1.85, -y + 0.45, 1.1], 0.05);
     }
   }
   w.frame(0, 0, 0);

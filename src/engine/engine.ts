@@ -114,6 +114,8 @@ export class Engine {
   private size: [width: number, height: number, dpr: number] = [1, 1, 1];
   /** The view has jumped since the last frame. */
   private jumped = true;
+  /** When the script of this frame began. */
+  private began = 0;
   /** Nobody sees the picture: frames may take long. */
   hidden = true;
   private silent = (_: boolean): void => {};
@@ -138,7 +140,7 @@ export class Engine {
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready, drawNoise().catch(missing));
-    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
+    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths, this.anim);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
       const near = this.geometry.measure(sight);
@@ -342,6 +344,12 @@ export class Engine {
     gi.irradiance = (pos, normal) => irradiance(pos, normal).mul(ambientOcclusion());
   }
 
+  /** Whether this beat of the screen gets a picture. To be asked on every one of them. */
+  due(now: number): boolean {
+    this.began = performance.now();
+    return this.pipeline.pace.due(now) || this.hidden;
+  }
+
   frame(dt: number): void {
     if (this.busy) return;
     const t0 = performance.now();
@@ -373,7 +381,7 @@ export class Engine {
     this.jumped = false;
     this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
-    this.pipeline.endTiming(dt, !this.hidden);
+    this.pipeline.endTiming(dt, performance.now() - this.began, !this.hidden);
     this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;
