@@ -109,11 +109,11 @@ const USES: readonly Draw[] = [
     s.w.prop('basket', at(p, 0.75), FLOOR, 0.45, { yaw: r(10) * 3, scale: 1.3 }).prop('stool_plastic', at(p, 0.4), FLOOR, 0.4, { tint: 0x7ab0c0 });
     s.spot('seat', at(p, 0.4), FLOOR + 0.45, 0.4, 0.4);
   },
-  // A pot, floats and a net over the rail.
+  // Pots, floats and a net over the rail.
   (s, p) => {
     const { l, r } = p;
-    s.w.prop('crate_wood', at(p, 0.7), FLOOR, 0.5, { yaw: r(10) * 0.5, wear: 0.9 }).prop('basket', at(p, 0.42), FLOOR, 0.45, { yaw: r(11) * 6, scale: 1.2 });
-    crabPot(s, at(p, 0.7), FLOOR + 0.3, 0.5, r(14) * 2, r(15));
+    for (const [i, t] of [0.62, 0.8].entries()) crabPot(s, at(p, t), FLOOR, 0.45 + 0.1 * i, r(10 + i) * 2, r(12 + i));
+    crabPot(s, at(p, 0.7), FLOOR + 0.42, 0.5, r(14) * 2, r(15));
     net(s, [Math.min(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], [Math.max(at(p, 0.1), at(p, 0.55)), 0.96, BEAM + 0.04], 0.85, r(16));
     for (let i = 0; i < 3; i++) float(s, at(p, 0.9), 0.35 + 0.19 * i, BEAM - 0.1, 0.095, pick([0xa85a34, 0xb8b2a0, 0xa07a34, 0x5a7c88], r(17 + i)));
     rope(s, [at(p, 0.9), 1.05, BEAM], [at(p, 0.9), 0.3, BEAM - 0.1], 0);
