@@ -576,7 +576,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
       const eye: N = is(Region.eye);
       const lid: N = smoothstep(0.05, 0.75, shade);
       rough.assign(eye.select(float(0.09), rough));
-      albedo.assign(eye.select(albedo.mul(mix(float(0.7), float(1.7), luma(albedo).smoothstep(0.1, 0.22))).mul(lid.mul(0.35).add(0.65)), albedo));
+      albedo.assign(eye.select(albedo.mul(mix(float(0.7), float(1.3), luma(albedo).smoothstep(0.1, 0.22))).mul(lid.mul(0.35).add(0.65)), albedo));
       // Too little to be flesh: the lamps put a light into it, see `shineLamps`.
       body.flesh.assign(eye.select(vec3(0.02, 0, 0), body.flesh));
       s.ao.assign(eye.select(lid.mul(0.4).add(0.6), s.ao));
