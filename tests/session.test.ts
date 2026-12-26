@@ -36,6 +36,7 @@ afterAll(() => void vi.unstubAllGlobals());
 
 const { Game } = await import('../src/game/game');
 const { Store } = await import('../src/game/store');
+const { habitable } = await import('../src/scene');
 
 const grid = createGrid();
 const middle = grid.cellAt(0, 0);
@@ -438,7 +439,11 @@ describe('coming back', () => {
     first.run(20);
     expect(first.scene.casts.at(-1)!.map((a) => a.id)).toContain('ottoline');
     first.leave();
+    const homes = first.scene.casts.at(-1)!.map((a) => a.cell * LEVELS + a.level);
+    expect([...first.town.homes]).toEqual(homes);
     const second = open(first.disk);
+    // Known before the houses are drawn, which must stay homes.
+    second.town.onChange(() => expect([...second.town.homes]).toEqual(homes));
     second.game.begin();
     second.run(1);
     expect(second.scene.casts.at(-1)).toEqual(first.scene.casts.at(-1));
@@ -515,6 +520,18 @@ it('does not speak of roofs while there is only sea', () => {
   tower(town, middle, 0);
   run(3);
   expect(game.view.lesson).toBe('street');
+});
+
+it('lets nobody move into a machine', () => {
+  const { town, scene, run } = playing();
+  const works = [middle, ...[0, 1, 2, 3].map((k) => grid.neighbors[middle * 4 + k]!)];
+  town.apply(works.flatMap((cell, i) => Array.from({ length: 4 + (i % 3) }, (_, level) => ({ cell, level, to: packRoom(3, 0) }))));
+  const machines = town.rooms.reduce((n, room, i) => n + Number(room > 0 && i % LEVELS > 0 && !habitable(town, Math.floor(i / LEVELS), i % LEVELS)), 0);
+  expect(machines).toBeGreaterThan(0);
+  run(40);
+  const cast = scene.casts.at(-1)!;
+  expect(cast.length).toBeGreaterThan(1);
+  expect(cast.filter((a) => !habitable(town, a.cell, a.level))).toEqual([]);
 });
 
 it('teaches nobody to put a house on a platform where a city stands', () => {

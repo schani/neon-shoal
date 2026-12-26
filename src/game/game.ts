@@ -28,7 +28,7 @@ import {
   Town,
   WORLD_RADIUS,
 } from '../model';
-import type { CityScene, GhostState } from '../scene';
+import { type CityScene, type GhostState, habitable } from '../scene';
 import { type CodexEntry, type GameApi, type GameEvent, type GameView, type Hint, LENSES, type Nameplate, type PhotoState, type Probe, SCOPE, type Settings, type Tool, type WeatherId } from './api';
 import { Builder, type Point, type Refusal, type Target } from './builder';
 import { hourName, HOURS_PER_SECOND, WeatherDrift } from './clock';
@@ -340,7 +340,7 @@ export class Game implements GameApi {
   }
 
   private restore(city: CitySave): void {
-    this.replaceTown(decodeTown(city.code, this.town.grid.cellCount)!, true);
+    this.replaceTown(decodeTown(city.code, this.town.grid.cellCount)!, true, Object.values(city.people?.homes ?? {}));
     this.book.load(city.people);
     this.placeActors();
     this.set({ style: city.style, hue: city.hue });
@@ -359,9 +359,10 @@ export class Game implements GameApi {
     this.set({ tier });
   }
 
-  /** Load a city without treating its contents as the player's doing. */
-  private replaceTown(rooms: Uint8Array, rising = false): void {
+  /** Load a city without treating its contents as the player's doing. `homes`: rooms that somebody lives in. */
+  private replaceTown(rooms: Uint8Array, rising = false, homes: readonly number[] = []): void {
     this.quiet = true;
+    this.town.homes = new Set(homes);
     this.scene.life.expect(null);
     this.scene.flourish = rising;
     this.town.load(rooms);
@@ -991,6 +992,7 @@ export class Game implements GameApi {
 
   /** Why nobody could live in a room. Of a town that is only tried out one does not know how its rooms look. */
   private unfit(town: Town, cell: number, level: number): string | null {
+    if (!habitable(town, cell, level)) return 'a machine, nobody can live in it';
     if ([0, 1, 2, 3].every((k) => town.has(town.neighbor(cell, k), level))) return 'walled in on all sides';
     const home = town === this.town ? this.scene.home(cell, level) : null;
     return home && !home.windows.length && !home.door ? 'no window and no door' : null;
@@ -1044,8 +1046,10 @@ export class Game implements GameApi {
   }
 
   private placeActors(): void {
+    const settled = this.book.settled();
+    this.town.homes = new Set(settled.map((s) => s.home));
     this.scene.life.setActors(
-      this.book.settled().map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
+      settled.map(({ who, home, happy }) => ({ id: who.id, name: who.name, color: who.color, body: who.body, happy, cell: Math.floor(home / LEVELS), level: home % LEVELS })),
     );
   }
 
