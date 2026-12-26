@@ -299,10 +299,10 @@ export class People implements Streets {
 
   /** Calls for everybody in the streets within `r`, with half their width. */
   readonly about = (x: number, z: number, r: number, each: (x: number, z: number, r: number) => void): void => {
-    const { walkers: w } = this.crowd;
-    const { others: o } = this;
-    for (let i = 0; i < w.high; i++) if (Math.abs(w.x[i]! - x) < r && Math.abs(w.z[i]! - z) < r) each(w.x[i]!, w.z[i]!, BODY);
-    for (let i = 0; i < o.count; i++) if (Math.abs(o.x[i]! - x) < r && Math.abs(o.z[i]! - z) < r) each(o.x[i]!, o.z[i]!, BODY);
+    const { strides } = this.throng;
+    strides.about(x, z, r, (i) => {
+      if (i < WALKERS + CAST) each(strides.x[i]!, strides.z[i]!, BODY);
+    });
   };
 
   still(x: number, z: number): number {

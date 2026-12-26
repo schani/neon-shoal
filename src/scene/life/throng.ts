@@ -1,6 +1,7 @@
 import { Going, type View, type Walkers } from '../../engine';
 import { DECK_Y, nodeCell, Rng } from '../../model';
 import { type Cart, inWay } from './carts';
+import type { Body } from './footing';
 import { Gazes } from './gazes';
 import { DOUBLED, Lookalikes } from './lookalikes';
 import type { Point } from './motion';
@@ -93,7 +94,7 @@ const STEADY = 0.3;
 /** Ticks a frame at most: beyond that time stands still. */
 const RUSH = 4;
 /** Rows for animals, for the player and for carts. */
-const BEASTS = 16;
+const BEASTS = 48;
 const EXTRA = 1 + 4 * WHEELS.length;
 
 /** The walking player, or a camera at eye level: where they stand, and which way they look. */
@@ -105,7 +106,7 @@ export interface Looker extends Point {
 /** Who else is in the streets: the cast, animals, which are walked around, `r` half as wide as they are, and carts. */
 export interface Others {
   cast: readonly Point[];
-  beasts: readonly (Point & { r: number })[];
+  beasts: readonly Body[];
   carts: readonly Cart[];
 }
 
@@ -334,7 +335,7 @@ export class Throng implements Troupe {
     }
     while (n > 0) {
       const c = this.somewhere(s);
-      n -= this.party(s, c.x, c.z);
+      n -= this.party(s, c.x, c.z, n);
     }
   }
 
@@ -351,13 +352,13 @@ export class Throng implements Troupe {
     }
   }
 
-  /** One, or two to four who belong together, on their way. Returns how many. */
-  private party(s: number, x: number, z: number): number {
+  /** One, or two to four who belong together, on their way, `most` at most. Returns how many. */
+  private party(s: number, x: number, z: number, most: number): number {
     const { rng, strides, pace, walkers: w } = this;
     const first = this.spawn(s, x, z);
     if (first < 0) return 1e9;
     this.state[first] = State.walk;
-    const more = rng.chance(0.3) ? (rng.chance(0.68) ? 1 : rng.chance(0.65) ? 2 : 3) : 0;
+    const more = Math.min(most - 1, rng.chance(0.3) ? (rng.chance(0.68) ? 1 : rng.chance(0.65) ? 2 : 3) : 0);
     this.guides[first] = more;
     this.route(first);
     strides.launch(first);
@@ -681,7 +682,7 @@ export class Throng implements Troupe {
     let i = this.others;
     for (let j = 0; j < BEASTS; j++, i++) {
       const o = beasts[j];
-      if (o && Math.abs(o.y - DECK_Y) < 1) strides.place(i, o.x, o.z, o.r, ELBOWS);
+      if (o) strides.place(i, o.x, o.z, o.r, ELBOWS);
       else strides.drop(i);
     }
     if (looker) strides.place(i, looker.x, looker.z, PLAYER, BERTH);
@@ -876,7 +877,7 @@ export class Throng implements Troupe {
       const s = rng.int(count);
       if (!inView[s] && here[s]! < this.whole(s)) {
         const c = this.somewhere(s);
-        this.party(s, c.x, c.z);
+        this.party(s, c.x, c.z, goal - this.alive);
         here[s]!++;
       }
     }
@@ -923,7 +924,8 @@ export class Throng implements Troupe {
   /** On into a house in a street, not beside the camera. */
   private exit(i: number, s: number): boolean {
     const { x, z } = this.from;
-    const door = this.world!.doorsAt.get(this.street!.nodes[s]!)?.find((o) => dist(o.x - x, o.z - z) > CALM);
+    const doors = this.world!.doorsAt.get(this.street!.nodes[s]!)?.filter((o) => dist(o.x - x, o.z - z) > CALM);
+    const door = doors?.length ? this.rng.pick(doors) : null;
     if (!door || !this.ways.finish(i, door.x - door.dx * 0.1, door.z - door.dz * 0.1, NaN, this.fine[i] === 1)) return false;
     this.state[i] = State.leave;
     return true;

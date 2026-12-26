@@ -1,5 +1,6 @@
 import { wrap } from './motion';
 import type { Walkmesh } from './walkmesh';
+import { dist } from './world';
 
 /** Seconds of a step of the simulation: people are drawn between two of them. */
 export const TICK = 1 / 20;
@@ -28,6 +29,9 @@ const BRUSHES = 0.8;
 const BENDS = 0.22;
 /** What it costs to touch somebody, and to come close, and how much of that is left for whoever will only be there in so many seconds. */
 const TOUCHES = 12;
+/** Room between two that they pass through at worst, metres, and how much less than they like that is still no touch. */
+const NARROW = 0.38;
+const BRUSH = 0.14;
 const CLOSE = 1.6;
 const DOUBT = 0.3;
 /** Metres from a wall that are comfortable. */
@@ -38,8 +42,8 @@ const HEEDS = 0.45;
 const GAP = 0.6;
 const SPANS = 11;
 /** Metres from which others matter, and how many of them. */
-const REGARD = 9;
-const MOST = 72;
+const REGARD = 8;
+const MOST = 48;
 /** Squares of the map of who is where, metres, from the middle to its edge. */
 const SQUARE = 4;
 const HALF = 40;
@@ -53,46 +57,46 @@ const HARD = 3;
 const TURNS = [1.6, 2.5] as const;
 const WALKS = 0.8;
 const EASES = 9;
-/** Share of their speed at which people go sideways, and by which others may push them, metres per second. */
+/** Share of their speed at which people go sideways, and metres per second at which they come back to where there is room to walk. */
 const SIDLES = 0.36;
-const PUSHED = 0.5;
-/** Corrections smaller than this are not worth a step. */
-const TRIFLE = 0.12;
-/** Slowest that somebody goes on to let others pass before them, metres per second. */
-const CREEPS = 0.5;
+const BACK_IN = 0.5;
+/** Nobody walks slower than the first of these: they stand, until they may go as fast as the second, metres per second. */
+const CRAWL = 0.5;
+const OFFSET = 0.62;
 /** Turning on the spot: from so many radians, seconds that it takes besides, radians per second, and the share of it after which they set off. */
-const FACES = 0.85;
+const FACES = 1;
 const SHIFTS = 0.35;
-const PIVOTS = 2.2;
-const SETS_OFF = 0.8;
-/** Slower than this for so long, somebody stops; and seconds that they wait. */
-const JAMMED = 0.35;
-const PATIENCE = 0.9;
-const WAITS = [0.7, 2] as const;
+const PIVOTS = 2;
+const SETS_OFF = 0.85;
+/** Whoever stood for so long on their way looks for another moment, seconds, and how long that is. */
+const HELD = 0.3;
+const WAITS = [0.8, 2] as const;
 /** So many waits in one place are enough; that many stations further on all is forgotten. */
-const ENOUGH = 3;
-const FURTHER = 5;
+const ENOUGH = 2;
+const FURTHER = 3;
 /** Metres from their place at which those who follow stand while whoever leads does. */
 const CLUSTER = 1.1;
 /** Metres before the end of a way from which people come to a stop. */
 const LAST = 1;
-/** Shoulders of two who pass turn in so far, metres; further than that by so much they still lean aside, metres and metres per second. */
+/** Shoulders of two who pass turn in so far, metres, those of friends further; from that much further apart they still lean aside, metres and metres per second. */
 const TURN_IN = 0.1;
+const FRIENDS = 0.2;
 const SHY = 0.35;
 const LEANS = 0.3;
-/** Share of what two are too close that each gives way in a tick. */
-const GIVES = 0.25;
+/** Seconds that people keep between themselves and whoever is before them. */
+const HEADWAY = 0.55;
+/** Metres per second at which two who are too close move apart. */
+const PARTS = 0.35;
 /** Metres from the room to walk from where somebody finds back. */
 const OUTSIDE = 0.8;
 /** Metres in which bodies are looked for. */
-const NIGH = 1.6;
+const NIGH = 1.7;
 /** Whoever is nearer to the camera than this, or in a street that it could see and no further than the second, keeps clear of everybody; the last is what that is worth once it has begun. */
 const AT_HAND = 16;
 export const WATCHED = 44;
 const LONGER = 6;
 /** Those further away than that move in longer steps. */
 const REMOTE = 80;
-export const K: Record<string, number> = (globalThis as unknown as { K: Record<string, number> }).K ??= { tight: 0.14, min: 0.36, faces: 1.6, jam: 1.3, creep: 0.5, stat: 0.45, slow: 1, wait: 1, gives: 0.25, leans: 0.3, shy: 0.35 };
 
 /**
  * Bodies on their feet: each goes along a way of its own, past others whose ways it knows, gives way to whoever is close, and
@@ -156,7 +160,8 @@ export class Strides {
 
   private readonly spin: Float32Array;
   private readonly drift: Float32Array;
-  private readonly slow: Float32Array;
+  /** Metres to where somebody stands in their way, whichever way they take. */
+  private readonly shut: Float32Array;
   private readonly jam: Float32Array;
   private readonly until: Float32Array;
   private readonly tries: Uint8Array;
@@ -185,7 +190,16 @@ export class Strides {
   private readonly prior = new Int8Array(AHEAD * LINES);
   private readonly whose = new Int32Array(AHEAD * LINES);
   private readonly lines = new Float32Array(AHEAD + 2);
+  /** Who is met: what they push reaches to there, whether they move, and what is told of whom. */
   private readonly met = new Int32Array(MOST);
+  private readonly metX = new Float32Array(MOST);
+  private readonly metZ = new Float32Array(MOST);
+  private readonly metBy = new Int32Array(MOST);
+  /** What `feel` found: how fast one may go, how far to lean to the left, and where one is pushed. */
+  private free = 0;
+  private lean = 0;
+  private pushX = 0;
+  private pushZ = 0;
   /** Whether somebody is moved with everything that this takes, or just goes along their way. */
   private readonly near: Uint8Array;
 
@@ -195,7 +209,7 @@ export class Strides {
   ) {
     const floats = (n = rows): Float32Array => new Float32Array(n);
     [this.x, this.z, this.yaw, this.vx, this.vz, this.speed, this.wx, this.wz, this.pace, this.half, this.room, this.right, this.back, this.gone] = Array.from({ length: 14 }, () => floats()) as Fourteen;
-    [this.spin, this.drift, this.slow, this.jam, this.until, this.pivot, this.markX, this.markZ, this.fits, this.cx, this.cz, this.out, this.fromX, this.fromZ] = Array.from({ length: 14 }, () => floats()) as Fourteen;
+    [this.spin, this.drift, this.shut, this.jam, this.until, this.pivot, this.markX, this.markZ, this.fits, this.cx, this.cz, this.out, this.fromX, this.fromZ] = Array.from({ length: 14 }, () => floats()) as Fourteen;
     [this.bx, this.bz, this.side, this.low, this.high] = Array.from({ length: 5 }, () => floats(rows * KEPT)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
     this.fromYaw = floats();
     [this.soonX, this.soonZ] = [floats(rows * SPANS), floats(rows * SPANS)];
@@ -236,7 +250,7 @@ export class Strides {
     this.done[i] = this.first[i] = this.last[i] = this.ends[i] = 0;
     this.tried[i] = 0;
     this.told[i] = -1e6;
-    this.slow[i] = Infinity;
+    this.shut[i] = Infinity;
     this.station(i, 0, this.x[i]!, this.z[i]!);
   }
 
@@ -276,13 +290,13 @@ export class Strides {
   /** Somebody whom others move is there now. */
   place(i: number, x: number, z: number, half: number, room: number): void {
     const { vx, vz } = this;
-    if (this.mode[i] !== Step.other || Math.hypot(x - this.x[i]!, z - this.z[i]!) > 2) {
+    if (this.mode[i] !== Step.other || dist(x - this.x[i]!, z - this.z[i]!) > 2) {
       this.mode[i] = Step.other;
       [this.x[i], this.z[i], vx[i], vz[i], this.lead[i]] = [x, z, 0, 0, -1];
     }
     vx[i] = vx[i]! + ((x - this.x[i]!) / TICK - vx[i]!) * 0.3;
     vz[i] = vz[i]! + ((z - this.z[i]!) / TICK - vz[i]!) * 0.3;
-    [this.x[i], this.z[i], this.half[i], this.room[i], this.speed[i]] = [x, z, half, room, Math.hypot(vx[i]!, vz[i]!)];
+    [this.x[i], this.z[i], this.half[i], this.room[i], this.speed[i]] = [x, z, half, room, dist(vx[i]!, vz[i]!)];
   }
 
   /** Sets off along the way laid out, and turns to it first if need be. */
@@ -313,7 +327,7 @@ export class Strides {
 
   /** Goes straight to a place close by and stays there, facing `yaw`. `sidles`: without turning. */
   reach(i: number, x: number, z: number, yaw: number, sidles = false): void {
-    [this.markX[i], this.markZ[i], this.face[i], this.sidles[i], this.mode[i]] = [x, z, yaw, sidles ? 1 : 0, Step.reach];
+    [this.markX[i], this.markZ[i], this.face[i], this.sidles[i], this.mode[i], this.jam[i]] = [x, z, yaw, sidles ? 1 : 0, Step.reach, 0];
   }
 
   /** Slows down and stands, wherever that is. */
@@ -329,7 +343,7 @@ export class Strides {
   }
 
   private off(i: number, to: number, then: number): void {
-    if (this.speed[i]! < 0.4 && Math.abs(wrap(to - this.yaw[i]!)) > K.faces!) this.turn(i, to, then);
+    if (this.speed[i]! < CRAWL && Math.abs(wrap(to - this.yaw[i]!)) > FACES) this.turn(i, to, then);
     else this.mode[i] = then;
   }
 
@@ -418,114 +432,130 @@ export class Strides {
     for (let b = square(z - reach); b <= square(z + reach); b++)
       for (let a = square(x - reach); a <= square(x + reach); a++)
         for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) {
-          const d = Math.hypot(this.x[j]! - x, this.z[j]! - z);
+          const d = dist(this.x[j]! - x, this.z[j]! - z);
           if (d < reach) each(j, d);
         }
   }
 
   /** Lists who may be in the way of somebody soon. */
   private meet(i: number): number {
-    const { head, next, x, z, vx, vz, lead, met, at } = this;
+    const { head, next, x, z, yaw, vx, vz, lead, mode, nose, speed, told, count, met, metX, metZ, metBy, at } = this;
     const own = lead[i]! >= 0 ? lead[i]! : i;
-    const [px, pz] = [x[i]!, z[i]!];
+    const px = x[i]!;
+    const pz = z[i]!;
     this.locate(i, this.done[i]!);
-    const [tx, tz] = [at.tx, at.tz];
+    const { tx, tz } = at;
+    const a0 = square(px - REGARD);
+    const a1 = square(px + REGARD);
+    const b1 = square(pz + REGARD);
     let n = 0;
-    for (let b = square(pz - REGARD); b <= square(pz + REGARD); b++)
-      for (let a = square(px - REGARD); a <= square(px + REGARD); a++)
+    for (let b = square(pz - REGARD); b <= b1; b++)
+      for (let a = a0; a <= a1; a++)
         for (let j = head[b * SIDE + a]!; j >= 0 && n < MOST; j = next[j]!) {
-          if (j === i || (lead[j]! >= 0 ? lead[j]! : j) === own) continue;
-          const [ox, oz] = [x[j]! - px, z[j]! - pz];
+          const g = lead[j]! >= 0 ? lead[j]! : j;
+          if (j === i || g === own) continue;
+          const ox = x[j]! - px;
+          const oz = z[j]! - pz;
           const d = ox * ox + oz * oz;
           if (d > REGARD * REGARD) continue;
           // Whoever comes from behind looks out for themselves.
-          const on = ox * tx + oz * tz;
-          if (on < -0.5 && (d > 9 || vx[j]! * tx + vz[j]! * tz >= 0)) continue;
-          met[n++] = j;
+          if (ox * tx + oz * tz < -0.5 && (d > 9 || vx[j]! * tx + vz[j]! * tz >= 0)) continue;
+          const f = nose[j]! / 2;
+          met[n] = j;
+          metX[n] = x[j]! + (f && Math.sin(yaw[j]!) * f);
+          metZ[n] = z[j]! + (f && Math.cos(yaw[j]!) * f);
+          metBy[n++] = mode[g] === Step.walk && count - told[g]! < 1 / TICK ? g : speed[j]! > 0.1 ? -2 : -1;
         }
     return n;
   }
 
   /** The best line for the next stations: past everybody where they will be by then, not far off the way, and not far off the last choice. */
   private plan(i: number): void {
-    const { done, last, bx, bz, side, low, high, x, z, vx, vz, half, room, cost, sums, prior, whose, lines, met, at, lead, mode, told, soonX, soonZ, beside, count, tries, speed, yaw, nose: nose_ } = this;
+    const { done, last, bx, bz, side, low, high, x, z, vx, vz, half, room, cost, sums, prior, whose, lines, met, metX, metZ, metBy, at, mode, told, soonX, soonZ, beside, count, tries, nose, shut } = this;
     const from = Math.floor(done[i]!) + 1;
     const n = Math.min(AHEAD, last[i]! - from + 1);
-    this.slow[i] = Infinity;
+    shut[i] = Infinity;
     if (n < 1) return;
     const m = this.meet(i);
     const pace = this.pace[i]! * this.haste;
     const rate = Math.max(0.6, pace) / STATION;
-    const [wideL, wideR] = [beside[0][i]!, beside[1][i]!];
-    const squeeze = tries[i] ? 0.82 : 1;
+    const wideL = beside[0][i]!;
+    const wideR = beside[1][i]!;
+    const wide = Math.max(wideL, wideR);
+    const squeeze = tries[i] ? 0.85 : 1;
+    const px = x[i]!;
+    const pz = z[i]!;
     this.locate(i, done[i]!);
-    const now = (x[i]! - at.x) * -at.tz + (z[i]! - at.z) * at.tx;
-    const [tx0, tz0] = [at.tx, at.tz];
+    const now = (px - at.x) * -at.tz + (pz - at.z) * at.tx;
     cost.fill(0);
+    whose.fill(-1);
     for (let a = 0; a < n; a++) {
       const k = from + a;
       const p = i * KEPT + (k & MASK);
-      const [p0, p1] = [i * KEPT + ((k - 1) & MASK), k < last[i]! ? i * KEPT + ((k + 1) & MASK) : p];
-      const [ex, ez] = [bx[p1]! - bx[p0]!, bz[p1]! - bz[p0]!];
+      const p0 = i * KEPT + ((k - 1) & MASK);
+      const p1 = k < last[i]! ? i * KEPT + ((k + 1) & MASK) : p;
+      const ex = bx[p1]! - bx[p0]!;
+      const ez = bz[p1]! - bz[p0]!;
       const l = Math.sqrt(ex * ex + ez * ez) || 1;
-      const [tx, tz] = [ex / l, ez / l];
+      const tx = ex / l;
+      const tz = ez / l;
+      const qx = bx[p]!;
+      const qz = bz[p]!;
       if (Number.isNaN(high[p]!)) {
         const reach = MIDDLE * LINE + 0.2;
-        high[p] = Math.max(0.05, this.mesh.clear(bx[p]!, bz[p]!, bx[p]! - tz * reach, bz[p]! + tx * reach) * reach);
-        low[p] = -Math.max(0.05, this.mesh.clear(bx[p]!, bz[p]!, bx[p]! + tz * reach, bz[p]! - tx * reach) * reach);
+        high[p] = Math.max(0.05, this.mesh.clear(qx, qz, qx - tz * reach, qz + tx * reach) * reach);
+        low[p] = -Math.max(0.05, this.mesh.clear(qx, qz, qx + tz * reach, qz - tx * reach) * reach);
         side[p] = Math.max(low[p]!, Math.min(high[p]!, side[p0]! * 0.8));
       }
       const strays = STRAYS * (this.ends[i] ? Math.max(1, 6 - (last[i]! - k)) : 1);
       const row = a * LINES;
-      const [least, most, was] = [low[p]!, high[p]!, side[p]!];
+      const least = low[p]!;
+      const most = high[p]!;
+      const was = side[p]!;
       for (let j = 0; j < LINES; j++) {
         const y = (j - MIDDLE) * LINE;
         const wall = Math.min(y - wideL - least, most - y - wideR);
         const over = Math.min(y - least, most - y);
-        whose[row + j] = -1;
         cost[row + j] = strays * y * y + (y > 0 ? KEEP_LEFT * y : 0) + WAVERS * Math.abs(y - was) + (over < -0.02 ? 1e3 : 0) + (wall < WALL ? BRUSHES * (1 - Math.max(-0.5, wall) / WALL) : 0);
       }
       const t = (k - done[i]!) / rate;
+      const v = Math.min(t, 2.5);
       for (let q = 0; q < m; q++) {
         const j = met[q]!;
-        const b = lead[j]! >= 0 ? lead[j]! : j;
-        let [jx, jz] = [x[j]!, z[j]!];
-        let moves = 0;
-        const age = (count - told[b]!) * TICK;
-        if (mode[b] === Step.walk && age < 1) {
-          const u = Math.min(SPANS - 1.01, (t + age) / GAP);
+        const by = metBy[q]!;
+        let ox = metX[q]! - qx;
+        let oz = metZ[q]! - qz;
+        if (by >= 0) {
+          const u = Math.min(SPANS - 1.01, (t + (count - told[by]!) * TICK) / GAP);
           const f = Math.floor(u);
-          const o = b * SPANS + f;
-          jx += soonX[o]! + (soonX[o + 1]! - soonX[o]!) * (u - f) - x[b]!;
-          jz += soonZ[o]! + (soonZ[o + 1]! - soonZ[o]!) * (u - f) - z[b]!;
-          moves = 1;
-        } else if (speed[j]! > 0.1) {
-          jx += vx[j]! * Math.min(t, 2.5);
-          jz += vz[j]! * Math.min(t, 2.5);
-          moves = 1;
+          const o = by * SPANS + f;
+          ox += soonX[o]! + (soonX[o + 1]! - soonX[o]!) * (u - f) - x[by]!;
+          oz += soonZ[o]! + (soonZ[o + 1]! - soonZ[o]!) * (u - f) - z[by]!;
+        } else if (by === -2) {
+          ox += vx[j]! * v;
+          oz += vz[j]! * v;
         }
-        // What they push reaches out before them.
-        const nose = nose_[j]! / 2;
-        const [ox, oz] = [jx + Math.sin(yaw[j]!) * nose - bx[p]! , jz + Math.cos(yaw[j]!) * nose - bz[p]!];
-        // Whoever is closer already may stay that close.
-        const near = Math.max(K.min!, Math.min((half[i]! + half[j]!) * squeeze, Math.hypot(x[j]! - x[i]!, z[j]! - z[i]!) - 0.04));
-        const tight = Math.max(K.min!, near - K.tight!);
-        const far = near + room[j]!;
-        const along = Math.max(0, Math.abs(ox * tx + oz * tz) - (moves ? 0.6 : 0.1) - nose - nose_[i]! / 2);
-        if (along > far) continue;
+        const both = half[i]! + half[j]!;
+        const along = Math.max(0, Math.abs(ox * tx + oz * tz) - (by === -1 ? 0.1 : 0.6) - (nose[j]! + nose[i]!) / 2);
         const across = oz * tx - ox * tz;
-        if (Math.abs(across) > MIDDLE * LINE + far + Math.max(wideL, wideR)) continue;
-        const sure = moves ? 1 / (1 + t * DOUBT) : 1;
-        const much = CLOSE * (room[j]! > 0.8 ? 2.5 : 1);
-        for (let c = 0; c < LINES; c++) {
+        const reach = both + room[j]!;
+        if (along > reach || Math.abs(across) > MIDDLE * LINE + reach + wide) continue;
+        // Whoever is closer already may stay that close.
+        const near = Math.max(NARROW, Math.min(both * squeeze, dist(x[j]! - px, z[j]! - pz) - 0.04));
+        const tight = Math.max(NARROW, near - BRUSH);
+        const far = near + room[j]!;
+        const sure = by === -1 ? 1 : 1 / (1 + t * DOUBT);
+        const much = room[j]! > 0.8 ? CLOSE * 2.5 : CLOSE;
+        const c0 = Math.max(0, Math.ceil((across - far - wideR) / LINE) + MIDDLE);
+        const c1 = Math.min(LINES - 1, Math.floor((across + far + wideL) / LINE) + MIDDLE);
+        for (let c = c0; c <= c1; c++) {
           const y = (c - MIDDLE) * LINE;
           const d0 = across < y - wideL ? y - wideL - across : across > y + wideR ? across - y - wideR : 0;
-          if (d0 > far) continue;
           const d = along ? Math.sqrt(d0 * d0 + along * along) : d0;
           if (d < tight) {
             cost[row + c]! += (TOUCHES + (tight - d) * 6) * sure;
-            whose[row + c] = j;
-          } else if (d < near) cost[row + c]! += (much + (4 * (near - d)) / K.tight!) * sure;
+            whose[row + c] = q;
+          } else if (d < near) cost[row + c]! += (much + (4 * (near - d)) / BRUSH) * sure;
           else if (d < far) cost[row + c]! += much * ((far - d) / (far - near)) ** 2 * sure;
         }
       }
@@ -536,23 +566,31 @@ export class Strides {
       const off = ((j - MIDDLE) * LINE - now) / LINE;
       sums[j] = cost[j]! + BENDS * off * off * (STATION / lead0) + (Math.abs(off) * LINE > lead0 + 0.25 ? 60 * Math.abs(off) : 0);
     }
-    for (let a = 1; a < n; a++)
+    for (let a = 1; a < n; a++) {
+      const row = a * LINES;
       for (let j = 0; j < LINES; j++) {
         let least = Infinity;
         let best = j;
-        for (let c = Math.max(0, j - SLANT); c <= Math.min(LINES - 1, j + SLANT); c++) {
-          const v = sums[(a - 1) * LINES + c]! + BENDS * (j - c) * (j - c);
-          if (v < least) [least, best] = [v, c];
+        const c1 = Math.min(LINES - 1, j + SLANT);
+        for (let c = Math.max(0, j - SLANT); c <= c1; c++) {
+          const v = sums[row - LINES + c]! + BENDS * (j - c) * (j - c);
+          if (v < least) {
+            least = v;
+            best = c;
+          }
         }
-        sums[a * LINES + j] = least + cost[a * LINES + j]!;
-        prior[a * LINES + j] = best;
+        sums[row + j] = least + cost[row + j]!;
+        prior[row + j] = best;
       }
+    }
     let j = 0;
-    for (let c = 1; c < LINES; c++) if (sums[(n - 1) * LINES + c]! < sums[(n - 1) * LINES + j]!) j = c;
-    let [block, who] = [-1, -1];
+    const end = (n - 1) * LINES;
+    for (let c = 1; c < LINES; c++) if (sums[end + c]! < sums[end + j]!) j = c;
     for (let a = n - 1; a >= 0; a--) {
       lines[a + 1] = (j - MIDDLE) * LINE;
-      if (whose[a * LINES + j]! >= 0 && cost[a * LINES + j]! >= TOUCHES * 0.5) [block, who] = [a, whose[a * LINES + j]!];
+      const q = whose[a * LINES + j]!;
+      // Whoever moves will have gone by then.
+      if (q >= 0 && metBy[q] === -1) shut[i] = (from + a - done[i]!) * STATION;
       if (a) j = prior[a * LINES + j]!;
     }
     lines[0] = now;
@@ -564,60 +602,56 @@ export class Strides {
     }
     const dawn = i * KEPT + ((from - 1) & MASK);
     side[dawn] = side[dawn]! + (now - side[dawn]!) * HEEDS;
-    if (K.slow && block >= 0) {
-      const d = (from + block - done[i]!) * STATION;
-      const t = d / STATION / rate;
-      const on = vx[who]! * tx0 + vz[who]! * tz0;
-      const [ox, oz] = [x[who]! - x[i]!, z[who]! - z[i]!];
-      const gap = ox * tx0 + oz * tz0;
-      // Up to whoever stands, behind whoever goes the same way, and after whoever crosses.
-      this.slow[i] = speed[who]! < 0.15 && mode[who] !== Step.walk ? Math.sqrt(2 * 0.8 * Math.max(0, d - K.stat!)) : on > 0.2 && gap > 0 ? Math.max(0, on + (gap - 0.9) * 0.8) : gap > 0 && ox * ox + oz * oz < 0.6 ? K.creep! / 2 : Math.max(K.creep!, (d - 0.6) / (t + 0.8));
-    }
     // Where they will be.
-    const v = Math.min(pace, this.slow[i]!) / STATION;
+    const v = mode[i] === Step.wait ? 0 : pace / STATION;
     for (let k = 0; k < SPANS; k++) {
-      this.locate(i, mode[i] === Step.wait ? done[i]! : done[i]! + v * k * GAP);
+      this.locate(i, done[i]! + v * k * GAP);
       soonX[i * SPANS + k] = at.x - at.tz * at.side;
       soonZ[i * SPANS + k] = at.z + at.tx * at.side;
     }
     told[i] = count;
   }
 
-  /** What somebody would do now if nobody were too close. */
+  /** What somebody would do now if nobody were before them. */
   private pursue(i: number): void {
-    const { x, z, done, last, at, speed, jam, tries } = this;
-    const pace = this.pace[i]! * this.haste;
+    const { x, z, yaw, done, last, at, speed, jam, tries, cx, cz } = this;
     this.advance(i);
     if (this.ends[i] && last[i]! - done[i]! < 3) {
       const p = i * KEPT + (last[i]! & MASK);
-      const left = Math.hypot(this.bx[p]! - x[i]!, this.bz[p]! - z[i]!);
       // The last place may be where nobody walks: in a door, by a wall.
-      if (left < LAST || last[i]! - done[i]! < 1) {
+      if (dist(this.bx[p]! - x[i]!, this.bz[p]! - z[i]!) < LAST || last[i]! - done[i]! < 1) {
         this.reach(i, this.bx[p]!, this.bz[p]!, this.face[i]!);
         return;
       }
     }
+    if (tries[i] && done[i]! > this.tried[i]! + FURTHER) tries[i] = 0;
+    // Held up for a while: they wait, and look for another way.
+    if (speed[i]! < 0.05 && jam[i]! > HELD) {
+      if (!tries[i]!) this.tried[i] = done[i]!;
+      this.wait(i);
+      return;
+    }
+    const pace = this.pace[i]! * this.haste;
     this.locate(i, done[i]! + (0.75 + 0.55 * speed[i]!) / STATION);
-    const [dx, dz] = [at.x - at.tz * at.side - x[i]!, at.z + at.tx * at.side - z[i]!];
-    const l = Math.hypot(dx, dz) || 1;
+    const dx = at.x - at.tz * at.side - x[i]!;
+    const dz = at.z + at.tx * at.side - z[i]!;
+    const l = dist(dx, dz) || 1;
+    // Where nothing more is laid out they stand.
     const left = (last[i]! - done[i]!) * STATION;
-    const want = Math.min(pace, this.slow[i]!, Math.sqrt(2 * STOPS * Math.max(0, left - 0.1)));
+    const want = left > 0.3 ? pace : 0;
     this.wx[i] = (dx / l) * pace;
     this.wz[i] = (dz / l) * pace;
-    this.cx[i] = (dx / l) * want;
-    this.cz[i] = (dz / l) * want;
-    if (tries[i] && done[i]! > this.tried[i]! + FURTHER) tries[i] = 0;
-    jam[i] = speed[i]! < JAMMED ? jam[i]! + TICK : Math.max(0, jam[i]! - TICK * 2);
-    if (jam[i]! < K.jam! || !K.wait) return;
-    jam[i] = 0;
-    tries[i]!++;
-    this.tried[i] = done[i]!;
-    this.wait(i);
+    cx[i] = (dx / l) * want;
+    cz[i] = (dz / l) * want;
+    if (speed[i]! < 0.05 && Math.abs(wrap(Math.atan2(dx, dz) - yaw[i]!)) > FACES) this.off(i, Math.atan2(dx, dz), Step.walk);
   }
 
   private wait(i: number): void {
     this.mode[i] = Step.wait;
-    this.until[i] = (this.count + (WAITS[0] + ((i * 0.618 + this.count * 0.37) % 1) * (WAITS[1] - WAITS[0])) / TICK) | 0;
+    this.jam[i] = 0;
+    // Free as it looked, they do not get on.
+    if (++this.tries[i]! > ENOUGH + 1) this.stuck[i] = 1;
+    this.until[i] = this.count + (WAITS[0] + ((i * 0.618 + this.count * 0.37) % 1) * (WAITS[1] - WAITS[0])) / TICK;
   }
 
   /** How far along their way somebody is. */
@@ -650,68 +684,112 @@ export class Strides {
     const { at, x, z, cx, cz, speed, mode } = this;
     const g = this.lead[i]!;
     this.slot(i, TICK);
-    const [ex, ez] = [at.x - x[i]!, at.z - z[i]!];
-    const gone = (this.gone[i] = Math.hypot(ex, ez));
+    const ex = at.x - x[i]!;
+    const ez = at.z - z[i]!;
+    const gone = (this.gone[i] = dist(ex, ez));
     const v = mode[g] === Step.walk ? speed[g]! : 0;
     const k = gone > 0.12 || v > 0.2 ? 1.6 : 0;
-    let [dx, dz] = [at.tx * v + ex * k, at.tz * v + ez * k];
-    const l = Math.hypot(dx, dz);
+    let dx = at.tx * v + ex * k;
+    let dz = at.tz * v + ez * k;
+    const l = dist(dx, dz);
     const most = this.pace[i]! * this.haste * 1.35;
-    if (l > most) [dx, dz] = [(dx * most) / l, (dz * most) / l];
-    if (l < 0.15 || (v < 0.2 && gone < CLUSTER)) dx = dz = 0;
-    [cx[i], cz[i], this.wx[i], this.wz[i]] = [dx, dz, dx, dz];
-    if (l > 0.3) this.off(i, Math.atan2(dx, dz), Step.follow);
+    if (v < 0.2 && gone < CLUSTER) dx = dz = 0;
+    else if (l > most) {
+      dx *= most / l;
+      dz *= most / l;
+    }
+    cx[i] = this.wx[i] = dx;
+    cz[i] = this.wz[i] = dz;
+    if (l > CRAWL && (dx || dz)) this.off(i, Math.atan2(dx, dz), Step.follow);
+  }
+
+  /** Who is close to somebody facing (sin, cos): `free`, `lean` and `push` tell. */
+  private feel(i: number, sin: number, cos: number): void {
+    const { x, z, vx, vz, half, lead, head, next, speed } = this;
+    const ax = x[i]!;
+    const az = z[i]!;
+    const own = lead[i]! >= 0 ? lead[i]! : i;
+    const a0 = square(ax - NIGH);
+    const a1 = square(ax + NIGH);
+    const b1 = square(az + NIGH);
+    let free = Infinity;
+    let lean = 0;
+    let px = 0;
+    let pz = 0;
+    for (let b = square(az - NIGH); b <= b1; b++)
+      for (let a = a0; a <= a1; a++)
+        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) {
+          const ox = x[j]! - ax;
+          const oz = z[j]! - az;
+          const d2 = ox * ox + oz * oz;
+          if (j === i || d2 > NIGH * NIGH) continue;
+          const friends = (lead[j]! >= 0 ? lead[j]! : j) === own;
+          const least = half[i]! + half[j]! - (friends ? FRIENDS : TURN_IN);
+          const on = ox * sin + oz * cos;
+          const aside = oz * sin - ox * cos;
+          const beside = Math.abs(aside);
+          if (on > 0 && beside < least * 0.95) free = Math.min(free, Math.max(0, on - Math.sqrt(least * least - beside * beside)) / HEADWAY + vx[j]! * sin + vz[j]! * cos);
+          if (d2 > (least + SHY) * (least + SHY)) continue;
+          const d = Math.sqrt(d2) + 1e-3;
+          if (d < least) {
+            // Whoever stands stays where they are.
+            const share = speed[j]! > 0.05 ? 0.5 : 1;
+            px -= (ox / d) * (least - d) * share;
+            pz -= (oz / d) * (least - d) * share;
+          }
+          if (!friends && on > -0.1) lean -= Math.sign(aside) * Math.min(1, (least + SHY - d) / SHY);
+        }
+    this.free = Math.max(0, free);
+    this.lean = Math.max(-1, Math.min(1, lean));
+    this.pushX = px;
+    this.pushZ = pz;
   }
 
   /** A step of somebody who walks: where they want to go, clear of whoever is close, as their legs allow. */
   private move(i: number): void {
-    const { x, z, yaw, vx, vz, cx, cz, speed, spin, drift, lead, half, head, next, out, mesh } = this;
-    const [ax, az] = [x[i]!, z[i]!];
-    const [gx, gz] = [cx[i]!, cz[i]!];
+    const { x, z, yaw, vx, vz, cx, cz, speed, spin, drift, lead, out, mesh, jam } = this;
+    const ax = x[i]!;
+    const az = z[i]!;
+    const gx = cx[i]!;
+    const gz = cz[i]!;
     const v = speed[i]!;
     const g = lead[i]!;
-    const aim = g >= 0 && this.gone[i]! < 0.45 && speed[g]! > 0.3 ? yaw[g]! : gx * gx + gz * gz > 0.0225 ? Math.atan2(gx, gz) : yaw[i]!;
+    const wants = gx * gx + gz * gz > CRAWL * CRAWL;
+    const aim = g >= 0 && this.gone[i]! < 0.45 && speed[g]! > CRAWL ? yaw[g]! : wants ? Math.atan2(gx, gz) : yaw[i]!;
     const most = v > WALKS ? TURNS[0] : TURNS[1] - (v / WALKS) * (TURNS[1] - TURNS[0]);
     const to = Math.max(-most, Math.min(most, wrap(aim - yaw[i]!) * 3));
     spin[i] = spin[i]! + Math.max(-EASES * TICK, Math.min(EASES * TICK, to - spin[i]!));
     yaw[i] = wrap(yaw[i]! + spin[i]! * TICK);
-    const [sin, cos] = [Math.sin(yaw[i]!), Math.cos(yaw[i]!)];
-    // Leans away from whoever is beside or before them, and is pushed out of whoever is too close.
-    let [lean, px, pz] = [0, 0, 0];
-    const [a0, a1, b0, b1] = [square(ax - NIGH), square(ax + NIGH), square(az - NIGH), square(az + NIGH)];
-    for (let b = b0; b <= b1; b++)
-      for (let a = a0; a <= a1; a++)
-        for (let j = head[b * SIDE + a]!; j >= 0; j = next[j]!) {
-          const [ox, oz] = [x[j]! - ax, z[j]! - az];
-          const d2 = ox * ox + oz * oz;
-          const least = half[i]! + half[j]! - TURN_IN;
-          if (j === i || d2 > (least + K.shy!) ** 2) continue;
-          const d = Math.sqrt(d2) + 1e-3;
-          if (d < least) {
-            px -= (ox / d) * (least - d);
-            pz -= (oz / d) * (least - d);
-          }
-          if ((lead[j]! >= 0 ? lead[j]! : j) === (g >= 0 ? g : i) || ox * sin + oz * cos < -0.1) continue;
-          lean -= Math.sign(oz * sin - ox * cos) * Math.min(1, (least + K.shy! - d) / K.shy!);
-        }
-    const on = Math.max(0, gx * sin + gz * cos);
-    const fast = v + Math.max(-(on < v - 0.4 ? HARD : EASY) * TICK, Math.min(EASY * TICK, on - v));
-    const aside = gz * sin - gx * cos + Math.max(-1, Math.min(1, lean)) * K.leans!;
+    const sin = Math.sin(yaw[i]!);
+    const cos = Math.cos(yaw[i]!);
+    this.feel(i, sin, cos);
+    // Nobody creeps: they walk or stand.
+    let on = Math.min(gx * sin + gz * cos, this.free);
+    if (on < (v > 0.1 ? CRAWL : OFFSET)) on = 0;
+    const fast = Math.max(0, v + Math.max(-(on < v - 0.4 ? HARD : EASY) * TICK, Math.min(EASY * TICK, on - v)));
+    jam[i] = wants && !on && fast < 0.05 ? jam[i]! + TICK : 0;
+    const aside = gz * sin - gx * cos + this.lean * LEANS;
     drift[i] = drift[i]! + (Math.max(-SIDLES * fast, Math.min(SIDLES * fast, aside)) - drift[i]!) * 0.3;
-    const push = Math.sqrt(px * px + pz * pz) * K.gives!;
-    const k = push ? K.gives! * Math.min(1, (PUSHED * TICK) / push) : 0;
-    let [tx, tz] = [ax + (sin * fast - cos * drift[i]!) * TICK + px * k, az + (cos * fast + sin * drift[i]!) * TICK + pz * k];
+    const push = dist(this.pushX, this.pushZ);
+    const k = fast && push ? Math.min(1, (PARTS * TICK) / push) : 0;
+    let tx = ax + (sin * fast - cos * drift[i]!) * TICK + this.pushX * k;
+    let tz = az + (cos * fast + sin * drift[i]!) * TICK + this.pushZ * k;
     // Along walls and what stands there. Whoever comes from outside finds in.
     if (mesh.near(tx, tz, OUTSIDE)) {
       const { at } = mesh;
-      const d = Math.sqrt((at.x - tx) ** 2 + (at.z - tz) ** 2);
-      const free = Math.min(d, Math.max(0, out[i]! - PUSHED * TICK));
-      if (d > 1e-4) [tx, tz] = [tx + (at.x - tx) * (1 - free / d), tz + (at.z - tz) * (1 - free / d)];
+      const d = dist(at.x - tx, at.z - tz);
+      const free = Math.min(d, Math.max(0, out[i]! - BACK_IN * TICK));
+      if (d > 1e-4) {
+        tx += (at.x - tx) * (1 - free / d);
+        tz += (at.z - tz) * (1 - free / d);
+      }
       out[i] = free;
     }
-    [vx[i], vz[i]] = [(tx - ax) / TICK, (tz - az) / TICK];
-    speed[i] = Math.min(fast, Math.sqrt(vx[i]! ** 2 + vz[i]! ** 2) + 0.1);
-    [x[i], z[i]] = [tx, tz];
+    vx[i] = (tx - ax) / TICK;
+    vz[i] = (tz - az) / TICK;
+    speed[i] = Math.min(fast, dist(vx[i]!, vz[i]!) + 0.1);
+    x[i] = tx;
+    z[i] = tz;
     this.left[i] = -1;
   }
 
@@ -722,9 +800,13 @@ export class Strides {
     if (m === Step.other) return;
     if (m === Step.reach) {
       const [dx, dz] = [markX[i]! - x[i]!, markZ[i]! - z[i]!];
-      const d = Math.hypot(dx, dz);
-      const most = this.sidles[i] ? 0.6 : this.pace[i]!;
-      const v = Math.min(speed[i]! + EASY * h, most, Math.sqrt(2 * STOPS * d));
+      const d = dist(dx, dz) || 1e-3;
+      this.feel(i, dx / d, dz / d);
+      let v = Math.min(speed[i]! + EASY * h, this.sidles[i] ? 0.6 : this.pace[i]!, Math.sqrt(2 * STOPS * d));
+      // Somebody has the place.
+      if (this.near[i] && this.free < Math.min(v, CRAWL)) v = 0;
+      this.jam[i] = v ? 0 : this.jam[i]! + h;
+      if (this.jam[i]! > WAITS[1]) this.stuck[i] = 1;
       left[i] = d;
       if (d < 0.015 || v * h >= d) {
         [x[i], z[i]] = [markX[i]!, markZ[i]!];
@@ -763,10 +845,9 @@ export class Strides {
     x[i] = x[i]! + vx[i]! * h;
     z[i] = z[i]! + vz[i]! * h;
     if (m !== Step.wait || this.count < until[i]!) return;
-    if (this.slow[i]! > 0.6) return this.off(i, yaw[i]!, Step.walk);
-    if (this.tries[i]! >= ENOUGH) this.stuck[i] = 1;
-    this.tries[i]!++;
-    this.wait(i);
+    if (this.shut[i]! > 1) mode[i] = Step.walk;
+    else if (this.tries[i]! >= ENOUGH) this.stuck[i] = 1;
+    else this.wait(i);
   }
 
   /** A longer step along the way of somebody at a distance. */
