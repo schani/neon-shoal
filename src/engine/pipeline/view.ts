@@ -1,5 +1,6 @@
 import { Matrix4, type PerspectiveCamera, Vector2, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
 import { haltonSequence } from 'three/addons/math/Halton.js';
+import { G } from '../globals';
 import { type N, u } from '../nodes';
 import { vec2, vec4 } from './tsl';
 
@@ -106,6 +107,7 @@ export class ViewTracker {
     V.invViewProj.value.copy(V.viewProj.value).invert();
     V.size.value.set(width, height);
     V.outSize.value.set(outWidth, outHeight);
+    G.fine.value = width / outWidth;
     V.near.value = camera.near;
     V.far.value = camera.far;
   }

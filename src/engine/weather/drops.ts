@@ -2,6 +2,7 @@ import { CustomBlending, DoubleSide, Mesh, NodeMaterial, OneFactor, PlaneGeometr
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, If, instanceIndex, max, mix, screenSize, smoothstep, uniform, uv, varying, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
+import { LAYER_FLEETING } from '../layers';
 import type { N } from '../nodes';
 import { hash33 } from '../sky/noise';
 
@@ -53,6 +54,7 @@ export function swarm(m: NodeMaterial, count: number): Mesh & { count: number } 
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 40;
+  mesh.layers.set(LAYER_FLEETING);
   mesh.name = m.name;
   return mesh;
 }
@@ -171,8 +173,5 @@ export const crownShape = ({ info, seed }: Crown): N => {
   return sum.mul(smoothstep(LASTS, LASTS * 0.75, t));
 };
 
-/** What a quad adds to the picture, and how much of the pixel is water. Above 1 it shows at once, however short it lasts. */
-export const shine = (light: N, share: () => N): N => F(() => {
-  const s: N = share().toVar();
-  return vec4(light.mul(s), s.mul(8).min(2));
-})();
+/** What a quad adds to the picture, given the share of the pixel that is water. */
+export const shine = (light: N, share: () => N): N => F(() => vec4(light.mul(share()), 0))();
