@@ -29,6 +29,9 @@ interface Person {
   lane: number;
   /** Seconds on their way without getting on; below 0, for how long they squeeze through. */
   stuck: number;
+  /** Where they last got on. */
+  gotX: number;
+  gotZ: number;
   node: NodeId;
   /** Surface being walked to, or -1. */
   next: NodeId;
@@ -246,9 +249,8 @@ export class People implements Streets {
 
   /** What the crowd has to walk around. */
   private solids(): { x: number; z: number; r: number }[] {
-    const { spots, places, ponds } = this.world;
-    const out = this.engine.props.footprints(DECK_Y);
-    for (const s of spots) if (s.kind === 'stall') out.push({ x: s.x + Math.sin(s.yaw) * 0.6, z: s.z + Math.cos(s.yaw) * 0.6, r: 1.1 });
+    const { solids, places, ponds } = this.world;
+    const out = solids.map(({ x, z, size: r }) => ({ x, z, r }));
     for (const a of ponds) if (Math.abs(a.y - DECK_Y) < 1) out.push({ x: a.x, z: a.z, r: a.radius * 1.22 });
     for (const a of places) if (a.kind === 'stand') for (const t of [-1.4, 0, 1.4]) out.push({ x: a.x + Math.sin(a.yaw) * t, z: a.z + Math.cos(a.yaw) * t, r: 1 });
     return out;
@@ -381,6 +383,8 @@ export class People implements Streets {
       home: -1,
       greeted: 0,
       stuck: 0,
+      gotX: c.x,
+      gotZ: c.z,
       settled: false,
       rainy: G.rain.value > 0.1,
       relief: 0,
@@ -572,7 +576,8 @@ export class People implements Streets {
     p.next = nav.links[p.node * 4 + edge]!;
     p.tx = verts[a]! + (verts[b]! - verts[a]!) * t;
     p.tz = verts[a + 1]! + (verts[b + 1]! - verts[a + 1]!) * t;
-    [p.tx, p.tz] = this.world.shore(p.tx, levelTop(nodeLevel(p.node)), p.tz) ?? [p.tx, p.tz];
+    const y = levelTop(nodeLevel(p.node));
+    [p.tx, p.tz] = this.world.shore(p.tx, y, p.tz) ?? this.vacant(p.tx, y, p.tz) ?? [p.tx, p.tz];
   }
 
   /** Rough distance between surfaces in cells. */
@@ -659,9 +664,16 @@ export class People implements Streets {
     this.stroll(p);
   }
 
-  /** Neither in a wall nor in the water, nor on somebody's feet. */
+  /** Neither in a wall nor in the water, nor in what stands there, nor on somebody's feet. */
   private footing(x: number, y: number, z: number): boolean {
-    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !this.trodden(x, y, z);
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !this.trodden(x, y, z) && !this.vacant(x, y, z);
+  }
+
+  /** Where there is room for somebody who would walk into what stands in a street, null for everyone else. */
+  private vacant(x: number, y: number, z: number): [number, number] | null {
+    const footway = Math.abs(y - DECK_Y) < 1 ? this.street?.footway : undefined;
+    const place = footway?.from(x, z) ?? -1;
+    return place < 0 ? null : [footway!.x(place), footway!.z(place)];
   }
 
   private trodden(x: number, y: number, z: number): boolean {
@@ -804,13 +816,12 @@ export class People implements Streets {
 
     if (p.way.length) return this.follow(p, dt);
     if (p.lead) this.accompany(p);
-    const [x0, z0] = [p.x, p.z];
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
     let dz = p.tz - p.z;
     let left = Math.sqrt(dx * dx + dz * dz);
     const walking = p.doing === 'walk';
-    if (walking && !p.lead && left < 0.45) {
+    if (walking && !p.lead && (left < 0.45 || (left < 2 && p.next >= 0 && this.world.nodeAt(p.x, p.y, p.z) === p.next))) {
       this.arrive(p);
       dx = p.tx - p.x;
       dz = p.tz - p.z;
@@ -823,6 +834,17 @@ export class People implements Streets {
     if (p.actor && !p.actor.happy) want *= 0.8;
     let heading = settled || left < 1e-3 ? p.yaw : facing(dx, dz);
     if (settled && !Number.isNaN(p.face)) heading = p.face;
+    // Things in the way.
+    let [wayX, wayZ] = [0, 0];
+    const street = walking && Math.abs(p.y - DECK_Y) < 1 ? this.street : null;
+    const s = street?.at(this.world.town, p.x, p.z) ?? -1;
+    if (street && s >= 0) {
+      street.pass(s, p.x, p.z, dx / (left + 1e-3), dz / (left + 1e-3), p.pace);
+      [wayX, wayZ] = [street.way.x, street.way.z];
+      const { next } = p.lead ?? p;
+      const side = (wayX || wayZ) && next >= 0 ? [0, 1, 2, 3].find((k) => street.link[s * 4 + k] === street.of[nodeCell(next)]) : undefined;
+      if (side !== undefined && street.footway.round(s * 4 + side, p.x, p.z)) heading = facing(street.footway.to.x, street.footway.to.z);
+    }
     if (settled && p.mate) heading = facing(p.mate.x - p.x, p.mate.z - p.z);
 
     let lookYaw = 0;
@@ -898,22 +920,26 @@ export class People implements Streets {
     }
 
     if (walking) {
-      // Around the stalls, not through them.
-      for (const s of this.world.spotsAt.get(p.node) ?? []) {
-        if (s.kind !== 'stall') continue;
-        const ox = p.x - s.x - Math.sin(s.yaw) * 0.6;
-        const oz = p.z - s.z - Math.cos(s.yaw) * 0.6;
-        const od = Math.sqrt(ox * ox + oz * oz);
-        if (od > 1.7 || od < 1e-3) continue;
-        const k = ((1.7 - od) * 2.5 * dt * room) / od;
-        p.x += (ox - oz * 0.4) * k;
-        p.z += (oz + ox * 0.4) * k;
+      if (s >= 0) {
+        p.x += wayX * dt * room;
+        p.z += wayZ * dt * room;
+      } else {
+        const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
+        // Whoever comes straight at it goes round on the right.
+        const on = ax * Math.sin(p.yaw) + az * Math.cos(p.yaw) < -0.3 * Math.hypot(ax, az) ? 1 : 0;
+        p.x += (ax + az * on) * damp(dt, 5);
+        p.z += (az - ax * on) * damp(dt, 5);
       }
-      const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
-      // Whoever comes straight at it goes round on the right.
-      const on = ax * Math.sin(p.yaw) + az * Math.cos(p.yaw) < -0.3 * Math.hypot(ax, az) ? 1 : 0;
-      p.x += (ax + az * on) * damp(dt, 5);
-      p.z += (az - ax * on) * damp(dt, 5);
+    }
+
+    // Around what stands there, not through it, unless there is no other way.
+    const free = !stays(p) && p.stuck >= 0 && (walking || left > 1) ? this.vacant(p.x, p.y, p.z) : null;
+    if (free) {
+      const [ox, oz] = [free[0] - p.x, free[1] - p.z];
+      const far = Math.hypot(ox, oz) + 1e-3;
+      const k = this.street!.footway.out(far, dt * 1.5) / far;
+      p.x += ox * k;
+      p.z += oz * k;
     }
 
     // Jetties lie a little off deck height.
@@ -938,12 +964,17 @@ export class People implements Streets {
     // Some seats are in the water.
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
-    if (walking && !p.lead) {
-      p.stuck = p.stuck < 0 ? Math.min(0, p.stuck + dt) : Math.hypot(p.x - x0, p.z - z0) < 0.25 * p.speed * dt ? p.stuck + dt : 0;
+    if (walking) {
+      if (p.stuck < 0) p.stuck = Math.min(0, p.stuck + dt);
+      else if (Math.hypot(p.x - p.gotX, p.z - p.gotZ) > 0.3) Object.assign(p, { stuck: 0, gotX: p.x, gotZ: p.z });
+      else if (p.speed > 0.3) p.stuck += dt;
       if (p.stuck > PATIENCE) {
+        p.stuck = -SQUEEZE;
         // Something they cannot get round: on along the other side of the street.
-        Object.assign(p, { stuck: -SQUEEZE, lane: -p.lane });
-        this.stroll(p);
+        if (!p.lead) {
+          Object.assign(p, { lane: -p.lane, node: s < 0 ? p.node : street!.nodes[s] });
+          this.stroll(p);
+        }
       }
     }
     if (p.doing !== 'walk' && settled) {
@@ -1055,6 +1086,7 @@ export class People implements Streets {
     p.node = lead.node;
     p.tx = lead.x + Math.cos(lead.yaw) * side + Math.sin(lead.yaw) * 0.25;
     p.tz = lead.z - Math.sin(lead.yaw) * side + Math.cos(lead.yaw) * 0.25;
+    [p.tx, p.tz] = this.vacant(p.tx, p.y, p.tz) ?? [p.tx, p.tz];
     p.doing = lead.speed > 0.15 ? 'walk' : 'idle';
     p.timer = 1e6;
     p.face = facing(lead.x - p.x, lead.z - p.z);

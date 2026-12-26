@@ -1,5 +1,6 @@
 import type { AnchorKind, Anchor as StreetAnchor } from '../../engine';
 import { buildNav, DECK_Y, type Fields, type Formation, levelTop, type Nav, nodeCell, type NodeId, nodeId, nodeLevel, roomStyle, type Town } from '../../model';
+import type { Disc } from '../architecture/floor';
 import type { Ground } from '../architecture/streetPlan';
 import type { Anchor as PlaceAnchor } from '../formations/anchors';
 
@@ -12,6 +13,8 @@ export interface Surroundings {
   outlooks: readonly StreetAnchor[];
   /** Spots furnished by formations. */
   places: readonly PlaceAnchor[];
+  /** What stands in the streets. */
+  solids: readonly Disc[];
 }
 
 export type SpotKind = 'seat' | 'browse' | 'stall' | 'counter' | 'angler' | 'wait';
@@ -74,6 +77,7 @@ export class World {
   landings: StreetAnchor[] = [];
   places: readonly PlaceAnchor[] = [];
   ponds: readonly PlaceAnchor[] = [];
+  solids: readonly Disc[] = [];
   rooms = 0;
   /** Where the last edits were; empty when a whole town was loaded. */
   touched: { x: number; y: number; z: number }[] = [];
@@ -97,6 +101,7 @@ export class World {
     const furnished = new Set(formations.filter((f) => f.level > 0).flatMap((f) => f.cells.map((c) => nodeId(c, f.level))));
     this.roofs = nav.nodes.filter((n) => nodeLevel(n) > 0 && !furnished.has(n) && FLAT.has(roomStyle(town.rooms[n]!)));
     this.places = around?.places ?? [];
+    this.solids = around?.solids ?? [];
     this.ponds = this.places.filter((a) => a.kind === 'pool');
     this.heat = new Float32Array(town.rooms.length);
     if (around) for (const n of nav.nodes) this.heat[n] = around.fields.glow[n]!;

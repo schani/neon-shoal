@@ -1,7 +1,7 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import { DECK_Y, hash, type StyleId, WALL_INSET } from '../../../../model';
 import type { DeckCtx } from '../../context';
-import { area, type Footing, footingOf, type Lie } from '../../floor';
+import { area, discs, type Footing, footingOf, type Lie } from '../../floor';
 import { AISLE, LANE, type Rim } from '../../streetPlan';
 import { type Character, characterAt, stretchAt } from './character';
 import { clustersOf } from './clutter';
@@ -141,8 +141,18 @@ class Width {
   }
 }
 
-/** What stands on a street: rails and moorings at the water, lamps, and the things people leave there. */
+/** What stands on a street, and where that is. */
 export function furnish(w: MeshWriter, c: DeckCtx, p: Paving): void {
+  equip(w, c, p);
+  const blocks = w.anchors.filter((a) => a.kind === 'block');
+  const f = p.floor.standing;
+  const rest = f.filter((_, i) => !blocks.some((b) => Math.hypot(b.x - f[i & ~1]!, b.z - f[i | 1]!) < b.size + 0.1));
+  w.frame(0, DECK_Y, 0);
+  for (const { x, z, size } of discs(rest)) w.anchor('solid', x, 0, z, size);
+}
+
+/** Rails and moorings at the water, lamps, and the things people leave there. */
+function equip(w: MeshWriter, c: DeckCtx, p: Paving): void {
   for (let k = 0; k < 4; k++) if (c.edges[k] === 'open') quayside(w, c, k);
   for (const { kind, x, z, size } of w.anchors) if (kind === 'block') p.floor.add(area(x - size, z - size, x + size, z + size));
   posts(w, c, p);
@@ -356,7 +366,7 @@ function bollards(w: MeshWriter, c: DeckCtx, p: Paving, points: readonly Rim[], 
     const s = c.crnd(220 + i);
     if (!i || s < 0.1) return;
     const [x, z] = [a.x - a.ox * 0.3, a.z - a.oz * 0.3];
-    if (!p.floor.put(BOLLARD, { x, z, dx: 1, dz: 0 })) return;
+    if (!p.floor.put(BOLLARD, { x, z, dx: 1, dz: 0 }, true)) return;
     w.frame(x, DECK_Y + p.plan.walkway(x, z), z).rotate('z', s > 0.88 ? (s - 0.94) * 4 : 0).stream('detail').surface(mat, tint, { wear: 0.8 });
     w.anchor('block', 0, 0, 0, r).cylinder(0, 0, 0, h, r, r * 0.92, 9, 'none').cylinder(0, h, 0, h + r * 0.6, r * 0.92, r * 0.5, 9, 'top');
     if (band === 'lamp') {

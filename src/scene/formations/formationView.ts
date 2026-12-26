@@ -18,7 +18,8 @@ import {
   SUNK,
   type Vent,
 } from '../../engine';
-import { type Formation, type FormationKind, LEVELS, type Town } from '../../model';
+import { DECK_Y, type Formation, type FormationKind, LEVELS, type Town } from '../../model';
+import { type Disc, discs, trace } from '../architecture/floor';
 import type { Anchor } from './anchors';
 import { BUILDERS } from './builders';
 import { createLive, KoiPond, type Live } from './live';
@@ -45,6 +46,8 @@ interface Piece {
   emitters: Emitter[];
   vents: Vent[];
   spots: readonly Anchor[];
+  /** What of it stands in the street. */
+  solids: readonly Disc[];
   glows: readonly GlowPoint[];
   pools: readonly Pool[];
   lives: Live[];
@@ -65,6 +68,7 @@ interface Piece {
 interface Drawn {
   stage: Stage;
   drawing: Drawing;
+  solids: readonly Disc[];
 }
 
 /** A set-piece on the drawing board. What it follows stands until it is done. */
@@ -231,6 +235,11 @@ export class FormationView {
     return [...this.pieces.values()].flatMap((p) => p.spots);
   }
 
+  /** What stands in the streets. */
+  solids(): readonly Disc[] {
+    return [...this.pieces.values()].flatMap((p) => p.solids);
+  }
+
   /** Press the grass down around walkers: up to eleven points of x, y, z. */
   tread(points: ArrayLike<number>): void {
     for (let i = 1; i < Grass.feet; i++) {
@@ -303,10 +312,12 @@ export class FormationView {
     const steps = BUILDERS[f.kind](stage);
     if (steps) yield* steps;
     yield;
-    return { stage, drawing: w.finish() };
+    const drawing = w.finish();
+    yield;
+    return { stage, drawing, solids: f.level ? [] : discs(yield* trace(drawing, DECK_Y)) };
   }
 
-  private build(f: Formation, key: number, sight: Sight, { stage: s, drawing }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
+  private build(f: Formation, key: number, sight: Sight, { stage: s, drawing, solids }: Drawn, parent: Piece | undefined, quiet: boolean): Piece {
     const { chunks, emitters, anchors, props, lights } = drawing;
     const { parts, blocks } = this.claim(Math.ceil(s.beats.length / BLOCK));
     // Without free ids the piece still stands, it just does not pop.
@@ -339,6 +350,7 @@ export class FormationView {
       emitters,
       vents: anchors.filter((a): a is WriterAnchor & { kind: Vent['kind'] } => VENTS.has(a.kind)),
       spots: s.spots,
+      solids,
       glows: s.glows,
       pools: s.pools,
       lives,

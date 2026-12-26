@@ -25,6 +25,8 @@ const EACH = 96;
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
+/** Metres from whoever pushes a trolley to its middle. */
+const TROLLEY = 1;
 /** How far shoes reach before somebody who stands, metres. */
 const TOES = { m: 0.28, f: 0.2 } as const;
 /** Colours and kinds tried for a bag before it is left at home. */
@@ -271,8 +273,9 @@ export class Wardrobe implements Tailor {
     w.open[i] = brolly ? 1 : 0;
     const reads = (a: Gait['moving']): boolean => (a.right === Hold.phone || a.right === Hold.page || a.right === Hold.sticks) && !!holds;
     w.rapt[i] = (reads(w.gaits[i]!.moving) ? 1 : 0) + (reads(w.gaits[i]!.resting) ? 2 : 0);
-    const slow = going.right === Hold.bar ? 0.8 : 1;
-    throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18) * slow;
+    const pushes = going.right === Hold.bar;
+    throng.pace[i] = paceOf(clips[walk]!, body, look.size) * (0.94 + ((seed * 13) % 1) * 0.18) * (pushes ? 0.8 : 1);
+    throng.load[i] = pushes ? TROLLEY : 0;
     throng.cadence[i] = cadenceOf(clips[walk]!, body, look.size);
   }
 }

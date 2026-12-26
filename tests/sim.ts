@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { Matrix4, PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
-import type { Engine } from '../src/engine';
+import type { Drawing, Engine, PropRef } from '../src/engine';
 import { Walkers } from '../src/engine/actors/people/walkers';
 import { MeshWriter } from '../src/engine/geometry/meshWriter';
-import { computeFields, createGrid, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
+import { computeFields, createGrid, DECK_Y, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
+import type { Disc } from '../src/scene/architecture/floor';
 
 const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
 /** Takes every call and answers with itself. */
@@ -31,6 +32,7 @@ vi.resetModules();
 vi.doMock('../src/engine', async (actual) => ({ ...(await actual<object>()), Crowd, Beasts: mute, Moths: mute, Birds: mute, ContactShadows: mute }));
 
 const { Architecture } = await import('../src/scene/architecture/architecture');
+const { discs, footing } = await import('../src/scene/architecture/floor');
 const { BUILDERS } = await import('../src/scene/formations/builders');
 const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
@@ -69,6 +71,10 @@ export class Sim {
   readonly town = new Town(grid);
   readonly architecture;
   readonly life;
+  /** What stands there: geometry by room, props by group, and the set-pieces. */
+  readonly drawn = new Map<number, Drawing['chunks']>();
+  readonly placed = new Map<string, readonly PropRef[]>();
+  sets: Pick<Drawing, 'chunks' | 'props'>[] = [];
   private readonly writer = new MeshWriter();
 
   constructor(tier: number, demo?: Parameters<typeof demoTown>[1]) {
@@ -78,7 +84,7 @@ export class Sim {
     const nothing = () => {};
     const engine = {
       renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing }, stats: {},
-      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: nothing, footprints: () => [] }, geometry: { set: () => true },
+      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: { set: (id: number, chunks: Drawing['chunks'] | null) => (chunks ? this.drawn.set(id, chunks) : this.drawn.delete(id), true) },
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);
@@ -110,15 +116,19 @@ export class Sim {
     architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
+    const solids: Disc[] = [];
+    this.sets = [];
     const places = found.flatMap((f) => {
       const stage = new Stage(town, writer, f, sharing);
       stage.beat(0, f.x, f.y, f.z);
       const steps = BUILDERS[f.kind](stage);
       while (steps && !steps.next().done);
-      writer.finish();
+      const drawing = writer.finish();
+      this.sets.push(drawing);
+      if (!f.level) solids.push(...discs(footing(drawing, DECK_Y)));
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places, solids: [...architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...solids] });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {
