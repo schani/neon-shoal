@@ -1,5 +1,5 @@
 import { NodeMaterial, type StorageTexture, type Texture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, dot, exp, float, Fn, If, mix, mrt, normalGeometry, output, positionGeometry, positionWorld, property, reflect, screenSize, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, Fn, If, mix, mrt, normalGeometry, output, positionGeometry, positionWorld, property, reflect, screenSize, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import { skyIrradiance } from '../gi/skylight';
 import { G } from '../globals';
@@ -8,16 +8,20 @@ import type { Clouds } from '../sky/clouds';
 import { hash21, hash33, tile } from '../sky/noise';
 import { skyRadiance } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
-import { REACH, Skin, TALLEST } from './kit';
+import { HIGHEST, REACH, Skin, TALLEST } from './kit';
 import { NAMES } from './names';
 
 const F = Fn as N;
 /** Metres along a ray to the sun at which the map of heights is asked. */
 const STEPS = [5, 12, 23, 40, 66, 105, 165] as const;
-/** Haze between here and there on top of the frame's own, per metre: nothing over there may compete with the town. */
-const VEIL = 0.0007;
+/** Haze on top of the frame's own, per metre beyond the ships at anchor: ship, quay and city stand apart, and nothing competes with the town. */
+const VEIL = 0.0035;
+const CLEAR = 300;
+/** Where the light of the city itself comes from once the sky is dark. */
+const DOWNTOWN = vec2(-0.86, 0.51);
 
-/** Metres over which smog takes two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+/** Metres over which mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+const MIST = 950;
 const SMOG = 380;
 /** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
 const debt: N = property('vec3', 'farShoreDebt');
@@ -29,7 +33,7 @@ const is = (skin: N, ...any: Skin[]): N => any.map((k) => skin.equal(k)).reduce(
 const inside = (x: N, half: N | number, soft: N): N => smoothstep(soft.add(half), float(half).sub(soft), x);
 
 /** Everything on the far shore: storeys, windows, steel, roads and lamps drawn on plain bodies. */
-export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, heights: Texture, names: Texture, away: N): NodeMaterial {
+export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, heights: Texture, pools: Texture, names: Texture, away: N): NodeMaterial {
   const m = new NodeMaterial();
   m.name = 'far shore';
   m.lights = false;
@@ -46,7 +50,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
   m.positionNode = F(() => {
     const p: N = positionGeometry.toVar();
     If(skinV.equal(Skin.lamp), () => {
-      p.addAssign(normalGeometry.mul(lampSize.sub(own.z).mul(Math.sqrt(3) / 2)));
+      const row = (i: 'x' | 'y' | 'z'): N => vec3(...[0, 1, 2].map((c) => (cameraViewMatrix as N).element(c)[i]));
+      p.addAssign(row('x').mul(normalGeometry.x).add(row('y').mul(normalGeometry.y)).mul(lampSize.div(2)).add(row('z').mul(own.z)));
     });
     // Whatever would stand between the eye and the town goes under.
     const near: N = p.xz.dot(away.xy).toVar();
@@ -89,7 +94,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
 
     If(is(skin, Skin.lamp), () => {
       const beat: N = mix(float(1), smoothstep(0.2, 0.6, G.time.mul(id.z.mul(5)).add(seed.mul(9)).add(P.x).sin()), flag(id.z.greaterThan(0.01)));
-      glow.assign(tint.mul(seed.div(255)).mul(share).mul(beat).mul(40));
+      glow.assign(tint.mul(seed.div(255)).mul(share).mul(beat).mul(smoothstep(1, 0.3, at.length()).mul(0.9).add(0.1)).mul(70));
       albedo.assign(vec3(0.1));
     })
       .ElseIf(is(skin, Skin.flats, Skin.offices, Skin.glass, Skin.piers).and(top.not()), () => {
@@ -147,7 +152,7 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
           // Blocks reached by open galleries show a lamp on every floor.
           const gallery: N = flag(flats.and(use.z.greaterThan(0.62))).mul(inside(f.y.sub(0.36).abs(), 0.05, s.y)).mul(inside(f.x.abs(), 0.3, s.x)).mul(flag(bay.greaterThan(0.45)));
           // Ceilings are brighter than floors.
-          const room: N = f.y.mul(0.9).add(0.95);
+          const room: N = mix(float(0.3), float(1.5), smoothstep(-0.25, 0.4, f.y)).mul(flats.select(float(1), smoothstep(-0.25, 0.05, f.y).mul(0.85).add(0.15))).mul(own2.z.mul(0.9).add(0.45));
           const shops: N = flag(c.y.lessThan(1)).mul(flag(hash21(vec2(c.x.div(2).floor(), name)).lessThan(0.4)));
           glow.addAssign(tone.mul(mix(open.mul(on).mul(room), busy.mul(mean).mul(0.2), blurred)).add(vec3(0.72, 0.95, 0.86).mul(gallery).mul(0.3)).add(vec3(1, 0.66, 0.36).mul(shops).mul(open.max(0.3)).mul(0.7)).mul(rail.mul(-0.6).add(1)));
         });
@@ -163,13 +168,77 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
         glow.addAssign(vec3(1, 0.78, 0.5).mul(strip.mul(0.28).add(gate.mul(0.3))).mul(flag(hash21(vec2(c.x.floor().div(3).floor(), name)).lessThan(0.6))));
       })
       .ElseIf(is(skin, Skin.boxes), () => {
-        const c: N = vec2(at.x.div(top.select(float(12.4), wall.x.greaterThan(8).select(float(6.1), float(2.45)))), at.y.div(top.select(float(2.45), float(2.6)))).toVar();
-        // Boxes of one line stand together, more or less.
-        const stray: N = hash21(c.floor().add(vec2(name, seed))).toVar();
-        const r: N = stray.lessThan(0.4).select(stray.mul(2.5), hash21(vec2(c.x.div(3).floor().add(name), seed))).toVar();
-        const one: N = r.lessThan(0.3).select(vec3(0.17, 0.034, 0.026), r.lessThan(0.55).select(vec3(0.035, 0.075, 0.14), r.lessThan(0.72).select(vec3(0.055, 0.105, 0.085), r.lessThan(0.84).select(vec3(0.27, 0.26, 0.24), vec3(0.26, 0.115, 0.035)))).mul(stray.mul(0.6).add(0.7)));
-        const seam: N = c.fract().sub(0.5).abs();
-        albedo.assign(one.mul(inside(seam.x.max(seam.y), 0.47, soft.x.max(soft.y).mul(0.3)).mul(0.55).add(0.45)));
+        const long: N = wall.x.sub(12.2).abs().lessThan(0.1).toVar();
+        const tier: N = at.y.div(top.select(wall.y.div(wall.y.div(2.5).round().max(1)), float(2.6))).toVar();
+        // Some are one long box, some two short ones; the ends show their doors.
+        const wide: N = long.or(top).select(flag(hash21(vec2(tier.floor(), name)).lessThan(0.35)).mul(-6.1).add(12.2), wall.x.div(wall.x.div(2.5).round().max(1))).toVar();
+        const c: N = vec2(at.x.div(wide), tier).toVar();
+        const size: N = vec2(wide, 2.6).toVar();
+        const one: N = hash33(vec3(c.floor(), name)).toVar();
+        // A stack belongs to one line, more or less.
+        const line: N = one.x.lessThan(0.5).select(one.x.mul(2), hash21(vec2(name, 5))).toVar();
+        const paint: N = line.lessThan(0.27).select(vec3(0.125, 0.034, 0.026), line.lessThan(0.5).select(vec3(0.032, 0.056, 0.095), line.lessThan(0.66).select(vec3(0.046, 0.078, 0.066), line.lessThan(0.82).select(vec3(0.21, 0.205, 0.19), line.lessThan(0.93).select(vec3(0.17, 0.082, 0.034), vec3(0.34, 0.34, 0.32)))))).toVar();
+        const f: N = c.fract().sub(0.5).abs().toVar();
+        const gap: N = soft.max(0.09).toVar();
+        const seam: N = smoothstep(size.x.mul(0.5).sub(gap.x.mul(2)), size.x.mul(0.5), f.x.mul(size.x)).mul(float(0.09).div(gap.x)).max(smoothstep(float(1.3).sub(gap.y.mul(2)), 1.3, f.y.mul(2.6)).mul(float(0.09).div(gap.y))).toVar();
+        const ribs: N = tile(noise, vec2(at.x.div(2.7).add(one.y), 0.3), 0).r.sub(0.5).mul(0.5).add(at.x.mul((Math.PI * 2) / 0.28).sin().mul(smoothstep(0.12, 0.04, soft.x)).mul(0.25));
+        const grime: N = tile(noise, vec2(at.x.div(13).add(one.z), at.y.div(37)), 0).g;
+        albedo.assign(paint.mul(one.y.mul(0.7).add(0.62)).mul(ribs.add(1)).mul(grime.mul(0.7).add(0.62)));
+        // The name of the line, a pale block from here.
+        albedo.assign(mix(albedo, vec3(0.3), flag(long.and(one.z.lessThan(0.2)).and(top.not())).mul(inside(f.x, 0.23, soft.x.div(size.x))).mul(inside(f.y, 0.16, soft.y.div(2.6))).mul(0.55)));
+        albedo.mulAssign(seam.min(0.85).oneMinus());
+        // Little light falls between the bays.
+        albedo.mulAssign(long.or(top).select(float(1), float(0.45)));
+      })
+      .ElseIf(is(skin, Skin.hull), () => {
+        const [y, deck] = [at.y, wall.y];
+        const up: N = y.div(deck).toVar();
+        const wear: N = tile(noise, vec2(at.x.div(53).add(seed), y.div(23)), 0).toVar();
+        const run: N = tile(noise, vec2(at.x.div(29).add(seed.mul(0.7)), y.div(210)), 0).toVar();
+        const strake: N = y.div(2.3).toVar();
+        const joint: N = inside(strake.fract().sub(0.5).abs(), 0.47, soft.y.div(2.3)).mul(inside(at.x.div(8.6).add(strake.floor().mul(0.37)).fract().sub(0.5).abs(), 0.49, soft.x.div(8.6)));
+        albedo.mulAssign(joint.mul(0.25).add(0.75).mul(smoothstep(0.25, 0.75, wear.r).mul(1.3).add(0.4)));
+        // Paint goes chalky where the sun gets at it.
+        albedo.addAssign(smoothstep(0.35, 1.1, up).mul(wear.g).mul(0.05));
+        If(id.z.greaterThan(0.01), () => {
+          const place: N = vec2(at.x.sub(at.x.sign().mul(wall.x).mul(0.52)).div(deck.mul(5.2)), up.sub(0.62).div(0.42)).toVar();
+          const which: N = id.z.mul(16).round().sub(1);
+          const letters: N = (texture(names) as N).sample(vec2(place.x.add(0.5).clamp(0.01, 0.99), place.y.negate().add(0.5).clamp(0.03, 0.97).add(which).div(NAMES.length))).a;
+          albedo.assign(mix(albedo, vec3(0.42, 0.41, 0.38), letters.mul(flag(place.x.abs().max(place.y.abs()).lessThan(0.5))).mul(wear.b.mul(0.5).add(0.4))));
+        });
+        // Rust runs down from scuppers and from the anchor.
+        const anchor: N = inside(at.x.abs().div(wall.x).sub(0.925).abs(), 0.004, soft.x.div(wall.x)).mul(smoothstep(0.86, 0.7, up));
+        const rust: N = smoothstep(0.55, 0.74, run.r).mul(smoothstep(-0.2, 0.9, up)).mul(wear.b.mul(0.8).add(0.35)).add(anchor.mul(0.7)).min(0.85);
+        albedo.assign(mix(albedo, vec3(0.26, 0.115, 0.05), rust.mul(smoothstep(12, 60, wall.x))));
+        // Marks of her draught, white strokes fore, aft and amidships.
+        const mark: N = at.x.abs().div(wall.x).toVar();
+        const near: N = mark.sub(0.045).abs().min(mark.sub(0.5).abs()).min(mark.sub(0.93).abs()).mul(wall.x);
+        albedo.assign(mix(albedo, vec3(0.5), inside(near, 0.35, soft.x).mul(inside(y.fract().sub(0.5).abs(), 0.2, soft.y)).mul(flag(up.lessThan(0.72))).mul(0.5)));
+        const line: N = deck.mul(0.17).add(wear.g.sub(0.5).mul(0.7));
+        albedo.assign(mix(albedo, vec3(0.085, 0.027, 0.02).mul(wear.r.add(0.45)), smoothstep(soft.y.add(line), line.sub(soft.y), y)));
+        // Wet and weedy at the water, whose edge never lies still.
+        const lap: N = tile(noise, vec2(at.x.div(19), G.time.mul(0.03)), 0).g.sub(0.5).mul(2.4).toVar();
+        albedo.mulAssign(smoothstep(lap.sub(0.2), lap.add(1.7), y).mul(0.86).add(0.14));
+      })
+      .ElseIf(is(skin, Skin.cabin), () => {
+        const wheel: N = id.z.greaterThan(0.5).toVar();
+        const size: N = vec2(wheel.select(float(1.15), float(1.9)), wall.y.div(wall.y.div(2.8).round().max(1))).toVar();
+        const cell: N = at.div(size).toVar();
+        const c: N = cell.floor().toVar();
+        const one: N = hash33(vec3(c.x, c.y.add(P.y.sub(at.y).round()), name)).toVar();
+        // Small panes with round corners; the bridge has large ones side by side.
+        const off: N = cell.fract().sub(vec2(0.5, 0.58)).mul(size).abs().sub(wheel.select(vec2(0.38, 0.5), vec2(0.12, 0.17))).toVar();
+        const edge: N = off.max(0).length().sub(0.13).toVar();
+        const blur: N = soft.x.max(soft.y).mul(0.6).toVar();
+        const pane2: N = smoothstep(blur, blur.negate(), edge).mul(smoothstep(1.4, 0.5, blur)).mul(flag(wheel.or(one.z.lessThan(0.86)))).toVar();
+        const dirt: N = tile(noise, vec2(at.x.div(17), at.y.div(60).add(seed)), 0).r;
+        albedo.mulAssign(dirt.mul(0.6).add(0.62));
+        // The deck above throws a shadow on the wall.
+        albedo.mulAssign(smoothstep(1, 0.7, cell.y.fract()).mul(0.5).add(0.5));
+        glass.assign(pane2);
+        mirror.assign(0.06);
+        const on: N = flag(one.x.lessThan(seed.div(255)));
+        glow.assign(wheel.select(vec3(0.16, 0.34, 0.3).mul(0.12), mix(vec3(1, 0.62, 0.3), vec3(0.85, 0.95, 1), flag(one.y.greaterThan(0.6))).mul(on).mul(one.y.mul(0.8).add(0.5))).mul(pane2));
       })
       .ElseIf(is(skin, Skin.road), () => {
         const lane: N = at.x.sub(wall.x.mul(0.5)).toVar();
@@ -201,20 +270,24 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
       });
 
     albedo.mulAssign(stain.sub(0.5).mul(0.7).add(1));
+    // Distance takes most of a colour, and dusk nearly all of it: what is left is shape and light.
+    albedo.assign(mix(albedo, albedo.dot(vec3(0.2126, 0.7152, 0.0722)).mul(vec3(0.94, 1, 1.07)), G.night.mul(0.6).add(0.2)));
     albedo.mulAssign(G.wet.mul(top.select(float(-0.45), float(-0.18))).add(1));
 
     const crowd: N = heightAt(P.xz.add(nn.xz.mul(22)), 4.5).toVar();
     const closed: N = smoothstep(-12, 34, crowd.sub(P.y)).toVar();
     const open: N = closed.mul(-0.78).add(1).mul(smoothstep(-2, 12, P.y).mul(0.3).add(0.7)).toVar();
-    const light: N = skyIrradiance(nn).mul(open).toVar();
+    // The sky is brighter where the sun went down, and later over the middle of the city.
+    const from: N = mix(SKY.sunPos.xz.normalize(), DOWNTOWN, smoothstep(0.86, 1, G.night));
+    const light: N = skyIrradiance(nn).mul(open).mul(nn.xz.dot(from).mul(G.night.mul(0.35).add(0.25)).add(1)).toVar();
     const L: N = G.sunDir;
     const facing: N = nn.dot(L).max(0).toVar();
     const direct: N = vec3(0).toVar();
     If(facing.greaterThan(0).and(G.night.lessThan(0.98)), () => {
-      const from: N = P.add(nn.mul(2.2)).toVar();
+      const start: N = P.add(nn.mul(2.2)).toVar();
       const hidden: N = float(0).toVar();
       for (const t of STEPS) {
-        const q: N = from.add(L.mul(t));
+        const q: N = start.add(L.mul(t));
         hidden.assign(hidden.max(smoothstep(-1, 1 + t * 0.05, heightAt(q.xz, Math.max(0, Math.log2(t / 22))).sub(q.y))));
       }
       direct.assign(G.sunColor.mul(clouds.shadow(P)).mul(hidden.oneMinus()).mul(1 / Math.PI));
@@ -224,8 +297,12 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     light.addAssign(G.sunColor.mul(L.y.max(0)).mul(nn.y.mul(-0.5).add(0.5)).mul(0.03).mul(open));
     // Street lamps wash the feet of the houses, district by district.
     const district: N = smoothstep(0.36, 0.66, tile(noise, P.xz.div(620), 0).r).toVar();
-    light.addAssign(mix(vec3(1, 0.5, 0.2), vec3(0.75, 0.9, 1), smoothstep(0.55, 0.6, tile(noise, P.xz.div(480).add(0.4), 0).g)).mul(exp(P.y.sub(3).max(0).div(-9))).mul(district.mul(0.8).add(0.2)).mul(lights).mul(1.7));
-    light.addAssign(vec3(0.86, 0.94, 1).mul(id.w).mul(exp(P.y.div(-55))).mul(smoothstep(0.36, 0.7, tile(noise, vec2(P.x.add(P.y.mul(0.3)), P.z).div(97), 0).g).mul(1.1).add(0.1)).mul(lights).mul(0.5));
+    const ashore: N = flag(is(skin, Skin.hull, Skin.cabin).or(is(skin, Skin.plain, Skin.boxes).and(id.z.greaterThan(0.5))).not());
+    light.addAssign(mix(vec3(1, 0.5, 0.2), vec3(0.75, 0.9, 1), smoothstep(0.55, 0.6, tile(noise, P.xz.div(480).add(0.4), 0).g)).mul(exp(P.y.sub(3).max(0).div(-9))).mul(district.mul(0.8).add(0.2)).mul(lights).mul(ashore));
+    // Lamps throw pools of light on the quays, up the stacks and on the legs of the cranes.
+    const pool: N = (texture(pools) as N).sample(P.xz.add(nn.xz.mul(2.5)).div(REACH * 2).add(0.5)).toVar();
+    const under: N = pool.a.mul(HIGHEST).sub(P.y).toVar();
+    light.addAssign(pool.rgb.mul(pool.rgb).mul(smoothstep(-1, 3, under)).mul(exp(under.max(0).div(-22))).mul(nn.y.mul(0.35).add(0.65).max(0)).mul(id.w.mul(0.3).add(0.7)).mul(lights).mul(3.6));
 
     const color: N = albedo.mul(light).toVar();
     If(glass.greaterThan(0.002).or(top.and(G.wet.greaterThan(0.1))), () => {
@@ -240,17 +317,17 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     const lit: N = glow.mul(lights).mul(SKY.dust.mul(-0.35).add(0.58)).toVar();
 
     // Air: masses pale by day and sink into the dark by night; lights carry further.
-    const thick: N = SKY.haze.min(0.4).mul(VEIL);
-    const kept: N = exp(far.sub(150).max(0).mul(thick).negate()).toVar();
+    const mist: N = exp(P.y.max(0).div(-5)).mul(0.4).add(1);
+    const kept: N = exp(far.sub(CLEAR).max(0).mul(SKY.haze.min(0.4)).mul(mist).mul(G.night.mul(0.75).add(0.25)).mul(-VEIL)).toVar();
     const level: N = vec3(V.x, 0.012, V.z).normalize();
     const air: N = skyRadiance(level).toVar();
     const seen: N = mix(air, color, kept).add(lit.mul(kept.sqrt())).toVar();
     // Not in the sea's mirror, whose eye is under water.
-    If(SKY.dust.greaterThan(0).and(cameraPosition.y.greaterThan(0)), () => {
-      const smog: N = fog.before(P).toVar();
-      const left: N = smog.a.clamp(0.01, 0.99).toVar();
-      const more: N = exp(far.div(-SMOG)).mul(SKY.dust).sub(left).max(0).toVar();
-      seen.assign(seen.mul(left.add(more)).sub(smog.rgb.mul(more).div(left.oneMinus())).div(left));
+    If(cameraPosition.y.greaterThan(0), () => {
+      const frame: N = fog.before(P).toVar();
+      const left: N = frame.a.clamp(0.01, 0.99).toVar();
+      const more: N = exp(far.div(mix(float(-MIST), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
+      seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));
     return seen.max(0);
