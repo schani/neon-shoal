@@ -137,7 +137,7 @@ export class Engine {
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
     this.loading.push(ready, drawNoise().catch(missing));
-    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
+    this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths, this.anim);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
       const near = this.geometry.measure(sight);
