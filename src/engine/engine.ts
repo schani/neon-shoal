@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, DoubleSide, Group, LinearSRGBColorSpace, type NodeMaterial, NoToneMapping, PerspectiveCamera, Scene, type Vector3, WebGPURenderer } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { CrowdStats } from './actors/people/crowd';
 import { AudioEngine } from './audio/audio';
@@ -8,6 +8,7 @@ import { Fog } from './fog/fog';
 import { type Stream, STREAMS } from './geometry/meshWriter';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
+import { LAYER_FLEETING } from './layers';
 import type { Lights } from './lights/lights';
 import { gpuDevice } from './materials/bake';
 import { createCityMaterials } from './materials/cityMaterial';
@@ -121,6 +122,8 @@ export class Engine {
     partCount: number,
     quality: Quality,
   ) {
+    // Once a frame, not for every picture drawn of it.
+    this.scene.matrixWorldAutoUpdate = this.scene.matrixAutoUpdate = false;
     this.gi = new RadianceVolume(renderer);
     this.lights = this.gi.lamps;
     this.lights.shadows.bind(this.scene);
@@ -152,6 +155,8 @@ export class Engine {
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
     for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
+    // A pass whose camera cannot see the sun would take it off the light list that all passes share.
+    this.sun.layers.enable(LAYER_FLEETING);
     this.scene.add(this.sun, this.sun.target, this.guides);
     this.pipeline = new Pipeline(renderer, this.scene, this.camera, this.fog, this.sun, this.gi, quality);
     this.fit(quality);
@@ -247,6 +252,26 @@ export class Engine {
     this.jumped = true;
   }
 
+  /** What the camera looks at, and how far it is down in the street, 0..1. */
+  aim(focus: Vector3, street: number): void {
+    G.focus.value.copy(focus);
+    G.street.value = street;
+  }
+
+  get lens(): Pipeline['lens'] {
+    return this.pipeline.lens;
+  }
+
+  /** Nobody plays, as behind the title: spend the whole frame on the picture. */
+  set showing(on: boolean) {
+    this.pipeline.showing = on;
+  }
+
+  /** What the crowd took to draw. */
+  tally(crowd: CrowdStats): void {
+    this.stats.crowd = crowd;
+  }
+
   /** Have the first frame wait for something that is `built` of meshes and then gets pictures until it is `ready`, or fails to. */
   await({ built, ready }: { built: Promise<unknown>; ready: Promise<unknown> }): void {
     this.meshes.push(built.catch(missing));
@@ -331,6 +356,7 @@ export class Engine {
     this.pictures.frames = Math.max(this.pipeline.gpuMs, this.pipeline.lastMs);
     this.pictures.look(this.camera, this.renderer.domElement.height, this.jumped);
     this.jumped = false;
+    this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
     if (++this.frames === FIRST) this.pictures.reveal();
     this.pipeline.endTiming(dt);

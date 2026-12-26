@@ -80,7 +80,7 @@ export class Sim {
   readonly placed = new Map<string, readonly PropRef[]>();
   sets: Pick<Drawing, 'chunks' | 'props'>[] = [];
   /** Boxes around what is drawn, by unit. */
-  private readonly boxes = new Map<number, Float32Array>();
+  protected readonly boxes = new Map<number, Float32Array>();
   private readonly geometry = {
     set: (id: number, chunks: Drawing['chunks'] | null): boolean => {
       if (!chunks) return this.drawn.delete(id) && this.boxes.delete(id);
@@ -97,7 +97,7 @@ export class Sim {
     this.camera.updateMatrixWorld(true);
     const nothing = () => {};
     const engine = {
-      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, stats: {},
+      renderer: mute, scene: mute, gi: mute, fog: mute, lights: { set: nothing, floating: new Set() }, tally: nothing,
       camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
@@ -125,7 +125,7 @@ export class Sim {
     this.settle(edits.flatMap((e) => [e.cell, ...grid.vertCells.filter((c) => c.includes(e.cell)).flat()]));
   }
 
-  private settle(cells: Iterable<number>): void {
+  protected settle(cells: Iterable<number>): void {
     const { town, architecture, writer } = this;
     const found = findFormations(town);
     architecture.reserved = FormationView.prototype.reserve.call({ town }, found);

@@ -268,7 +268,7 @@ export class Fleet {
     g.boundingSphere = new Sphere();
     const out = Object.assign(new Mesh(g, material), { count: 0 });
     out.name = name;
-    out.frustumCulled = false;
+    out.frustumCulled = out.matrixAutoUpdate = false;
     out.visible = false;
     this.scene.add(out);
     return out;
