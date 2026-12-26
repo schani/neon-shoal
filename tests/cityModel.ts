@@ -24,7 +24,7 @@ export class City {
           return true;
         },
       },
-      props: { set: (group: string, refs: readonly PropRef[]) => void this.props.set(group, refs) },
+      props: { set: (group: string, refs: readonly PropRef[]) => void this.props.set(group, refs), expect: () => {} },
       lights: { set: (group: string, lights: readonly Light[]) => void this.lights.set(group, lights) },
       invalidateShadows: () => {},
     } as unknown as Engine;

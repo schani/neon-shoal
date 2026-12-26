@@ -70,6 +70,11 @@ export class Props {
   set(group: string, refs: readonly PropRef[]): void {
     if (!this.instances.set(group, refs)) return;
     this.stale = true;
+    this.expect(refs);
+  }
+
+  /** Loads the models of props that are to come. */
+  expect(refs: readonly PropRef[]): void {
     for (const r of refs) this.library.want(MODEL_ID[r.name]);
   }
 

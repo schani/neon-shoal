@@ -286,7 +286,10 @@ export class Architecture {
     const roof = !this.town.has(cell, level + 1);
     this.rooms.set(id, { key, footing, doorsteps: steps, feet, outlooks: old?.outlooks.filter((a) => roof || a.y < levelTop(level) - 1) ?? [], ...rest });
     if (level > 1 || (level && roof) || this.streetFronts(cell, level).length) this.searches.set(id, this.places(cell, level, { chunks: this.whole ? chunks : copyOf(chunks), props: rest.props }));
-    if (this.whole) this.search();
+    if (this.whole) {
+      this.search();
+      this.engine.props.expect(rest.props);
+    }
     // Takes the arrays along.
     this.engine.geometry.set(id, chunks);
     return true;

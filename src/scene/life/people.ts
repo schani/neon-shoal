@@ -196,6 +196,7 @@ export class People implements Streets {
       this.waiting = true;
       return;
     }
+    this.waiting = false;
     const { world } = this;
     const { nav } = world;
     const lost: Person[] = [];
@@ -707,10 +708,7 @@ export class People implements Streets {
   update(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows, crew: readonly Helm[], carts: readonly Cart[]): void {
     const { people } = this;
     if (!this.crowd.loaded) return;
-    if (this.waiting) {
-      this.waiting = false;
-      for (const _ of this.rebuild(tier, true));
-    }
+    if (this.waiting) for (const _ of this.rebuild(tier, true));
     this.carts = carts;
     this.man(crew);
     this.tick++;

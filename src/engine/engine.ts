@@ -16,6 +16,7 @@ import { FieldLens } from './materials/fieldLens';
 import { PartAnim } from './materials/partAnim';
 import type { N } from './nodes';
 import { gauge } from './pipeline/gauge';
+import { drawNoise } from './pipeline/noise';
 import { Pipeline, type Quality } from './pipeline/pipeline';
 import { FEATURES } from './pipeline/quality';
 import { ambientOcclusion } from './pipeline/screenLight';
@@ -135,7 +136,7 @@ export class Engine {
     const roofs = (this.roofs = new Roofs(renderer, this.scene));
     const { streams, ready, see, surfaces, film } = createCityMaterials(this.gi, this.anim, this.fieldLens, this.fog, roofs);
     this.city = streams;
-    this.loading.push(ready);
+    this.loading.push(ready, drawNoise().catch(missing));
     this.geometry = new CityGeometry(renderer, this.scene, streams, views, depths);
     this.pictures = PictureQueue.of(gpuDevice(renderer));
     this.pictures.each((sight) => {
@@ -287,18 +288,22 @@ export class Engine {
    * `built` meanwhile. Progress runs 0..1.
    */
   async warmup(built: Promise<void>, onProgress: (progress: number) => void): Promise<void> {
-    const { height } = this.renderer.domElement;
-    await Promise.all([built.then(() => this.pictures.look(this.camera, height, true)), this.compile(onProgress), this.audio.prepare().catch(missing), ...this.loading]);
+    await Promise.all([built.then(() => this.look()), this.compile(onProgress), this.audio.prepare().catch(missing), ...this.loading]);
     await Promise.race([this.props.library.settle(), new Promise((done) => setTimeout(done, SHARPEN))]);
-    this.pictures.look(this.camera, height, true);
+    this.look();
     await this.pictures.ready(SHARPEN);
     this.pictures.hidden = false;
+  }
+
+  /** Behind the loading screen: load what the camera sees of what stands by now. */
+  look(): void {
+    this.pictures.look(this.camera, this.renderer.domElement.height, true);
   }
 
   private async compile(onProgress: (progress: number) => void): Promise<void> {
     await Promise.all(this.meshes);
     const { heard, stop } = patience(COMPILE, this.silent);
-    await this.pipeline.compile([() => this.water.compile(), async () => this.roofs.rehearse()], (done, total) => {
+    await this.pipeline.compile([() => this.water.compile(), () => this.sky.clouds.compile(), async () => this.roofs.rehearse()], (done, total) => {
       heard();
       onProgress(done / total);
     }).finally(stop);

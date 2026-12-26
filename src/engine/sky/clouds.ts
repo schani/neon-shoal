@@ -116,6 +116,11 @@ export class Clouds {
     );
   }
 
+  /** The second picture is begun when the first has been seen for a while. */
+  compile(): Promise<void> {
+    return this.renderer.compileComputeAsync(this.steps as N);
+  }
+
   /** Pictures of half the size, `skip` times over. */
   fit(skip: number): void {
     if (skip === this.skip.value) return;

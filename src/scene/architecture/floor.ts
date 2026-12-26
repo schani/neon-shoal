@@ -226,7 +226,11 @@ export class Floor {
 
   /** Where something stands. */
   get standing(): Footing {
-    return Array.from(this.spots.keys()).flatMap((n) => ((this.spots[n]! & (TAKEN | SPARE)) === TAKEN ? [((n % this.wide) + this.i0) * STEP, (Math.floor(n / this.wide) + this.j0) * STEP] : []));
+    const out: number[] = [];
+    this.spots.forEach((what, n) => {
+      if ((what & (TAKEN | SPARE)) === TAKEN) out.push(((n % this.wide) + this.i0) * STEP, (Math.floor(n / this.wide) + this.j0) * STEP);
+    });
+    return out;
   }
 
   /** People come out there. */

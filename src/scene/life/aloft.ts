@@ -265,6 +265,8 @@ export class Aloft {
     const leapt = dist(eye.x - was.x, eye.z - was.z) + Math.abs(eye.y - was.y) > LEAP;
     // Several in a row are a fast flight.
     const cut = leapt && !was.leapt;
+    // Nobody sees another town fill up.
+    const until = was.x === Infinity ? Infinity : this.clock() + BRIEF;
     Object.assign(was, { x: eye.x, y: eye.y, z: eye.z, leapt });
     if (rain > WETS !== this.wet) {
       this.wet = !this.wet;
@@ -275,7 +277,6 @@ export class Aloft {
     if (!this.turn) this.short = places.reduce((n, p) => n + (p.turn < shares[p.kind] ? 1 : 0), 0) > ALOFT;
     const near = (p: Place): boolean => !this.short || (view.sees(p.x, p.y + 1, p.z, SOON) && sight.clear(p.openX, p.openZ, p.y + 2));
     if (cut) for (let r = 0; r < ALOFT; r++) if (at[r]! >= 0 && !near(places[at[r]!]!)) this.empty(r);
-    const until = this.clock() + BRIEF;
     for (let k = this.rest || Math.min(ROUND, places.length); k > 0 && (!this.rest || this.clock() < until); k--) {
       const i = this.turn;
       this.turn = (i + 1) % places.length;

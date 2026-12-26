@@ -201,7 +201,7 @@ export class PictureQueue {
       const u = p.busy ? 0 : urgency(p);
       if (u > most && !(this.opening && p.held && u <= PASSABLE)) [best, most] = [p, u];
     }
-    const ahead = most <= 1 ? FEW : this.hidden && best && first(best, this.fair) !== best.tiers.full ? MANY : AHEAD;
+    const ahead = most <= 1 ? (this.opening ? AHEAD : FEW) : this.hidden && best && first(best, this.fair) !== best.tiers.full ? MANY : AHEAD;
     return this.active + this.decoded.length < ahead ? best : undefined;
   }
 

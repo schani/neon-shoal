@@ -242,7 +242,8 @@ export class CityScene {
     const spread = whole ? 0.014 : 0.009;
     const delay = (e: Edit) => Math.min(1.8, Math.hypot(centers[e.cell * 2]! - x0, centers[e.cell * 2 + 1]! - z0) * spread + (edits.length > 1 ? e.level * 0.035 : 0));
     for (const e of edits) if (e.to) this.engine.raise(e.cell * LEVELS + e.level, levelBase(e.level), levelTop(e.level) - levelBase(e.level), delay(e));
-    if (edits.length <= MANY) this.site.work(edits, delay);
+    // No dust is left of what is only rehearsed.
+    if (edits.length <= MANY && !this.closed) this.site.work(edits, delay);
   }
 
   /** The lights of a house and its neighbours go out and strike again, floor by floor and from the middle outwards. */
@@ -256,9 +257,9 @@ export class CityScene {
     this.sound.strike(town.top(cell) + 2, BEAT);
   }
 
-  /** All of the town can be seen, in its own light. */
+  /** All of the town can be seen, in its own light. What is edited behind the loading screen is taken back again. */
   get settled(): boolean {
-    return !this.architecture.behind && !this.arriving.length && !this.unsettled && this.engine.lights.rush < 1;
+    return !this.architecture.behind && !this.arriving.length && (this.closed || !this.unsettled) && this.engine.lights.rush < 1;
   }
 
   /** The loading screen opens. */
@@ -471,13 +472,17 @@ export class CityScene {
 
   /** Draw the town in slices, so that everything else can load meanwhile. */
   private async build(): Promise<void> {
+    const others = () => new Promise((next) => setTimeout(next));
     while (this.architecture.behind) {
       const changed = this.architecture.flush(LOADING);
       if (changed) this.redrawn(changed);
-      await new Promise((next) => setTimeout(next));
+      await others();
     }
+    this.engine.look();
+    await others();
     this.architecture.search();
     this.report();
+    await others();
     this.resettle();
     this.unsettled = 0;
   }
