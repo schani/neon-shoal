@@ -16,6 +16,7 @@ Shares of the 14 ms: opaque 4.5, light and air 2.8, transparent 1.7, lens, glare
 
 - `node tools/budget.mjs` fails when a part of the frame takes more than its share, when triangles, draws, bytes sent or memory held pass their limits, or when a shader is written or a pipeline compiled after the first picture, whatever the weather, the hour and the player do. With `--base other/worktree` it also fails when a part got slower. Run it before pushing anything that draws.
 - `node tools/bench.mjs` (options in its header) drives fixed cameras and paths, and prints GPU time per pass, CPU time per system, triangles, draws, uploads and pipelines compiled on the way. `--ab "js;;js"` toggles something and compares in the same run.
+- `node tools/pace.mjs` tells what a player gets: the game in a window of any size on an emulated screen of any rate, with the governor at work: frame rate, how even it is, scale, GPU and script time.
 - `node tools/sharp.mjs` tells how long after navigation the first street is sharp, and how many megabytes came before the first picture.
 
 The GPU is usually shared. After every frame the bench times 20 G multiply-adds, 3 ms on an M2 Max nobody else uses, once as compute and once as a render pass, and a chain of passes that draw nothing. Others make work take longer (`×`) and every render pass wait for its turn (`wait`); both are taken out of all GPU times. Without that, short passes seem to cost a millisecond each. Absolute times are still rough: compare within one run; triangles, draws and bytes do not depend on the machine.
@@ -85,6 +86,7 @@ First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'm
 - Shadow maps are redrawn when something still changes. Whoever calls `invalidateShadows` without need pays a millisecond a frame.
 - `compileAsync` cannot prepare shadow maps: every caster is drawn once behind the loading screen (`pipeline/depthPass.ts`).
 - What leaves the scene loses its shaders, and a new material has new ones (2 to 8 ms each). What comes and goes stays in the scene unseen and is lent out (`holo/index.ts`), and what is drawn many times counts in `geometry.instanceCount`: a mesh first drawn with a `count` above one gets a shader of its own.
+- A picture stays for a whole number of the screen's beats, the same for all (`pipeline/pace.ts`). The governor (`pipeline/quality.ts`) gives up pictures down to 50 a second, then resolution, then features. It reads for how long the GPU is busy (`pipeline/frameClock.ts`), so a slow script costs pictures and no sharpness.
 - three.js keeps one pipeline per object and material: drawn into targets of two formats in turn, an object needs a material for each, or every change of target compiles.
 
 Which technique lives where: [TECHNIQUES.md](TECHNIQUES.md).
