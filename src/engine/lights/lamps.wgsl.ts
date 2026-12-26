@@ -127,13 +127,19 @@ fn lampVeil(veil: texture_2d<f32>, id: u32, range: f32, dir: vec3f, front: bool,
   return mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
 }
 
+/** Where P was when movers were last drawn into a shadow map: it finds itself there, or its own picture would throw a shadow on it. */
+fn lampThen(lamps: ptr<storage, array<vec4f>, read>, slot: u32, P: vec3f, drift: vec4f) -> vec3f {
+  let drawn = (*lamps)[${SHADOW_BASE}u + slot * ${SHADOW_STRIDE}u + 4u].w;
+  return P - drift.xyz * select(0.0, min(drift.w - drawn, 12.0), drawn > 0.0);
+}
+
 /** Shadow map of a lamp near the camera: light that arrives, and how far the map can be trusted here. */
 fn lampShadow(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<storage, array<vec4f>, read>, slot: u32, P: vec3f, N: vec3f, nl: f32, size: f32, noise: vec2f, taps: u32) -> vec2f {
   let b = ${SHADOW_BASE}u + slot * ${SHADOW_STRIDE}u; let info = (*lamps)[b + 4u];
   let m = mat4x4f((*lamps)[b], (*lamps)[b + 1u], (*lamps)[b + 2u], (*lamps)[b + 3u]);
   var c = m * vec4f(P, 1.0);
   if (c.w <= info.x) { return vec2f(1, 0); }
-  // info: near, far, tangent of the half angle.
+  // info: near, far, tangent of the half angle, frame in which movers were drawn (0 none are).
   let texel = 2.0 * info.z * c.w / ${SHADOW_SIZE}.0;
   c = m * vec4f(P + N * (0.012 + texel * (1.0 + 2.0 * clamp(1.0 - nl, 0.0, 1.0))), 1.0);
   let q = c.xy / c.w; let edge = max(abs(q.x), abs(q.y));

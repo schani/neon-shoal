@@ -18,6 +18,7 @@ export const V = {
   /** World → clip without jitter, for this frame and the one before. */
   cleanViewProj: u(new Matrix4()),
   prevViewProj: u(new Matrix4()),
+  invPrevViewProj: u(new Matrix4()),
   /** Offset of the rasterised image in internal pixels. */
   jitter: u(new Vector2()),
   /** Which pixel of each block of four the passes at half resolution look at; another one each frame. */
@@ -35,9 +36,12 @@ export const V = {
 /** Metres along the view axis from a depth-buffer value. */
 export const linearDepth = (d: N): N => V.near.mul(V.far).div(V.far.sub(d.mul(V.far.sub(V.near))));
 
+/** The way back. */
+export const depthOf = (z: N): N => V.far.mul(z.sub(V.near)).div(z.mul(V.far.sub(V.near)));
+
 const ndc = (uv: N, depth: N): N => vec4(uv.x.mul(2).sub(1), uv.y.mul(-2).add(1), depth, 1);
 
-const unproject = (m: N, uv: N, depth: N): N => {
+export const unproject = (m: N, uv: N, depth: N): N => {
   const h: N = m.mul(ndc(uv, depth)).toVar();
   return h.xyz.div(h.w);
 };
@@ -90,6 +94,7 @@ export class ViewTracker {
     const cut = !this.started || position.distanceTo(this.lastPosition) > 12 || this.forward.dot(this.lastForward) < 0.8;
     V.continuous.value = cut ? 0 : 1;
     V.prevViewProj.value.copy(cut ? this.viewProj : this.last);
+    V.invPrevViewProj.value.copy(V.prevViewProj.value).invert();
     V.cleanViewProj.value.copy(this.viewProj);
 
     const [hx, hy] = JITTER[this.index++ % JITTER.length]!;

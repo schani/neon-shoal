@@ -7,6 +7,7 @@ import { KIND } from '../lights/lamps.wgsl';
 import type { N } from '../nodes';
 import { Computed } from './computed';
 import type { Exposure } from './exposure';
+import { driftAt } from './motion';
 import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, linearDepth, octDecode, V, worldAt } from './view';
@@ -18,6 +19,7 @@ export interface Surfaces {
   surface: N;
   paint: N;
   matter: N;
+  motion: N;
 }
 
 const MARCH = 6;
@@ -90,7 +92,7 @@ export class LampPass {
   }
 
   private gather(texel: N): N[] {
-    const { depth, surface, paint, matter } = this.s;
+    const { depth, surface, paint, matter, motion } = this.s;
     const fill: N = vec4(0).toVar();
     const flow: N = vec4(0).toVar();
     const picks: N = vec4(-1).toVar();
@@ -107,7 +109,7 @@ export class LampPass {
       const away: N = eye.length().toVar();
       const pigment: N = luminance(p.rgb.mul(p.rgb)).toVar();
       const gloss: N = m.r.greaterThan(0.5).select(pigment, m.r.mul(0.32)).mul(Math.PI).div(pigment.mul(m.r.mul(2).sub(1).max(0).oneMinus()).max(0.002)).max(0.01).toVar();
-      const r: N = this.gi.lamps.gather({ position, away, normal, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
+      const r: N = this.gi.lamps.gather({ position, drift: driftAt(position, motion.load(pixel)), away, normal, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
       const z: N = linearDepth(d).toVar();
       const left: N = this.contact(position, normal, z, r.element(int(3)).xyz, r.element(int(0)).w, noise.z).toVar();
       const near: N = this.occlusion.load(texel).r.max(0.02).pow(mix(float(0.75), float(SHUT), G.street.mul(G.night.oneMinus())));
