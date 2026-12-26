@@ -207,7 +207,9 @@ const dye = (to: RGB, from: RGB): { rgb: RGB; w: number } => {
   return { rgb: to.map((v, k) => Math.min(10, v / Math.max(0.004, plain ? grey : from[k]!))) as unknown as RGB, w: plain ? 2 : 1 };
 };
 
-export type Colours = Record<keyof typeof Paint, { rgb: RGB; w: number }>;
+type Tone = { rgb: RGB; w: number };
+type Extra = 'finish' | 'marks' | 'tips' | 'chrome';
+export type Colours = Record<Exclude<keyof typeof Paint, Extra | 'worn'>, Tone> & Partial<Record<Extra, Tone>>;
 
 /** Colour of a bag, or else of an umbrella, which is plain, has a band or two colours. `loud`: it is what stands out on them. */
 export function gearOf({ wears, rain, from }: Look, r: Rng, loud = r.chance(0.12)): Colours['gear'] {
