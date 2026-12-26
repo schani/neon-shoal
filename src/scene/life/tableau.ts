@@ -108,6 +108,8 @@ const TURNED = [0.1, 0.8];
 const [BULK, HEAD] = [0.27, 0.13];
 export const SPAN = 0.8;
 const DRAWS = 8;
+/** Metres that others need to get past them. */
+const PASS = 0.8;
 /** Metres between two of them. */
 const BETWEEN = 0.8;
 
@@ -128,7 +130,10 @@ export function closeBy(street: Pavement, town: Town, player: Looker, { host, gu
       if (Math.abs(at) < MIDDLE + (covered ? SPAN : BULK) / d || faces.some(([face, half]) => Math.abs(face - at) < BULK / d + half)) continue;
       const [x, z] = [player.x + (dx - dz * at) * d, player.z + (dz + dx * at) * d];
       const cell = street.at(town, x, z);
-      if (cell < 0 || !street.free(cell, x, z, ROOM) || !open(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < BETWEEN)) continue;
+      // Others get past behind them, where there is room for that.
+      const [px, pz] = [x - dz * PASS * Math.sign(at), z + dx * PASS * Math.sign(at)];
+      const by = street.at(town, px, pz);
+      if (cell < 0 || !street.free(cell, x, z, ROOM) || (k < DRAWS && (by < 0 || !street.free(by, px, pz, ROOM))) || !open(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < BETWEEN)) continue;
       const turn = (TURNED[0]! + (TURNED[1]! - TURNED[0]!) * roll()) * -Math.sign(at);
       out.push({ cell, x, z, yaw: facing(dx - dz * Math.tan(turn), dz + dx * Math.tan(turn)), covered });
       break;
