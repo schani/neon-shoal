@@ -16,6 +16,7 @@ import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
 import { DETAILED } from './lighting';
 import { FABRICS, type Layer, LIMBS, LIT, Paint, PAINTS, type PeopleBuffers, personMaterial, SHARED, stampNode } from './material';
+import { Legs } from './legs';
 import { Poser } from './poser';
 import { Soles } from './soles';
 import { WALKERS, Walkers } from './walkers';
@@ -217,6 +218,7 @@ export class Crowd {
   known = 0;
   clips: readonly Clip[] = [];
   private poser: Poser | null = null;
+  private legs!: Legs;
   private far!: FarCrowd;
   private readonly paints = new Float32Array(PEOPLE * PAINTS * 4);
   private readonly paintAttr = new StorageInstancedBufferAttribute(this.paints, 4);
@@ -387,6 +389,7 @@ export class Crowd {
     g.setIndirect(this.args);
     this.ranges = ranges;
 
+    this.legs = new Legs(this.walkers, assets);
     const poser = new Poser(renderer, assets, SLOTS);
     this.water = new BrollyWater(scene, poser);
     this.soles = new Soles(scene, poser, avatars);
@@ -476,8 +479,9 @@ export class Crowd {
 
   /** Draws all walkers. */
   walk(time: number): void {
-    const { walkers: w, clips, waits, eye, all, turn, motion } = this;
+    const { walkers: w, legs, clips, waits, eye, all, turn, motion } = this;
     const { seen, rows } = w;
+    legs.update(time, eye, this.zoom);
     for (let k = 0; k < rows; k++) {
       const i = w.row(k);
       const set = 1 + (i & 1);
@@ -488,10 +492,13 @@ export class Crowd {
       if (shown) {
         const [x, y, z] = [w.x[i]!, w.y[i]!, w.z[i]!];
         const [ox, oy, oz] = [x - eye.x, y - eye.y, z - eye.z];
-        far = due && ox * ox + oy * oy + oz * oz > TURNS * TURNS;
+        far = due && !legs.pinned[i] && ox * ox + oy * oy + oz * oz > TURNS * TURNS;
         this.set = far ? set : 0;
         const slot = this.draw(CAST + i, x, y, z, w.yaw[i]!, w.speed[i]!, w.still[i]! > 0.6 ? -1 : w.step[i]!, w.gaits[i]!.size, shown === 2);
-        if (slot >= 0) w.write(i, motion, slot, clips, time);
+        if (slot >= 0) {
+          w.write(i, motion, slot, clips, time);
+          if (legs.pinned[i]) legs.write(i, motion, slot);
+        }
       }
       waits[i] = far ? 1 : 0;
     }

@@ -48,7 +48,7 @@ if (what === 'motion') {
   const list = clips.map(({ data, count, ...c }) => {
     for (let f = 0; f < count; f++) for (let r = 0; r < rows; r++) all.set(data.subarray((f * rows + r) * 4, (f * rows + r) * 4 + 4), (r * total + first + f) * 4);
     first += count;
-    return { name: c.name, first: first - count, count, fps: c.fps, speed: c.speed, leg: c.leg, hip: c.hip };
+    return { name: c.name, first: first - count, count, fps: c.fps, speed: c.speed, leg: c.leg, hip: c.hip, ...(c.once ? { once: true } : {}) };
   });
   const bytes = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(all.buffer), total * rows, 8);
   save('acts.bin', bytes);

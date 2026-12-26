@@ -81,7 +81,9 @@ export class OcclusionPass {
             const at: N = uv.add(dir.mul(aspect).mul(reach.mul(t).mul(t).add(V.size.y.reciprocal().mul(1.5))).mul(side)).toVar();
             const delta: N = scene(at).sub(origin).toVar();
             const len: N = delta.length().max(1e-4).toVar();
-            const fade: N = smoothstep(1, 0.35, len.div(radius)).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).toVar();
+            // A post in front of a wall hides little of its sky, and what is found at the end of the reach comes and goes with the noise.
+            const apart: N = delta.add(toEye.mul(dot(delta, toEye).max(0))).length();
+            const fade: N = smoothstep(1, 0.35, apart.div(radius)).mul(smoothstep(1, 0.4, t.mul(t))).mul(step(0, at.x)).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).toVar();
             If(spared.greaterThan(0.01).and(body(texel(at))), () => {
               fade.mulAssign(spared.mul(smoothstep(...TOUCH, len)).oneMinus());
             });
