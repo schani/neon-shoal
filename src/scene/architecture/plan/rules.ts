@@ -133,6 +133,8 @@ export interface EventRule<K extends string> {
   weight: number;
   /** alter: changes the opening itself. add: puts something up. An opening gets at most one of each, two of the latter by `Rules.added`. */
   as: 'alter' | 'add';
+  /** Lets no light out. */
+  blind?: true;
   on?: readonly K[];
   /** How much likelier it is for these uses and people; 0 rules it out. */
   by?: Partial<Record<Use | Tenant['kind'], number>>;
@@ -163,6 +165,8 @@ export interface Rules<K extends string = string> {
   /** Chance that a zone goes on as the one below it was laid out. */
   steady?: number;
   events: readonly EventRule<K>[];
+  /** The event that puts a light behind an opening, where no tenant does. */
+  night?: string;
   /** Share of openings somebody has altered or added to, 0.5 unless given. */
   altered?: number;
   /** Where much more was put up than altered: shares of openings with something over them, and with something of a `size` beside them. */

@@ -68,11 +68,16 @@ describe('the first evening', () => {
     const evening = new Evening();
     const seen: string[] = [FIRST_WEATHER];
     let hours = 0;
-    for (let i = 0; i < 60; i++) {
+    const signs: number[] = [];
+    for (let i = 1; i <= 60; i++) {
       const w = evening.stroke();
       if (w) seen.push(w);
-      for (let t = 0; t < 2; t += 0.1) hours += evening.advance(0.1);
+      for (let t = 0; t < 2; t += 0.1) {
+        hours += evening.advance(0.1);
+        if (evening.strikes(0.1)) signs.push(i);
+      }
     }
+    expect(signs).toEqual([12]);
     expect(seen).toEqual(['clear', 'drizzle', 'clear']);
     expect(hours).toBeGreaterThan(1.5);
     expect(hours).toBeLessThan(3);

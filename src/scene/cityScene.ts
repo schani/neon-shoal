@@ -16,7 +16,7 @@ import {
   type Town,
 } from '../model';
 import { Architecture, MANY } from './architecture/architecture';
-import { landingStage } from './architecture/parts/common';
+import { landingStage, leadOf } from './architecture/parts/common';
 import { FormationView } from './formations/formationView';
 import { Ghost, type GhostState, Pings } from './ghost';
 import { Life } from './life/life';
@@ -31,6 +31,9 @@ import { Soundscape } from './soundscape';
 import { Voxelizer } from './voxelize';
 
 type CameraMode = 'orbit' | 'walk' | 'free';
+
+/** Seconds from floor to floor when a house strikes its lights. */
+const BEAT = 0.16;
 
 /** Lens settings of the photo camera. */
 interface LensSettings {
@@ -234,6 +237,17 @@ export class CityScene {
     const delay = (e: Edit) => Math.min(1.8, Math.hypot(centers[e.cell * 2]! - x0, centers[e.cell * 2 + 1]! - z0) * spread + (edits.length > 1 ? e.level * 0.035 : 0));
     for (const e of edits) if (e.to) this.engine.raise(e.cell * LEVELS + e.level, levelBase(e.level), levelTop(e.level) - levelBase(e.level), delay(e));
     if (edits.length <= MANY) this.site.work(edits, delay);
+  }
+
+  /** The lights of a house go out and strike again, floor by floor. */
+  strike(cell: number): void {
+    const { town } = this;
+    const lead = leadOf(town.grid, cell);
+    for (let c = 0; c < town.grid.cellCount; c++) {
+      if (leadOf(town.grid, c) !== lead || town.get(c, 1) !== town.get(cell, 1)) continue;
+      for (let level = 1; level <= town.top(c); level++) if (town.has(c, level)) this.engine.raise(c * LEVELS + level, levelBase(level), 0, (level - 1) * BEAT);
+    }
+    this.sound.strike(town.top(cell), BEAT);
   }
 
   /** All of the town can be seen, in its own light. */
