@@ -1,8 +1,12 @@
-import { Color, Vector2, Vector3 } from 'three/webgpu';
+import { Color, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { u } from './nodes';
 
-/** Photocells switch the lamps on while `night` rises through this. */
+/** Lamps go from their level by day to that by night while `night` rises through this. */
 export const DUSK = [0.15, 0.32] as const;
+/** How brightly signs, neon and lanterns burn while the sun is up, where 1.35 is the dead of night. */
+export const DAYTIME = 0.5;
+/** How much of their light falls on what is around them then. The sun drowns the rest. */
+export const DROWNED = 0.08;
 
 /** Uniforms shared by every shader. Written only by Environment and Engine. */
 export const G = {
@@ -39,4 +43,6 @@ export const G = {
   street: u(0),
   /** 0 city → 1 hamlet, where far more windows are lit. */
   homely: u(0),
+  /** Head of whoever the camera is about, and 0..1 how much they are. */
+  subject: u(new Vector4()),
 };
