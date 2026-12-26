@@ -301,7 +301,7 @@ function mooring(w: MeshWriter, c: WallCtx, depth: (x: number) => number): void 
   ring(w, a, SEA + 1.05, depth(a));
   ring(w, b, SEA + 1.05, depth(b));
   if (c.homely > 0) w.anchor('berth', m, SEA, 1.45);
-  else w.stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
+  else w.anchor('rocks', m - 1.2, SEA, 1.45).anchor('rocks', m + 1.2, SEA, 1.45).stream('detail').prop('boat', m, SEA - 0.03, 1.45, { yaw: Math.PI / 2 + (s - 0.5) * 0.16, tint: [0xffffff, 0x8fa8b0, 0xb0806a][Math.floor(s * 3)]!, seed: s, wear: 0.8 });
   w.stream('detail').surface(Mat.fabric, 0x8d8068, { wear: 0.8 });
   w.cable([a, SEA + 0.9, depth(a) + 0.05], [m - 1.85, SEA + 0.52, 1.4], 0.22, 0.014, 5).cable([b, SEA + 0.9, depth(b) + 0.05], [m + 1.85, SEA + 0.5, 1.4], 0.3, 0.014, 5);
 }

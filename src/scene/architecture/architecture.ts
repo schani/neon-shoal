@@ -44,7 +44,7 @@ const RAY_STEP = 1.5;
 const RAY = 10;
 /** Metres between the middles of two cells that may be in view of each other, by a wall of their own or one it continues. */
 const SIGHT = 25;
-/** Edits whose surroundings follow at once. */
+/** Edits whose surroundings come before anything else. */
 const AT_ONCE = 6;
 /** More edits than this at once mean another city. */
 export const MANY = 200;
@@ -90,9 +90,11 @@ export class Architecture {
   private readonly rings: number[][];
   /** Per cell and edge, lazily: the cells met when marching outwards in RAY_STEPs. */
   private readonly rays: (Int16Array | undefined)[];
-  /** Rooms to look at again at once, and those that can wait a few frames. */
+  /** Rooms to look at again first, and those that can wait a few frames. */
   private readonly urgent = new Set<number>();
   private readonly dirty = new Set<number>();
+  /** Cells of the former that are redrawn and not yet handed over. */
+  private readonly near = new Set<number>();
   /** Cells redrawn since `flush` last returned any. */
   private readonly changed = new Set<number>();
   /** Searches for `Room.outlooks` that have not ended. */
@@ -112,6 +114,8 @@ export class Architecture {
   private readonly offsets = new Map<number, number>();
   private readonly neon = new Uniques(NEONS);
   private readonly films = new Uniques(FILMS, 600, true);
+  /** See `StyleBuilder.machines`. */
+  private machines: ReadonlyMap<number, unknown> = new Map();
   /** Decks (level 0) and roofs claimed by formations, as cell * LEVELS + level. */
   reserved: ReadonlySet<number> = new Set();
   /** Height of the streets and what stands on them, for everyone who walks there. */
@@ -149,19 +153,29 @@ export class Architecture {
   /** Mark everything whose geometry depends on these edits. */
   invalidate(edits: readonly Edit[]): void {
     const { centers, cellCount } = this.town.grid;
+    const { machines } = this;
+    this.machines = new Map(STYLE_BUILDERS.flatMap((style) => [...(style.machines?.(this.town) ?? [])]));
+    for (const id of new Set([...machines.keys(), ...this.machines.keys()]))
+      if (machines.get(id) !== this.machines.get(id)) for (const c of this.rings[Math.floor(id / LEVELS)]!) for (let l = 0; l < LEVELS; l++) this.dirty.add(c * LEVELS + l);
     this.moved = true;
     if (edits.length > MANY) {
       this.whole = true;
       for (let p = 0; p < cellCount * LEVELS; p++) this.dirty.add(p);
       return;
     }
-    edits.forEach(({ cell, level }, i) => {
+    edits.forEach(({ cell, level, to }, i) => {
       const set = i < AT_ONCE ? this.urgent : this.dirty;
-      for (const l of [level, level - 1, level + 1]) if (l >= 0 && l < LEVELS) set.add(cell * LEVELS + l);
+      const own = cell * LEVELS + level;
+      // What is built comes first and what is taken away goes last, so that no house is ever seen without a wall.
+      if (to) set.add(own);
+      for (const l of [level - 1, level + 1]) if (l >= 0 && l < LEVELS) set.add(cell * LEVELS + l);
       for (let k = 0; k < 4; k++) {
         const n = this.town.neighbor(cell, k);
         if (n >= 0) set.add(n * LEVELS + level);
       }
+      if (to) return;
+      set.delete(own);
+      set.add(own);
     });
     for (const { cell, level } of edits) {
       const x = centers[cell * 2]!;
@@ -189,7 +203,7 @@ export class Architecture {
     for (let c = 0; c < cellCount; c++) if (before[c] !== this.lived[c] || [0, 1, 2, 3].some((k) => lit[quads[c * 4 + k]!] !== this.lamps[quads[c * 4 + k]!])) this.dirty.add(c * LEVELS);
   }
 
-  /** Redraw what changed: rooms next to the edits at once, others for up to `budget` milliseconds. Returns all cells that changed once nothing is left. */
+  /** Redraw what changed for up to `budget` milliseconds, rooms next to the edits first and one of them at least. Returns all cells that changed once nothing is left. */
   flush(budget = Infinity): ReadonlySet<number> | null {
     const { town } = this;
     this.offsets.clear();
@@ -199,7 +213,7 @@ export class Architecture {
       for (let c = 0; c < town.grid.cellCount; c++) for (let l = 0; l <= town.top(c); l++) if (l <= LOW || !town.has(c, l + 1)) this.dirty.add(c * LEVELS + l);
     }
     if (this.moved) this.settle();
-    const near = new Set<number>();
+    const { near } = this;
     const redraw = (p: number, cells: Set<number>): void => {
       const cell = Math.floor(p / LEVELS);
       // What stands on a street keeps clear of what its walls put there.
@@ -212,12 +226,14 @@ export class Architecture {
         this.failed = true;
       }
     };
+    const end = performance.now() + budget;
     for (const p of this.urgent) {
       this.urgent.delete(p);
       this.dirty.delete(p);
       redraw(p, near);
+      if (performance.now() >= end) break;
     }
-    const end = performance.now() + budget;
+    if (this.pressing) return null;
     do {
       for (const p of this.dirty) {
         if (performance.now() >= end) break;
@@ -229,10 +245,12 @@ export class Architecture {
     if (this.behind) {
       this.handOver(near);
       for (const c of near) this.changed.add(c);
+      near.clear();
       return null;
     }
     this.whole = false;
     const changed = new Set([...near, ...this.changed]);
+    near.clear();
     this.changed.clear();
     this.handOver(changed);
     return changed;
@@ -240,7 +258,12 @@ export class Architecture {
 
   /** Some rooms still show how things were before the last edits. */
   get behind(): boolean {
-    return this.dirty.size > 0;
+    return this.pressing || this.dirty.size > 0;
+  }
+
+  /** Some of them are next to the edits. */
+  get pressing(): boolean {
+    return this.urgent.size > 0;
   }
 
   /** Looks for places above the streets in what was redrawn, for up to `budget` milliseconds. True once there is nothing left. */
