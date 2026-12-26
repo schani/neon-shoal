@@ -139,13 +139,16 @@ fn lampShadow(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<
   let q = c.xy / c.w; let edge = max(abs(q.x), abs(q.y));
   let trust = 1.0 - smoothstep(0.88, 0.995, edge); if (trust <= 0.0) { return vec2f(1, 0); }
   let uv = q * vec2f(0.5, -0.5) + 0.5; let z = c.w; let n = info.x; let f = info.y;
+  let slant = info.z * info.z * vec2f(dot(N, vec3f(m[0].x, m[1].x, m[2].x)), dot(N, vec3f(m[0].y, m[1].y, m[2].y)));
+  // Depth on the map over the plane of the surface, by texture coordinates.
+  let k = min(dot(N, vec3f(m[0].w, m[1].w, m[2].w)) + dot(slant, q), -0.12); let tilt = n * f / ((n - f) * z * k) * vec2f(slant.x, -slant.y) * 2.0;
   let reach = clamp(size * 0.6 / (info.z * z), 2.0 / ${SHADOW_SIZE}.0, 0.05);
   let turn = noise.x * 6.2831853; var gap = 0.0; var found = 0.0;
   for (var i = 0u; i < 4u; i++) {
     let r = sqrt((f32(i) + noise.y) / 4.0) * reach; let a = f32(i) * 2.39996323 + turn;
-    let d = textureLoad(map, vec2u(clamp(uv + vec2f(cos(a), sin(a)) * r, vec2f(0), vec2f(0.9999)) * ${SHADOW_SIZE}.0), slot, 0);
-    let zb = n * f / (f - d * (f - n));
-    if (zb < z - 0.04 - texel) { gap += zb; found += 1.0; }
+    let o = vec2f(cos(a), sin(a)) * r; let d = textureLoad(map, vec2u(clamp(uv + o, vec2f(0), vec2f(0.9999)) * ${SHADOW_SIZE}.0), slot, 0);
+    let near = (f - (d - dot(tilt, o)) * (f - n)) / (n * f);
+    if (d < 1.0 && near * (z - 0.04 - texel) > 1.0) { gap += 1.0 / near; found += 1.0; }
   }
   var lit = 1.0;
   if (found > 3.0 && edge < 0.8 && size * (z * found - gap) < gap * reach * info.z * z) { lit = 0.0; }
@@ -155,7 +158,7 @@ fn lampShadow(map: texture_depth_2d_array, mapS: sampler_comparison, lamps: ptr<
     var sum = 0.0;
     for (var i = 0u; i < taps; i++) {
       let r = sqrt((f32(i) + noise.y) / f32(taps)) * blur; let a = f32(i) * 2.39996323 + turn;
-      sum += textureSampleCompareLevel(map, mapS, uv + vec2f(cos(a), sin(a)) * r, slot, depth);
+      let o = vec2f(cos(a), sin(a)) * r; sum += textureSampleCompareLevel(map, mapS, uv + o, slot, clamp(depth + dot(tilt, o), 0.0, 1.0));
     }
     lit = sum / f32(taps);
   }
