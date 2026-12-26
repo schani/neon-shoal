@@ -19,6 +19,8 @@ export interface Clip {
   leg: number;
   /** Mean height of the pelvis. */
   hip: number;
+  /** Leads from one state to another; the others go round and round. */
+  once?: boolean;
 }
 
 /** Ranges per level of detail. */
@@ -81,7 +83,7 @@ export interface PeopleAssets {
   /** Metres that a stored position of 1 stands for, and for the pelvis track. */
   scale: number;
   reach: number;
-  /** Total frames, then per frame one row for the pelvis position and one per moved bone. */
+  /** Total frames, then per frame one row for the pelvis position, one per moved bone, and one for the way of the body and what stands. */
   frames: number;
   motion: Uint32Array;
   /** How many avatars `mesh` holds, and their finest level in it. */
