@@ -10,7 +10,7 @@ export type Scheme = 'glass' | 'crate' | 'fins' | 'brace' | 'blank' | 'terrace' 
 export const SCHEMES: readonly Scheme[] = ['glass', 'crate', 'fins', 'brace', 'blank', 'terrace', 'capsule', 'bands'];
 
 /** shaft: ordinary floors. plant: louvred machine floor. sky, loft: lower and upper half of an open lobby in mid-air. */
-export type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
+type Floor = 'shaft' | 'plant' | 'sky' | 'loft';
 
 /**
  * The one thing a building is known by from afar at night. floors: offices at work on every other storey. lines: light up the

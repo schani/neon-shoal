@@ -6,7 +6,7 @@ import { type Look, lookFor } from './look';
 import { type Built, siteRules } from './rules';
 
 /** What stands in an opening. `slot`: glass running on into other storeys. `screen`: pierced block. `loggia`: a room open to the air. */
-export type Fill = 'sash' | 'slot' | 'round' | 'bath' | 'blocks' | 'bricked' | 'boarded' | 'louvre' | 'screen' | 'sheet' | 'doors' | 'door' | 'loggia';
+type Fill = 'sash' | 'slot' | 'round' | 'bath' | 'blocks' | 'bricked' | 'boarded' | 'louvre' | 'screen' | 'sheet' | 'doors' | 'door' | 'loggia';
 export interface Unit {
   fill: Fill;
   u0: number;
@@ -24,7 +24,7 @@ export interface Unit {
   /** Part of a shaft closed with something else. */
   mended?: { with: 'boards' | 'bricks' | 'vent' | 'render'; y0: number; y1: number };
 }
-export type Front = 'solid' | 'pipe' | 'glass' | 'bars';
+type Front = 'solid' | 'pipe' | 'glass' | 'bars';
 export interface Balcony {
   u0: number;
   u1: number;
@@ -172,7 +172,7 @@ export function planStorey(c: WallCtx, { a, b, arc }: Span): Storey {
   if (level === zone.to && level < building.to && k.rnd(52) < 0.6) out.lines.push({ y: h - 0.24, tall: 0.24, out: 0.12 + 0.14 * k.rnd(53) });
   if (b - a < 1.3) {
     const from = curved ? arc : a;
-    if (b - from > 0.6 && !c.door) out.units = turret(c, k, zone.index, from, b);
+    if (b - from > 0.6 && !c.door) out.units = turret(c, zone.index, from, b);
     return out;
   }
   const sign = signOf(c, k, a, b);
@@ -310,7 +310,7 @@ const BANDS = [[0.4, 2.1], [1.6, 2.8], [0.95, 1.9], [0.5, 2.75], [1.25, 2.3], [0
 /** How far along the wall they move from one storey to the next. */
 const DRIFTS = [0.618, 0.414, 0.268, 0.732, 0.54, 0.35] as const;
 /** Metres from jamb to jamb: every house has bought its windows in one size. */
-const WIDTHS = [0.65, 1.3, 0.8, 2.1, 1, 1.7] as const;
+const WIDTHS = [0.9, 1.6, 1.15, 2.3, 1.35, 1.95] as const;
 
 /**
  * Flats that had their windows made another size and height: `share` of them. On a narrow wall, where they stand one above the other,
@@ -328,7 +328,7 @@ function settle(p: Storey, a: number, b: number, share: number, turn: number, wa
     const [lo, hi] = [Math.max(a, (p.units[i - 1]?.u1 ?? a) + 0.15, ...boards.filter((f) => f.x0 < o.u0).map((f) => f.x1 + 0.12)), Math.min(b, (p.units[i + 1]?.u0 ?? b) - 0.15, ...boards.filter((f) => f.x0 >= o.u0).map((f) => f.x0 - 0.12))];
     if (hi - lo < 0.5) return;
     if (p.bows.some((t) => t.x0 < o.u1 && t.x1 > o.u0) || p.balconies.some((t) => t.u0 < hi && t.u1 > lo)) return;
-    const wide = Math.min(hi - lo, narrow && !row ? WIDTHS[way]! * (0.9 + 0.2 * r(i, 0)) : Math.max(0.5, (o.u1 - o.u0) * (0.6 + 0.9 * r(i, 0))));
+    const wide = Math.min(hi - lo, narrow && !row ? WIDTHS[way]! * (0.9 + 0.2 * r(i, 0)) : Math.max(0.6, (o.u1 - o.u0) * (0.8 + 0.9 * r(i, 0))));
     const band = narrow && !row ? BANDS[(turn * (way + 1) + i * 2) % 7]! : null;
     const u0 = band ? lo + (hi - wide - lo) * ((turn * DRIFTS[way]! + r(i, 1) * 0.3) % 1) : Math.max(lo, Math.min(hi - wide, o.u0 + (r(i, 1) - 0.5) * 0.7));
     const y0 = band ? band[0] + 0.2 * (r(i, 2) - 0.5) : Math.max(0.35, Math.min(1.7, o.y0 + (r(i, 2) - 0.5) * 0.8));
@@ -445,7 +445,7 @@ function rounded(c: WallCtx, k: Look, zone: number, from: number, to: number, mo
 }
 
 /** A wall that is little more than the curve at its corner. */
-function turret(c: WallCtx, k: Look, zone: number, arc: number, b: number): Unit[] {
+function turret(c: WallCtx, zone: number, arc: number, b: number): Unit[] {
   const e = c.wall.edge;
   const v = (n: number) => hash(c.building.id, zone, e, 440 + n);
   const n = Math.max(1, Math.round((b - arc) / (0.9 + 0.9 * v(0))));
@@ -458,7 +458,7 @@ function turret(c: WallCtx, k: Look, zone: number, arc: number, b: number): Unit
 }
 
 /** Whether the name of the house runs down its front. */
-export const named = (b: Building, k: Look): boolean => b.to - b.from > 3 && !lined(b, k) && b.rnd(740) < (k.kind === 'blind' ? 0.95 : 0.3);
+const named = (b: Building, k: Look): boolean => b.to - b.from > 3 && !lined(b, k) && b.rnd(740) < (k.kind === 'blind' ? 0.95 : 0.3);
 /** Whether a casino has hung a wall of LEDs there instead. */
 export const lined = (b: Building, k: Look): boolean => k.kind === 'blind' && b.to - b.from > 2 && b.rnd(744) < 0.42;
 
@@ -484,7 +484,7 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
     const from = Math.max(v.from + 1, v.to - 2 - Math.floor(3 * v.rnd(743)));
     return far - near > 2.4 && level >= from ? { kind: 'blade', x0, x1: x0 + wide, from, to: v.to } : null;
   }
-  const figure = figureOf(c, main, near, far);
+  const figure = figureOf(c, near, far);
   if (figure) return level >= figure.from && level <= figure.to ? figure : null;
   if (v.aspects[e] !== 'side' || c.frnd(e, 430) > 0.22) return null;
   // A letter a storey, high up.
@@ -496,7 +496,7 @@ function signOf(c: WallCtx, k: Look, a: number, b: number): Feature | null {
 }
 
 /** The big neon of a street hangs over its shops, from the second storey to the fourth: on nearly every front, and on most gables that can be seen. */
-function figureOf(c: WallCtx, main: boolean, near: number, far: number): Feature | null {
+function figureOf(c: WallCtx, near: number, far: number): Feature | null {
   const { building: v } = c;
   const e = c.wall.edge;
   const rear = v.aspects[e] === 'rear';

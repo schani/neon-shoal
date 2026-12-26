@@ -21,7 +21,7 @@ export const BAND_STEPS = 16;
 export const GLASS = 0.013;
 export const STAND = 0.09;
 
-export interface NeonSheet {
+interface NeonSheet {
   /** Where a drawing is: its layer and its first channel there, one for each group of tubes. */
   places: readonly { layer: number; first: number }[];
   layers: number;
@@ -55,7 +55,7 @@ export function bend(line: readonly number[], per = 7): number[] {
 }
 
 /** What the scene has to know of a drawing, on a square of 1. */
-export interface NeonShape {
+interface NeonShape {
   art: number;
   box: readonly [x0: number, y0: number, x1: number, y1: number];
   /** Its tubes by colour, none for that of the house: how long they are, the share of time they burn, and the box around them. */

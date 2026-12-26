@@ -440,7 +440,7 @@ export class Architecture {
         rightCorner: rk,
       };
       w.stream('core').wallFrame(wall);
-      if (level === 0) style.quay(w, { ...wc, openDeck: open });
+      if (level === 0) style.quay(w, wc);
       else style.wall(w, wc);
       if (level) this.flanks(style, wc);
       if (level === 1 && wc.door) porch(w, wc);

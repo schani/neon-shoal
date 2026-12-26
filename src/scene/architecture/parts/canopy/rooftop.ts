@@ -1,7 +1,7 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { FLOOR_H } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { alongEdges, centreFrame, dryingLines, edgeOut, goesOn, insetBy, landmarkAt, leftovers, onPlot, openEdge, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, type Stand, stairCore, strungLights, tank, TUNGSTEN } from '../common';
+import { alongEdges, centreFrame, dryingLines, edgeOut, goesOn, insetBy, landmarkAt, leftovers, onPlot, openEdge, pick, rim, type RimLook, type RoofFamily, roofPlan, shade, shed, sitting, solarRow, type Stand, stairCore, strungLights, tank, TUNGSTEN } from '../common';
 import { coatOf, rootsOf } from './cover';
 import { bed } from './facade';
 import { GREENHOUSE, greenhouse } from './greenhouses';
@@ -10,7 +10,6 @@ import { canopyPitch, crown, topOf } from './tops';
 import { bush, cascade, creeper, green, hedgeRow, overgrow, tree, vineCurtain } from './plants';
 
 type Rnd = (n: number) => number;
-const pick = <T>(list: readonly T[], t: number): T => list[Math.floor(t * list.length)]!;
 
 type Use = 'shed' | 'tank' | 'beds' | 'tree' | 'pergola' | 'frames' | 'lines' | 'solar' | 'junk' | 'wild' | 'sit';
 const LEAST: Readonly<Record<Use, readonly [number, number]>> = {
@@ -29,7 +28,9 @@ const FAMILIES: Readonly<Record<Kind, RoofFamily<Use>>> = {
   boxes: { bare: 0.1, apart: 2.3, small: 'junk', uses: [['shed', 2.4], ['pergola', 1.6], ['lines', 2], ['sit', 2], ['tree', 1.8], ['frames', 1.2]] },
 };
 /** What is carried up to the lid of a storey set back. */
-const LID: RoofFamily<Use> = { bare: 0.1, apart: 2, small: 'tank', uses: [['tank', 3], ['tree', 2], ['beds', 2.4], ['frames', 1.4], ['solar', 1.4], ['junk', 1]] };
+const LID: RoofFamily<Use> = { bare: 0.1, apart: 2, small: 'tank', uses: [['tree', 4], ['tank', 2.4], ['beds', 2.4], ['frames', 1.4], ['solar', 1.4], ['junk', 0.8]] };
+/** What grows and is used under the beams of an unfinished storey: nothing tall. */
+const UNDER: RoofFamily<Use> = { bare: 0, apart: 1.9, small: 'wild', uses: [['beds', 4], ['wild', 3], ['sit', 2], ['lines', 1.6], ['frames', 1.4], ['junk', 1]] };
 /** Low enough for a string of bulbs above. */
 const LOW: readonly Use[] = ['beds', 'lines', 'frames', 'junk', 'wild', 'sit', 'solar', 'pergola'];
 const FLOORS: readonly (readonly [MatId, number])[] = [[Mat.mossConcrete, 0x62665a], [Mat.stainedConcrete, 0x6d6c64], [Mat.bitumen, 0x54534b], [Mat.paving, 0x6a6a62], [Mat.stainedConcrete, 0x7a766a]];
@@ -116,8 +117,7 @@ export function rooftop(w: MeshWriter, c: RoofCtx): void {
     w.groundDecal(s < 0.4 ? 'moss' : s < 0.7 ? 'puddle' : 'grime', x, z, x + d, z + d * 0.8, 0.01, { seed: s });
   }
   if (glass >= 0 && hx > 1.3 && hz > 1) return greenhouse(w, k, glass, hx, hz, (n) => c.crnd(400 + n));
-  // Nothing tall under the beams of an unfinished storey.
-  const plan = roofPlan(c, FAMILIES[k.kind], hx, hz, LEAST).filter(({ use }) => top !== 'bare' || LOW.includes(use));
+  const plan = roofPlan(c, top === 'bare' ? UNDER : FAMILIES[k.kind], hx, hz, LEAST);
   if (plan.length && c.rnd(42) < 0.65 && hx > 1.6 && plan.every(({ use }) => LOW.includes(use))) strungLights(w, hx, hz, c.rnd, k.rnd(166) < 0.6 ? TUNGSTEN : k.rnd(166) < 0.8 ? 0xff9a6a : GROW);
   furnish(w, c, k, plan);
 }

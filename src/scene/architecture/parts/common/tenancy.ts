@@ -5,7 +5,7 @@ import type { Hole } from './facade';
 import { hood } from './openings';
 
 /** What a tenant adds to a window without touching the wall. */
-export type Extra = 'awning' | 'laundry' | 'blind';
+type Extra = 'awning' | 'laundry' | 'blind';
 
 interface ExtraLook {
   /** Of their choosing. */

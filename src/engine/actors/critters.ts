@@ -12,9 +12,9 @@ import { Costume, RigPool } from './rigPool';
 import type { View } from './view';
 
 /** Motion channels of a cat or dog; see PAW_POSE. */
-export const Paw = { place: 0, gait: 1, look: 2, pose: 3, mood: 4 } as const;
+const Paw = { place: 0, gait: 1, look: 2, pose: 3, mood: 4 } as const;
 /** Motion channels of a bird; see BIRD_POSE. */
-export const Wing = { place: 0, beat: 1, tilt: 2 } as const;
+const Wing = { place: 0, beat: 1, tilt: 2 } as const;
 
 /** Cats and the dog. Actor `dog` is the last one of the pool. */
 export class Beasts {

@@ -3,6 +3,7 @@ import { cloth, laundry } from '../../architecture/parts/common/cloth';
 import { bulb, downlight, HALOGEN, TUNGSTEN } from '../../architecture/parts/common/lamps';
 import { type Landmark, landmarkAt } from '../../architecture/parts/common/landmarks';
 import { barsUp } from '../../architecture/parts/common/openings';
+import { pick } from '../../architecture/parts/common/variety';
 import { bareBulb } from '../kit/cabin';
 import { crabPot, float, net, rope } from '../kit/harbour';
 import { bulbString } from '../kit/lamps';
@@ -29,7 +30,6 @@ type Draw = (s: Stage, p: Perch) => void;
 const at = ({ l, e }: Perch, t: number): number => (e > 0 ? l * t : l * (1 - t));
 /** The end post of that side. */
 const post = ({ l, e }: Perch): number => (e > 0 ? 0.35 : l - 0.35);
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 
 const PAPERS = [0xd8a05c, 0xc8482e, 0xe6d2a4, 0xb8543a, 0x9ab08a] as const;
 const paper = (s: Stage, x: number, y: number, tint: number, long: boolean, scale = 1): void => {

@@ -1,9 +1,9 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import { balcony as slabbed, did, lerp, litness, stowed } from '../../plan';
-import { airCon, at, barsUp, batten, clearSpan, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, mixColor, nook, roomBehind, shade, sheet, sill } from '../common';
+import { airCon, at, barsUp, batten, clearSpan, doorUnit, eyebrow, face, FLUORESCENT, glazing, grille, type Hole, hood, laundry, mixColor, nook, pick, roomBehind, shade, sheet, sill } from '../common';
 import { type Block, type Finish, WASHES, worn } from './building';
-import { awake, boards, DUST, type Home, lookOf, ownPaint, panes, pick, shadedTube, SHEETS, STEEL, TARPS, tubeAt } from './homes';
+import { awake, boards, DUST, type Home, lookOf, ownPaint, panes, shadedTube, SHEETS, STEEL, TARPS, tubeAt } from './homes';
 
 type Draw = (w: MeshWriter, c: WallCtx, o: Home, f: Block) => void;
 

@@ -1,8 +1,8 @@
 import { Mat, type MeshWriter } from '../../../../engine';
 import type { WallCtx } from '../../context';
 import type { Feature } from '../../plan';
-import { doorLight, mixColor } from '../common';
-import { type Lot, pick } from './house';
+import { doorLight, mixColor, pick } from '../common';
+import type { Lot } from './house';
 
 const RAIL = 1.05;
 const STEPS = 14;

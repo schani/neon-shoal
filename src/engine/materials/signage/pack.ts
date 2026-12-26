@@ -1,7 +1,7 @@
 import type { SignSpec } from './signList';
 
 export const SIGN_SIZE = 2048;
-export interface SignRect {
+interface SignRect {
   layer: number;
   x: number;
   y: number;

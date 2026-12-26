@@ -69,11 +69,6 @@ export class Region {
     return out;
   }
 
-  /** Whether corner k of a cell lies inside, away from the rim. */
-  interior(cell: number, k: number): boolean {
-    return !this.inward.has(this.grid.quads[cell * 4 + k]!);
-  }
-
   /** Metres from a point in `cell` to the rim. Capped at about one cell. */
   clearance(cell: number, x: number, z: number): number {
     let best = 36;

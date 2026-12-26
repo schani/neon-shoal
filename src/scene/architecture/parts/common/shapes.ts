@@ -1,6 +1,7 @@
 import type { MeshWriter } from '../../../../engine';
-import { hash } from '../../../../model';
 import type { WallCtx } from '../../context';
+
+type V3 = readonly [number, number, number];
 
 /** Panel standing out of a wall from z0 to z1 with a bevelled face. 18 triangles, no back. */
 export function raised(w: MeshWriter, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, b = 0.04): void {
@@ -48,15 +49,15 @@ export function band(w: MeshWriter, c: MitreCtx, y0: number, y1: number, z1: num
 const ARRIS = 0.025;
 
 /** Blunt the building's convex corners between two heights, in the current surface. Returns where the flat wall starts and ends. */
-export function arrises(w: MeshWriter, c: MitreCtx, y0: number, y1: number, b = ARRIS): readonly [number, number] {
+export function arrises(w: MeshWriter, c: MitreCtx, y0: number, y1: number): readonly [number, number] {
   // Only a sharp corner is sure to belong to walls that both leave room for it.
   const left = c.wall.left === 'convex' && c.ml > 0.6;
   const right = c.wall.right === 'convex' && c.mr > 0.6;
   if (left) {
     const a = 2 * Math.atan(1 / c.ml);
-    w.quad([b * Math.cos(a), y0, -b * Math.sin(a)], [b, y0, 0], [b, y1, 0], [b * Math.cos(a), y1, -b * Math.sin(a)]);
+    w.quad([ARRIS * Math.cos(a), y0, -ARRIS * Math.sin(a)], [ARRIS, y0, 0], [ARRIS, y1, 0], [ARRIS * Math.cos(a), y1, -ARRIS * Math.sin(a)]);
   }
-  return [left ? b : 0, right ? c.w - b : c.w];
+  return [left ? ARRIS : 0, right ? c.w - ARRIS : c.w];
 }
 
 /** Room for something standing `reach` out of the wall between x0 and x1: clear of inner corners, back from outer ones. */
@@ -92,42 +93,5 @@ export function sheet(w: MeshWriter, x0: number, y0: number, x1: number, y1: num
   w.quad([x1, y0, z + swing], [x0, y0, z + swing], [x0, y1, z], [x1, y1, z]);
 }
 
-/** Cable between two local points, sagging in the middle. */
-export function cable(w: MeshWriter, a: readonly [number, number, number], b: readonly [number, number, number], sag: number, r = 0.03, parts = 5): void {
-  w.tube(
-    Array.from({ length: parts + 1 }, (_, i) => {
-      const t = i / parts;
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t] as const;
-    }),
-    r,
-    3,
-  );
-}
-
-/** Lumpy boulder. 60 triangles. */
-export function boulder(w: MeshWriter, x: number, y: number, z: number, r: number, seed: number): void {
-  const seg = 6;
-  const rows = 5;
-  const first = w.count;
-  const s = Math.floor(seed * 1e6);
-  const stretch = 0.75 + hash(s, 7) * 0.5;
-  for (let j = 0; j <= rows; j++) {
-    const a = (j / rows) * Math.PI;
-    for (let i = 0; i <= seg; i++) {
-      const pole = j === 0 || j === rows;
-      const k = 0.78 + 0.44 * hash(s, pole ? 0 : i % seg, j);
-      const b = ((i + (j % 2) * 0.5) / seg) * Math.PI * 2;
-      const nx = Math.sin(a) * Math.cos(b);
-      const ny = Math.cos(a);
-      const nz = Math.sin(a) * Math.sin(b);
-      w.vertex(x + nx * r * k * stretch, y + ny * r * k * 0.72, z + (nz * r * k) / stretch, nx, ny, nz, b * r, a * r);
-    }
-  }
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < seg; i++) {
-      const a = first + j * (seg + 1) + i;
-      const b = a + seg + 1;
-      if (j < rows - 1) w.tri(a, b + 1, b);
-      if (j > 0) w.tri(a, a + 1, b + 1);
-    }
-}
+/** Where a cable from a to b, `sag` below the chord at its middle, is at `t`. */
+export const slackAt = (a: V3, b: V3, sag: number, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];

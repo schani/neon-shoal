@@ -39,8 +39,8 @@ export class WeatherDrift {
   constructor(private readonly seed = Date.now() & 0xffff) {}
 
   /** The player chose the weather: leave it alone for a while. */
-  hold(hours = 6): void {
-    this.left = hours;
+  hold(): void {
+    this.left = 6;
   }
 
   /** Returns the new weather when it changes. */

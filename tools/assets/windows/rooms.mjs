@@ -45,7 +45,7 @@ const look = ({ w, h, data }, x, y, z, back, into) => {
   for (let k = 0; k < 3; k++) into[k] = (data[a + k] * (1 - fx) + data[b + k] * fx) * (1 - fy) + (data[c + k] * (1 - fx) + data[d + k] * fx) * fy;
 };
 
-function unwrap({ id, back, size: [W, H, D], gain = 1, cap = 60 }, size) {
+function unwrap({ id, back, size: [W, H, D], cap = 60 }, size) {
   const pano = panorama(id);
   const linear = new Float32Array(size * size * 3);
   const c = [0, 0, 0];
@@ -83,7 +83,7 @@ function unwrap({ id, back, size: [W, H, D], gain = 1, cap = 60 }, size) {
   }
   const grey = (mean[0] * 0.2126 + mean[1] * 0.7152 + mean[2] * 0.0722) / n;
   const white = mean.map((m) => (grey / (m / n)) ** 0.8);
-  const scale = (0.22 * gain) / mid;
+  const scale = 0.22 / mid;
   const pixels = Buffer.alloc(size * size * 3);
   for (let i = 0; i < size * size; i++)
     for (let q = 0; q < 3; q++) {

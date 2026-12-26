@@ -6,13 +6,13 @@ import { V } from './view';
 import { cos, float, floor, fract, If, int, Loop, max, min, mix, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
 /** Large-format sensor, 24 mm tall. The vertical field of view fixes the focal length. */
-export const SENSOR_HEIGHT = 0.024;
+const SENSOR_HEIGHT = 0.024;
 export const focalLength = (fov: number): number => SENSOR_HEIGHT / 2 / Math.tan((fov * Math.PI) / 360);
 
 /** Highlights open into upright ovals behind an anamorphic lens. Same area as a circle. */
 export const OVAL = [0.8, 1.25] as const;
 /** How far the barrel cuts into the pupil at the corners of the frame. */
-export const CAT_EYE = 0.42;
+const CAT_EYE = 0.42;
 
 const GOLDEN = 2.39996323;
 
@@ -57,16 +57,16 @@ export class DepthOfFieldPass {
   }
 
   /**
-   * `focus` in metres, 0 to follow the subject; `stop` is the T-stop. `share` scales the blur.
+   * `focus` in metres, 0 to follow the subject; `stop` is the T-stop.
    * Returns whether anything can be visibly out of focus.
    */
-  setLens(focus: number, stop: number, fov: number, share = 1): boolean {
+  setLens(focus: number, stop: number, fov: number): boolean {
     const f = focalLength(fov);
     const pupil = stop > 0 ? (f * f) / (stop * SENSOR_HEIGHT) : 0;
     const nearest = focus > 0 ? Math.max(focus, 0.3) : 1.5;
     this.chosen.value = focus > 0 ? 1 / nearest : -1;
     const visible = this.taps.value > 0 && (pupil / (nearest - f)) * this.height > 1;
-    this.gain.value = visible ? pupil * share * 0.25 * this.height : 0;
+    this.gain.value = visible ? pupil * 0.25 * this.height : 0;
     this.limit.value = this.height * 0.02;
     return visible;
   }

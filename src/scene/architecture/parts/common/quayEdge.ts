@@ -10,8 +10,7 @@ import { LAMP_POSTS, LAMPS_IN, TIMBER_LAMP } from './lampPosts';
 import { bulb, MERCURY, SODIUM, TUNGSTEN } from './lamps';
 import { quayUse, stepsAt } from './quay';
 import { block } from './shapes';
-
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
+import { pick } from './variety';
 
 /** Railing along x from x0 to x1, standing on y at depth z. Up to 1.1 m high. */
 type Rail = (w: MeshWriter, x0: number, x1: number, y: number, z: number, r: (i: number) => number) => void;

@@ -1,8 +1,8 @@
 import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, type PerspectiveCamera, RedFormat, RepeatWrapping, Storage3DTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, mix, smoothstep, texture3D, textureStore, uniform, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
+import { exp, float, Fn, fract, If, int, ivec3, localId, log, Loop, luminance, mix, smoothstep, texture3D, textureStore, uvec3, vec2, vec3, vec4, workgroupId } from 'three/tsl';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
-import { finite, type N } from '../nodes';
+import { finite, type N, u } from '../nodes';
 import { SKY } from '../sky/skyState';
 import { airTint, baseDensity, phase } from './air';
 
@@ -16,8 +16,6 @@ const VIEW_WIDTH = 1.28;
 const SHAFTS = 2.4;
 
 const BLUE_AIR: N = vec3(0.84, 1, 1.2);
-
-const u = (v: unknown): N => (uniform as N)(v);
 
 /** The camera a froxel grid belongs to. */
 const eye = () => ({

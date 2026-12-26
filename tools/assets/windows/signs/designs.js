@@ -2,10 +2,8 @@ import { ICON } from './draw.js';
 
 /** One drawing per sign of signList.ts. `up` marks raised letters, `tube` bent glass, `dark` what lets no light through. */
 
-const [RED, ORANGE, AMBER, PINK, BLUE, CYAN, GREEN, WHITE, VIOLET] = ['#ff3a1e', '#ff7a24', '#ffc04a', '#ff4a86', '#4a8cff', '#5ad8ff', '#4cff9a', '#ffe9cc', '#a878ff'];
+const [RED, ORANGE, AMBER, PINK, CYAN, GREEN, WHITE, VIOLET] = ['#ff3a1e', '#ff7a24', '#ffc04a', '#ff4a86', '#5ad8ff', '#4cff9a', '#ffe9cc', '#a878ff'];
 const PAPER = '#f3efe2';
-
-const HOURS = { jp: ['11:30 – 15:00', '17:30 – 翌2:00', '水曜定休'], hk: ['營業時間', '11:00 – 03:00'] };
 
 /** Tenant board: storeys with one bar each. */
 const tenants = (k, rows, foot) => {

@@ -10,7 +10,7 @@ interface Kit {
 }
 
 /** Kits for MeshWriter.run(): straight pieces repeated and stretched to fit, an elbow at every corner. */
-export const KITS = {
+const KITS = {
   pipe: { straight: 'pipe_straight', length: 2, elbow: 'pipe_elbow', reach: [0.2, 0.2] },
   pipe_thin: { straight: 'pipe_thin_straight', length: 2, elbow: 'pipe_thin_elbow', reach: [0.1, 0.1] },
   pipe_pvc: { straight: 'pipe_pvc_straight', length: 2, elbow: 'pipe_pvc_elbow', reach: [0.2, 0.2] },

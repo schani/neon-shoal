@@ -1,14 +1,14 @@
 import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { Town } from '../../../../model';
 import type { RoofCtx } from '../../context';
-import { axisOf, type Building, cover, type Deck, type Form, houseRoof, type HouseLook, insetBy, type Laid, landmarkAt, mixColor, pitchOf, pushed, shade, sheets, thinWall } from '../common';
+import { axisOf, type Building, cover, type Deck, edgeOut, type Form, houseRoof, type HouseLook, insetBy, type Laid, landmarkAt, measures, mixColor, pitchOf, pushed, shade, sheets, thinWall } from '../common';
 import { glazing } from './glass';
 import { GREENHOUSE } from './greenhouses';
 import { concrete, DARK, lampOf, type Look, rust } from './look';
-import { cascade, green, hedgeRow } from './plants';
+import { cascade, creeper, green, hedgeRow } from './plants';
 
 /** A roof of one form for the whole house, a storey of sheet and boards on it, one that never got its walls, or a greenhouse. */
-export type Top = Form | 'shack' | 'bare' | 'greenhouse';
+type Top = Form | 'shack' | 'bare' | 'greenhouse';
 
 /** Dealt to the houses; those that touch get different ones. */
 const TOPS: readonly Exclude<Top, 'greenhouse'>[] = ['flat', 'teeth', 'steps', 'shack', 'flat', 'barrel', 'ridge', 'flat', 'bare', 'steps', 'slope', 'flat'];
@@ -44,10 +44,36 @@ export function crown(w: MeshWriter, c: RoofCtx, k: Look, top: Exclude<Top, 'gre
       glazing(w, 0.02, y0, l - 0.02, y1, { lamp: lampFor(k), rnd: (i) => r(20 + (i % 60)), broken: 0.12, pane: 0.5 + 0.35 * k.rnd(178), sort: k.rnd(179) });
     },
   };
-  if (isForm(top)) return houseRoof(w, c, top, look);
+  if (isForm(top)) {
+    const deck = houseRoof(w, c, top, look);
+    if (top === 'slope' || top === 'ridge') overgrown(w, c, k, top);
+    return deck;
+  }
   if (top === 'bare') bare(w, c, k, (n) => c.crnd(180 + n));
   else shack(w, c, k, look);
   return null;
+}
+
+/** Creepers that came up over the eaves, thickest where they did. */
+function overgrown(w: MeshWriter, c: RoofCtx, k: Look, top: 'slope' | 'ridge'): void {
+  const turn = axisOf(c.town, c.cell, c.building);
+  const { low, rise } = measures(c.building, top);
+  for (const e of top === 'slope' ? [(turn + 2) % 4] : [turn, (turn + 2) % 4]) {
+    const r = (n: number) => c.frnd(e, 190 + n);
+    if (r(0) > 1.1 * k.grown) continue;
+    const mid = (i: number) => [0, 1].map((a) => (c.foot[(i % 4) * 2 + a]! + c.foot[((i + 1) % 4) * 2 + a]!) / 2) as [number, number];
+    const [[ax, az], [bx, bz]] = [mid(e), mid(e + 2)];
+    const run = Math.hypot(ax - bx, az - bz) / (top === 'ridge' ? 2 : 1);
+    const wide = edgeOut(w, c.foot, e, c.y);
+    const high = Math.hypot(run, rise);
+    const [root, far] = [wide * r(1), 0.6 + 0.9 * r(2)];
+    w.push().translate(0, low, 0).rotate('x', -Math.atan2(run, rise));
+    creeper(w, wide, high, {
+      cover: (x, y) => Math.min(1, 1.1 * far * k.grown + 0.3 - Math.abs(x - root) / wide - (0.8 * y) / high + 0.25 * Math.sin(x * 2.3 + r(3) * 9) * Math.sin(y * 1.9 + r(4) * 9)),
+      dead: () => 0.12, swell: (x, y) => 0.45 + 0.4 * Math.sin(x * 2.1 + y * 1.4 + r(5) * 20), front: () => 0.04, clear: [],
+    }, r(6), k.rnd(140));
+    w.pop();
+  }
 }
 
 /** Storey of sheet and boards, all over the house but for a way round it here and there and along taller walls. */

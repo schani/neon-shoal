@@ -21,11 +21,6 @@ export class Sky {
     scene.add(new Backdrop(this.noise, this.clouds).mesh);
   }
 
-  /** Sky colour along a unit direction, without discs and clouds. Usable from any shader. */
-  radiance(dir: N): N {
-    return skyRadiance(dir);
-  }
-
   /** What stands behind the far edge of the sea along a level unit direction. */
   horizon(dir: N): N {
     return skyRadiance(dir).add(cityGlow(this.noise, dir));

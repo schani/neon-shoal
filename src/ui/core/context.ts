@@ -27,14 +27,12 @@ export interface Ui {
 interface KeySpec {
   icon: IconName;
   tip: Tip;
-  class?: string;
   onclick?: () => void;
 }
 
 /** Square pictogram button. */
-export function iconKey(ui: Ui, { icon: name, tip, class: cls = '', onclick }: KeySpec): HTMLButtonElement {
+export function iconKey(ui: Ui, { icon: name, tip, onclick }: KeySpec): HTMLButtonElement {
   const el = h('button.key', { type: 'button', 'aria-label': tip.title, 'aria-keyshortcuts': tip.key ?? null }, icon(name));
-  if (cls) el.classList.add(...cls.split(' '));
   if (onclick) {
     el.addEventListener('click', () => {
       ui.game.uiSound('select');

@@ -65,15 +65,11 @@ export class Stage {
     return undefined;
   }
 
-  shares(cell: number, kind: FormationKind): boolean {
-    return (this.sharing.get(cell) ?? []).some((f) => f.kind === kind);
-  }
-
   /** Halo at a point in the writer's frame. */
-  glow(x: number, y: number, z: number, color: number, size: number, power = 1, mode: GlowMode = 'lamp', phase = 0): void {
+  glow(x: number, y: number, z: number, color: number, size: number, power = 1, mode: GlowMode = 'lamp'): void {
     const [px, py, pz] = this.w.point(x, y, z);
     const [r, g, b] = linear(color);
-    this.glows.push({ x: px, y: py, z: pz, size, color: [r * power, g * power, b * power], mode, phase });
+    this.glows.push({ x: px, y: py, z: pz, size, color: [r * power, g * power, b * power], mode, phase: 0 });
   }
 
   /** Spot in the writer's frame, facing local z turned by `turn`. */

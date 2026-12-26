@@ -1,5 +1,10 @@
 import { execFileSync } from 'node:child_process';
 
+export const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 /** A picture as 8-bit RGBA, resized to `size` squared. */
 export function pixels(file, size) {
   const data = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-vf', `scale=${size}:${size}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer: 1 << 28 });

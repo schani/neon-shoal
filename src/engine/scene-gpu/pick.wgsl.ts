@@ -2,7 +2,7 @@ import { CLUSTER, CLUSTER_WORDS, FINE, FREE } from './clusters';
 import { HIDDEN_WGSL } from './hidden.wgsl';
 
 /** Clusters listed per row of the copying dispatch. */
-export const ROW = 256;
+const ROW = 256;
 /** Bytes of the View uniform. */
 export const VIEW_BYTES = 224;
 /** Words per indirect draw; the arguments of the copying dispatch and the number of clusters follow the draws. */
