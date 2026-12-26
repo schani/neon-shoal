@@ -46,7 +46,7 @@ struct Frame { count: u32, bones: u32, moved: u32, frames: u32, time: f32, reach
 /** Slots to pose. The top bit marks somebody who was not posed last frame. */
 @group(0) @binding(6) var<storage, read> who: array<u32>;
 
-const PELVIS = 0; const SPINE2 = 3; const NECK = 4; const HEAD = ${HEAD};
+const SPINE2 = 3; const NECK = 4; const HEAD = ${HEAD};
 const ARM_L = 7u; const HAND_L = 9; const ARM_R = 11u; const HAND_R = 13; const THIGH_L = 14; const THIGH_R = 18; const FINGERS_L = 22u; const FINGERS_R = 32u;
 const JAW = 42; const EYE_L = ${EYE}; const LID_L = 45; const HEM = 47;
 const TAU = 6.2831853;

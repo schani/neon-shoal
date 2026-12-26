@@ -15,7 +15,7 @@ import { NO_OCCLUSION } from './screenLight';
 import { CityShadows } from './shadows';
 
 export { GRADES } from './looks';
-export { QUALITIES, type Quality } from './quality';
+export { type Quality } from './quality';
 
 /** Lens and film settings, animated by the camera rig and photo mode. */
 interface Lens {

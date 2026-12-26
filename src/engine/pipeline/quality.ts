@@ -1,5 +1,4 @@
-export const QUALITIES = ['performance', 'high', 'ultra'] as const;
-export type Quality = (typeof QUALITIES)[number];
+export type Quality = 'performance' | 'high' | 'ultra';
 
 export interface Features {
   occlusionSlices: number;

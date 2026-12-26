@@ -4,7 +4,7 @@ import { DECK_Y, type Edit, edgeNormal, FLOOR_H, type Formation, type FormationK
 import { clamp01, smooth } from './rig/smooth';
 import { type Folk, Voices } from './voices';
 
-export type Cue = 'hover' | 'select' | 'deny' | 'discover' | 'moveIn' | 'restless' | 'tier' | 'shutter' | 'open' | 'close' | 'step' | 'jump' | 'land' | 'splash';
+type Cue = 'hover' | 'select' | 'deny' | 'discover' | 'moveIn' | 'restless' | 'tier' | 'shutter' | 'open' | 'close' | 'step' | 'jump' | 'land' | 'splash';
 
 /** The voice of each district: what its rooms ring like, land like, walk like. */
 const VOICES: readonly { tone: ToneId; gain: number; hold: number; steps: readonly number[]; pop: TakeId; floor: TakeId }[] = [
