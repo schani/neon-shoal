@@ -538,7 +538,7 @@ export class CityScene {
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
     // On foot the focus puller holds the street.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
-    lens.aperture = this.cameraMode === 'walk' ? MathUtils.lerp(11, 4.5, G.night.value) : pose.blur > 0.02 ? 5 / pose.blur : 0;
+    lens.aperture = pose.blur > 0.02 ? 5 / pose.blur : 0;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : MathUtils.lerp(0.2, 0.4, G.night.value) * onFoot;
