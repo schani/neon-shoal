@@ -1078,7 +1078,7 @@ export class Throng {
     if ((timer[i] > (shy && !this.comes(i) ? HESITANT : 4) || this.held[i] > 8) && state[i] === State.walk && lead[i] < 0) {
       timer[i] = 0;
       this.goal[i] = rng.int(GOALS);
-      this.choose(i, this.via[i] < 0 ? -1 : link[this.via[i]], shy);
+      this.choose(i, shy || this.via[i] < 0 ? -1 : link[this.via[i]], shy);
     } else if (timer[i] > 6 && state[i] === State.seek && post[i] >= 0) this.stroll(i);
     // Others are in the doorway: through between them, or on down the street.
     else if (timer[i] > 8 && state[i] === State.leave) {
