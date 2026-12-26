@@ -617,10 +617,16 @@ it('builds where the ghost stands, and says before the click why nothing can be 
   expect(ghost).toBeNull();
   expect(game.view.hint).toMatchObject({ refused: true, text: 'The sea ends here' });
   expect(canvas.style.cursor).toBe('not-allowed');
+  at('pointerdown', x);
+  at('pointerup', x);
+  expect(game.report()).toMatch(/^NS1\S+\n[^]+clicks that built nothing: 1\nbuild rim: no cell at \S+ 0 0, eye /);
   tower(town, middle, LEVELS - 1);
   run(3);
   point(centers[middle * 2]!, centers[middle * 2 + 1]!);
   expect(game.view.hint).toMatchObject({ refused: true, text: 'That is as high as it goes' });
+  const built = [...town.rooms];
+  game.importCode(game.report());
+  expect([...town.rooms]).toEqual(built);
 });
 
 it('builds on the roof under a tank that hides the sea behind it', () => {

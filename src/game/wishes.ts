@@ -46,6 +46,8 @@ interface Member {
   held: number;
   /** Seconds since the card was dealt. */
   asked: number;
+  /** The last room that stood by then. */
+  before: number;
   /** Town revision this member was last matched against. */
   seen: number;
   view: Resident;
@@ -113,7 +115,7 @@ export class WishBook {
     cast: readonly Character[] = CAST,
     private readonly judge: Unfit = () => null,
   ) {
-    this.members = cast.map((who) => ({ who, state: 'waiting', home: -1, best: -1, fits: false, held: 0, asked: 0, seen: -1, view: this.present(who, 'waiting', null) }));
+    this.members = cast.map((who) => ({ who, state: 'waiting', home: -1, best: -1, fits: false, held: 0, asked: 0, before: NOWHERE, seen: -1, view: this.present(who, 'waiting', null) }));
     this.byId = new Map(this.members.map((m) => [m.who.id, m]));
     this.queue = [...this.members];
     this.tierView = this.describeTier();
@@ -450,7 +452,7 @@ export class WishBook {
     m.fits = found;
     m.best = best;
     if (m.state === 'wishing' || m.home < 0) this.show(m, best);
-    if (m.state === 'wishing') this.remark(m, found ? NOWHERE : this.latest);
+    if (m.state === 'wishing') this.remark(m, found || this.latest === m.before ? NOWHERE : this.latest);
   }
 
   /** What is wrong with a room that nobody could live in. */
@@ -557,6 +559,7 @@ export class WishBook {
 
   private enter(m: Member, state: Member['state']): void {
     m.state = state;
+    m.before = this.latest;
     m.held = m.asked = 0;
     m.fits = state === 'home';
     m.best = state === 'home' ? m.home : -1;

@@ -12,9 +12,11 @@ const RISE = 0.7;
 /** Metres that they lie under water when down, and from the waterline to the lamp. */
 const DEEP = 3.4;
 const LAMP = 2.02;
+/** Size of its light, against a bare bulb. */
+const SIZE = 2.6;
 const AMBER = new Color(0xffa437);
 /** Candela of a lamp, seconds between two flashes, and how far each is behind its neighbour. */
-const POWER = 26;
+const POWER = 40;
 const PERIOD = 2.4;
 const LAG = 0.09;
 
@@ -88,9 +90,9 @@ export class Rim {
       Object.assign(b.prop, { y, q: lean.toArray() });
       afloat.push(b.prop);
       const flash = clamp01(1 - Math.abs((((this.time - i * LAG) % PERIOD) + PERIOD) % PERIOD - 0.5) * 2) ** 2;
-      const power = b.up * (0.25 + 0.75 * flash);
+      const power = b.up * (0.4 + 0.6 * flash);
       const { x, y: top, z } = axis.set(0, LAMP, 0).applyQuaternion(lean).add(b.prop);
-      bulbs.add(x, top, z, AMBER, power);
+      bulbs.add(x, top, z, AMBER, power, SIZE);
       Object.assign(b.lamp, { x, y: top, z, r: AMBER.r * POWER * power, g: AMBER.g * POWER * power, b: AMBER.b * POWER * power });
       lights.guides.add(b.lamp);
       const next = this.buoys[(i + 1) % this.buoys.length]!;

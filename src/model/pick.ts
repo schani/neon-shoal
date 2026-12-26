@@ -42,8 +42,6 @@ export function pick(town: Town, ox: number, oy: number, oz: number, dx: number,
     return true;
   };
   for (let c = 0; c < grid.cellCount; c++) {
-    const top = town.top(c);
-    if (top < 0) continue;
     // Distance from the ray's ground line to the cell centre, as a cheap reject.
     const cx = centers[c * 2]! - ox;
     const cz = centers[c * 2 + 1]! - oz;
@@ -51,6 +49,7 @@ export function pick(town: Town, ox: number, oy: number, oz: number, dx: number,
       const cross = cx * dz - cz * dx;
       if ((cross * cross) / len2 > 100) continue;
     }
+    const top = town.top(c);
     for (let l = 0; l <= top; l++) {
       if (!rooms[c * LEVELS + l]) continue;
       const y0 = levelBase(l);
@@ -99,17 +98,20 @@ const FLAT = 0.5;
 /** As `pick`, but by what one sees: past the empty corners of a room, and with a tank on a roof, a balcony or a sign as part of theirs. */
 export function touch(town: Town, ray: Ray): Hit | null {
   const { ox, oy, oz, dx, dy, dz, seen } = ray;
-  const hit = pick(town, ox, oy, oz, dx, dy, dz);
-  if (seen === undefined) return hit;
+  const first = (): Hit | null => pick(town, ox, oy, oz, dx, dy, dz);
+  if (seen === undefined) return first();
   const { grid } = town;
   const at = { t: seen, x: ox + dx * seen, y: oy + dy * seen, z: oz + dz * seen };
   const { x, y, z } = at;
   const cell = grid.cellAt(x, z);
-  if (cell < 0) return hit;
+  if (cell < 0) return first();
   const level = y < DECK_Y ? 0 : Math.floor((y - DECK_Y) / FLOOR_H) + 1;
-  if (town.has(cell, level)) return pick(town, ox, oy, oz, dx, dy, dz, seen + FLAT) ?? hit;
+  if (town.has(cell, level)) return pick(town, ox, oy, oz, dx, dy, dz, seen + FLAT) ?? first();
   // Waves come and go; the cell stays.
-  if (y < FLAT) return hit?.face === 'sea' ? hit : { ...at, cell, level: -1, face: 'sea' };
+  if (y < FLAT) {
+    const hit = first();
+    return hit?.face === 'sea' ? hit : { ...at, cell, level: -1, face: 'sea' };
+  }
   let below = Math.min(level, LEVELS) - 1;
   while (below >= 0 && !town.has(cell, below)) below--;
   const roof: Hit | null = below >= 0 && y - levelTop(below) < TALL ? { ...at, cell, level: below, face: 'top' } : null;
@@ -129,7 +131,7 @@ export function touch(town: Town, ray: Ray): Hit | null {
     else if (!beside && d < close) [close, eaves] = [d, { ...at, cell: n, level: level - 1, face: 'top' }];
   }
   const pile: Hit | null = town.has(cell, level + 1) ? { ...at, cell, level: level + 1, face: 'bottom' } : null;
-  return wall ?? (close < EAVES ? eaves : null) ?? roof ?? pile ?? eaves ?? hit;
+  return wall ?? (close < EAVES ? eaves : null) ?? roof ?? pile ?? eaves ?? first();
 }
 
 /** Where a new room goes when this hit is clicked, or null if nothing fits. */

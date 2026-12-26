@@ -1,4 +1,4 @@
-import { CELL, levelTop, LEVELS, placement, type Ray, touch, type Town, WORLD_RADIUS } from '../model';
+import { CELL, type Hit, levelTop, LEVELS, placement, type Ray, touch, type Town, WORLD_RADIUS } from '../model';
 import type { Tool } from './api';
 
 export interface Target {
@@ -45,7 +45,9 @@ export class Builder {
   tool: Tool = 'build';
   room = 1;
   private stroke: Stroke | null = null;
-  /** What the last ray met: something that stands, or the sea. */
+  /** The room or the cell of sea that the last ray met. */
+  hit: Hit | null = null;
+  /** Where it met something that stands, or the sea. */
   touched: Point | null = null;
 
   /** Where the first house should go: in the middle of the first platform. */
@@ -68,7 +70,7 @@ export class Builder {
 
   /** What a primary click along this ray would do. */
   aim(ray: Ray, tool: Tool = this.tool): Target | Refusal {
-    const hit = touch(this.town, ray);
+    const hit = (this.hit = touch(this.town, ray));
     this.touched = hit ?? offing(ray);
     if (!hit) return this.touched ? 'rim' : 'none';
     if (tool !== 'build') {
@@ -82,8 +84,8 @@ export class Builder {
 
   /** Acts at once and starts a stroke. Returns why not when nothing happened. */
   press(ray: Ray): Refusal | null {
-    const hit = touch(this.town, ray);
     const at = this.aim(ray);
+    const { hit } = this;
     if (typeof at === 'string' || !hit) return typeof at === 'string' ? at : 'none';
     const side = typeof hit.face === 'number' || hit.face === 'bottom';
     this.stroke = {

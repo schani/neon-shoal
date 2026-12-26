@@ -243,6 +243,8 @@ export interface GameApi {
   setSettings(s: Partial<Settings>): void;
   /** The whole city as one line of text. */
   exportCode(): string;
+  /** The city, the view and the last clicks that built nothing, to be read by somebody who looks for the fault. */
+  report(): string;
   /** False when the text is not a city. */
   importCode(code: string): boolean;
   save(name: string): Promise<void>;
