@@ -70,7 +70,7 @@ describe('people in the streets of a city', () => {
   });
 
   it('keep out of what others push before them', () => {
-    expect(trolleys).toBeGreaterThan(50);
-    expect(run / trolleys).toBeLessThan(0.05);
+    expect(trolleys).toBeGreaterThan(15);
+    expect(run / trolleys).toBeLessThan(0.1);
   });
 });

@@ -1,9 +1,11 @@
 import { Vector3 } from 'three/webgpu';
-import { type Anchor as StreetAnchor, type Engine, G, HELM, linear, type Model, type Vehicle, type Waterline } from '../../engine';
+import { type Anchor as StreetAnchor, type Engine, G, HELM, type Light, linear, type Model, type Vehicle, type Waterline } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
+import type { Doing } from './acting';
 import { call, type Course, type Passage } from './ferry';
 import { attitude, type Point, Spring, wrap } from './motion';
+import { Packet } from './packet';
 import { type Chart, loop, type Route } from './routes';
 
 type Hull = Extract<Model, 'sampan' | 'tug' | 'waterTaxi' | 'ferry' | 'barge'>;
@@ -14,6 +16,9 @@ export interface Helm extends Point {
   seat: number;
   /** Hands on a handlebar. */
   rides?: boolean;
+  /** Of a passenger: how they get off, and what they do until then. */
+  passage?: Passage;
+  doing?: Doing;
 }
 
 interface Boat {
@@ -68,12 +73,16 @@ const HULLS: Record<Hull, { half: number; beam: number; cruise: number; room: nu
 const PAINTS: readonly (readonly [number, number])[] = [[0x5a1f18, 0x8c8676], [0x1f3a30, 0x9a9078], [0x1c2f40, 0x8a8a80], [0x1b1d1e, 0x6d3a22], [0x4a4438, 0x2f4a48]];
 const CANVAS = [0x3a4436, 0x5a5648, 0x2c3a44, 0x6a5540];
 const MOORED = 20;
+/** Where the lamp over a ferry's foredeck hangs. */
+const LAMP = [0, 4.1, 10.6] as const;
 
 /** Everything that floats: river boats, tugs, the ferry, and what is tied up at the quays. */
 export class Boats {
   /** Everything afloat: on a route, at a berth or calling. */
   private readonly boats: Boat[] = [];
   private readonly callers: Caller[] = [];
+  private packet: (Packet & { hull: Boat }) | null = null;
+  private readonly lamp: Light = { kind: 'point', x: 0, y: 0, z: 0, dir: [0, -1, 0], along: [1, 0, 0], r: 74, g: 50, b: 27, range: 9, angle: 1, w: 0.3, h: 0.3, mode: 1, shadow: 0, part: 0 };
   private readonly rng = new Rng(31);
   private planning: Generator<void, void> | null = null;
   private readonly p: Point = { x: 0, y: 0, z: 0 };
@@ -110,13 +119,35 @@ export class Boats {
     this.boats.splice(this.boats.indexOf(b), 1);
   }
 
+  /** Settlers wait off an empty sea, behind the cell where the first platform is asked for when seen from `yaw`. Null: nobody does. */
+  expect(yaw: number | null): void {
+    this.packet?.dismiss();
+    if (this.packet) this.scrap(this.packet.hull);
+    this.packet = null;
+    this.engine.lights.floating.delete(this.lamp);
+    const boat = yaw === null ? null : this.make('ferry', 0.37, null);
+    if (!boat) return;
+    const { centers } = this.town.grid;
+    const mark = this.town.grid.cellAt(0, 0);
+    boat.craft.presence = 1;
+    this.engine.lights.floating.add(this.lamp);
+    this.packet = new Packet(boat, mark, { x: centers[mark * 2]!, z: centers[mark * 2 + 1]! }, yaw!) as Packet & { hull: Boat };
+  }
+
+  /** A large boat lies here, or is about to. */
+  taken(x: number, z: number, metres: number): boolean {
+    return !!this.packet?.near(x, z, metres);
+  }
+
   /** Send for somebody. Null when no boat can reach any of the steps, or enough are under way. */
   bring(landings: readonly StreetAnchor[], to: { x: number; z: number }): Passage | null {
+    const aboard = this.packet?.join();
+    if (aboard) return aboard;
     if (this.callers.length >= 2) return null;
     const near = [...landings].sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z));
     for (const steps of near.slice(0, 3)) {
       if (this.callers.some((c) => Math.hypot(c.ashore[1]!.x - steps.x, c.ashore[1]!.z - steps.z) < 9)) continue;
-      const plan = call(this.town, steps);
+      const plan = call(this.town, steps, (x, z) => this.taken(x, z, 1.5));
       const boat = plan && this.make('sampan', this.rng.next(), null);
       if (!boat) continue;
       const { x, z, yaw } = plan.arrive.sample(0);
@@ -144,7 +175,7 @@ export class Boats {
     if (tier >= 4) wanted.push({ hull: 'barge', radius: near + 44, wobble: 0.05, stops: 7 }, { hull: 'tug', radius: near + 36, wobble: 0.12, stops: 6 });
     const old = this.boats.filter((b) => b.route);
     for (const [i, w] of wanted.entries()) {
-      const cost = chart.seaCost(HULLS[w.hull].room);
+      const cost = chart.bar(chart.seaCost(HULLS[w.hull].room), this.packet?.hulls ?? [], 9);
       yield;
       const stops = loop(rng, chart.cx, chart.cz, w.radius, w.stops, w.wobble, i % 2 === 0);
       const route = yield* chart.plan(cost, stops, () => 0);
@@ -172,7 +203,7 @@ export class Boats {
     const spots: { x: number; z: number; yaw: number; id: number; low?: boolean }[] = [];
     const at = (a: { x: number; z: number }) => Math.round(a.x * 7) * 1000 + Math.round(a.z * 7);
     for (const a of places) if (a.kind === 'berth') spots.push({ x: a.x, z: a.z, yaw: a.yaw + Math.PI, id: at(a) });
-    for (const a of berths.slice(0, 8)) spots.push({ x: a.x, z: a.z, yaw: Math.atan2(a.dz, -a.dx), id: at(a), low: true });
+    for (const a of berths.slice(0, 8)) if (!this.taken(a.x, a.z, 4)) spots.push({ x: a.x, z: a.z, yaw: Math.atan2(a.dz, -a.dx), id: at(a), low: true });
     const share = [0.02, 0.04, 0.05, 0.06, 0.07][tier]!;
     for (let c = 0; c < cellCount && spots.length < MOORED; c++) {
       if (!town.has(c, 0) || town.has(c, 1)) continue;
@@ -186,7 +217,7 @@ export class Boats {
         const l = Math.hypot(ex, ez) || 1;
         const x = (verts[a]! + verts[b]!) / 2 + (ez / l) * 1.7;
         const z = (verts[a + 1]! + verts[b + 1]!) / 2 - (ex / l) * 1.7;
-        if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 10)) continue;
+        if (this.taken(x, z, 4) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 10)) continue;
         spots.push({ x, z, yaw: Math.atan2(ex, ez) + (hash(c, 3) < 0.5 ? 0 : Math.PI), id: c * 4 + k });
       }
     }
@@ -208,6 +239,8 @@ export class Boats {
     const { water } = this.engine;
     for (const b of this.boats) if (b.route) this.sail(b, dt);
     for (const c of [...this.callers]) this.serve(c, dt);
+    this.packet?.update(dt, this.town, this.engine.camera.position);
+    if (this.packet) this.wash(this.packet.hull, dt);
     this.crew.length = 0;
     for (const b of this.boats) {
       const { half, beam, quick, line } = HULLS[b.hull];
@@ -227,6 +260,14 @@ export class Boats {
         const { x, y: at, z } = this.spot.set(0, HELM.y, HELM.z).applyMatrix4(b.craft.matrix);
         this.crew.push(Object.assign(b.helm, { x, y: at, z, yaw: b.yaw + sway * 0.18 }));
       }
+    }
+    if (this.packet) {
+      const { hull } = this.packet;
+      this.packet.carry((x, y, z) => this.spot.set(x, y, z).applyMatrix4(hull.craft.matrix), hull.yaw);
+      this.crew.push(...this.packet.seats);
+      const { x, y, z } = this.spot.set(...LAMP).applyMatrix4(hull.craft.matrix);
+      Object.assign(this.lamp, { x, y, z });
+      if (hull.gone && !hull.craft.presence) this.expect(null);
     }
     for (const { boat, passage } of this.callers) {
       if (passage.ashore) continue;

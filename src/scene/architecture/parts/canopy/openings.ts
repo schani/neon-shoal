@@ -106,7 +106,7 @@ export function fill(w: MeshWriter, opening: Hole, s: Spot): void {
 }
 
 /** Steel windows as the estate had them, a pane or two to the metre. */
-export const look = (k: Look, o: Pick<Hole, 'x0' | 'x1' | 'kind'>) => ({
+const look = (k: Look, o: Pick<Hole, 'x0' | 'x1' | 'kind'>) => ({
   frame: k.sash,
   bar: 0.05,
   cols: Math.max(1, Math.round((o.x1 - o.x0) / (0.55 + 0.6 * k.rnd(160)))),

@@ -5,11 +5,11 @@ import { mixColor } from '../../parts/common/colors';
 import { barsUp, cage, grille, hood } from '../../parts/common/openings';
 import { clearSpan } from '../../parts/common/shapes';
 import { branch, standpipe } from '../../parts/common/services';
+import { pick } from '../../parts/common/variety';
 import { lerp } from '../facade';
 import type { Act, Feature, Opening, Rect } from '../rules';
 import { frameOf, litness, type Skin } from './window';
 
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 const SHEETS: readonly MatId[] = [Mat.rustCorrugated, Mat.galvanised, Mat.corrugated];
 const STEEL = [0x6f6a5e, 0x59615c, 0x7f7a6c, 0x4d4f4e, 0x5d5148] as const;
 const DUST = 0x8a867c;

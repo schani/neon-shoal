@@ -5,12 +5,12 @@ import { faceOf, KINDS, lotOf, standing } from '../parts/yokocho/house';
 import { layout } from '../parts/yokocho/plans';
 import { coverOf, pitchedRoof, RIDGE, roofKey } from '../parts/yokocho/roof';
 import { footing, laneLayout, street } from '../parts/yokocho/street';
-import { isFlat, terrace } from '../parts/yokocho/terrace';
+import { isFlat, lonePitch, terrace } from '../parts/yokocho/terrace';
 import { upper } from '../parts/yokocho/upper';
 
 /** Drinking lanes: narrow timber houses patched with tin, a lantern here and there, steam from every kitchen. */
 export const yokocho: StyleBuilder = {
-  pitch: RIDGE,
+  pitch: (town, cell, level) => (isFlat(town, cell, level) ? lonePitch(town, cell, level) : RIDGE),
   families: KINDS.length,
   layout: (c) => (c.level > 1 ? layout(c) : laneLayout(c)),
   wall(w, c) {

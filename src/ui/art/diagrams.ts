@@ -29,7 +29,7 @@ function poly(...pts: Pt[]): string {
 }
 
 const DECK = 0.35;
-const room = (x: number, y: number, h: number, z = 0): Box => ({ x, y, z, h, kind: 'room' });
+const room = (x: number, y: number, h: number): Box => ({ x, y, z: 0, h, kind: 'room' });
 const focus = (x: number, y: number, h: number, z = 0): Box => ({ x, y, z, h, kind: 'focus' });
 const deck = (x: number, y: number, w = 1, d = 1): Box => ({ x, y, z: -DECK, h: DECK, w, d, kind: 'deck' });
 /** Tint laid over open cells. */

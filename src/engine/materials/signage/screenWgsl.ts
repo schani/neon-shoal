@@ -84,7 +84,7 @@ fn ledScreen(f: Frag, e: Env, film: texture_2d_array<f32>, filmS: sampler) -> Su
   let q = fract(g) - 0.5; let die = vec3f(exp(-pow(length(q - vec2f(-0.13, 0.0)) * 7.0, 2.0)), exp(-pow(length(q) * 7.0, 2.0)), exp(-pow(length(q - vec2f(0.13, 0.0)) * 7.0, 2.0)));
   let lens = 1.0 - smoothstep(0.27, 0.33, max(abs(q.x), abs(q.y))); let dead = step(cHash(cell + own * 37.0), 0.9985);
   let led = mix(vec3f(1), (die * 9.5 + 0.55 * lens) * dead, see);
-  let power = max(f.glow * f.glow * 32.0, 1.5) * mix(1.0, mix(0.85, ${NIGHT}, smoothstep(0.6, 1.6, least)), smoothstep(0.3, 0.8, e.night));
+  let power = max(f.glow * f.glow * 32.0, 1.5) * mix(1.0, mix(0.85, ${NIGHT}, smoothstep(1.2, 2.6, least)), smoothstep(0.3, 0.8, e.night));
   let rim = 1.0 - step(0.0, min(min(f.uv.x, 1.0 - f.uv.x) * size.x, min(f.uv.y, 1.0 - f.uv.y) * size.y) - 0.03);
   var o: Surf;
   o.glow = c * led * power * (1.0 - rim) * (1.0 - seam * 0.8) * mix(vec3f(0.12, 0.16, 0.2), vec3f(1), smoothstep(0.02, 0.75, nv));

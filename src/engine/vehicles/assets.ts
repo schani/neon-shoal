@@ -30,7 +30,7 @@ export const HELM = { y: 0.135, z: -2.82, seat: 0.47 } as const;
 export const RIDER = { y: 0.33, z: -0.28, seat: 0.46 } as const;
 
 /** First index and index count. */
-export type Range = readonly [number, number];
+type Range = readonly [number, number];
 
 export interface ModelInfo {
   /** Width, height, length. */
@@ -55,7 +55,7 @@ export const STRIDE = 20;
 /** Steps from the middle to a corner of the square that normals are unfolded into. */
 export const FOLD = 1023;
 
-export interface Shape {
+interface Shape {
   info: ModelInfo;
   vertices: ArrayBuffer;
   index: Uint32Array;
@@ -75,7 +75,7 @@ export async function unpack(zipped: Blob): Promise<Shape> {
 }
 
 /** A level as the shaders read it (material.ts, `Craft`), 16 bytes a vertex. */
-export interface Block {
+interface Block {
   /** x, y | z, edge 5 bits, hollow 5, tone 6. */
   place: Uint32Array;
   /** uv | normal 11 and 11 bits, coat 5, openness 5. */

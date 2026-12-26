@@ -3,7 +3,7 @@ import { Footway } from './footway';
 import type { World } from './world';
 
 /** Something in the way: a stall, a scooter, a planter. */
-export interface Solid {
+interface Solid {
   x: number;
   z: number;
   r: number;

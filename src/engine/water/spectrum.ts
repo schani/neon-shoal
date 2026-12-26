@@ -18,7 +18,7 @@ export interface Band {
 }
 
 /** One travelling wave: complex amplitude in metres, wave vector and angular speed. */
-export interface Wave {
+interface Wave {
   re: number;
   im: number;
   kx: number;
@@ -29,7 +29,7 @@ export interface Wave {
 /** A small repeatable stream, so the sea looks the same every session. */
 const stream = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-const smooth = (a: number, b: number, x: number) => {
+export const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };

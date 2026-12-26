@@ -49,6 +49,11 @@ fn propSurface(P: vec3f, N0: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, u
   let grime = clamp((1.0 - ao) * 1.5 + smoothstep(0.35, 0.95, blotch) * 0.75, 0.0, 1.0) * wear * select(0.75, 0.25, leaf);
   alb = mix(alb, mix(vec3f(0.055, 0.045, 0.034), alb * 0.45, 0.45), grime); rough = mix(rough, 0.85, grime * 0.7); metal *= 1.0 - grime * 0.7;
   let dust = smoothstep(0.55, 0.95, N.y) * wear * (0.3 + 0.7 * blotch) * (1.0 - e.wet) * 0.35; alb = mix(alb, vec3f(0.2, 0.18, 0.15), dust); rough = mix(rough, 0.95, dust);
+  // Dark and wet up to the last high water, overgrown with weed further down.
+  if (P.y < 0.8 && !leaf) {
+    let tide = P.y + (blotch - 0.5) * 0.4; let soaked = smoothstep(0.52, 0.36, tide); let weed = smoothstep(0.36, 0.06, tide) * 0.92;
+    alb = mix(alb * (1.0 - 0.78 * soaked), vec3f(0.021, 0.026, 0.009) * (0.5 + blotch), weed); rough = mix(mix(rough, 0.6, soaked), 0.95, smoothstep(0.06, -0.02, P.y));
+  }
 
   // Tangent frame from the pixel's own derivatives; v runs down the picture.
   let r1 = cross(py, N); let r2_ = cross(N, px); let s = select(-1.0, 1.0, dot(px, r1) >= 0.0);

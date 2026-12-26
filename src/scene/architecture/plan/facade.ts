@@ -12,7 +12,7 @@ export const lerp = ([a, b]: Range, t: number): number => a + (b - a) * t;
 const count = ([a, b]: Range, t: number): number => Math.floor(a + (b + 1 - a) * t);
 
 /** Clear wall between two piers. */
-export interface Bay {
+interface Bay {
   u0: number;
   u1: number;
 }
@@ -252,7 +252,6 @@ export class Facade<K extends string> {
       const r: Rnd = (k) => o.r(100 + salt * 40 + k);
       o.acts.push({ what: e.what, at: null, reach: e.reach ?? 0, r });
       if (e.grow) this.resize(row, i, e.grow, r);
-      if (e.becomes) o.kind = e.becomes;
     };
     openings.forEach((o, i) => {
       const gone = o.tenant.kind === 'gone';

@@ -7,6 +7,7 @@ import { characterAt, lamplightAt } from './character';
 import { dress, LAMP_POSTS, LAMPS_IN, type LampState } from './lampPosts';
 import { FLUORESCENT, SODIUM, TUNGSTEN } from './lamps';
 import type { Paving } from './paving';
+import { slackAt } from './shapes';
 import { perDistrict, spread } from './spread';
 
 type V3 = readonly [number, number, number];
@@ -94,8 +95,7 @@ function festoon(w: MeshWriter, a: V3, b: V3, seed: number): void {
   const n = Math.round(span / (0.55 + seed * 0.3));
   const color = seed < 0.35 ? TUNGSTEN : seed < 0.6 ? 0xffe2b8 : FLUORESCENT;
   for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    const [x, y, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    const [x, y, z] = slackAt(a, b, sag, (i + 0.5) / n);
     w.stream('detail').surface(Mat.plastic, 0x16181a).cylinder(x, y - 0.05, z, y, 0.016, 0.012, 5, 'none');
     if ((seed * 37 + i * 0.618) % 1 < 0.12) continue;
     w.stream('core').surface(Mat.neon, color, { glow: 0.72 }).cylinder(x, y - 0.125, z, y - 0.05, 0.034, 0.018, 6, 'both');
@@ -104,7 +104,7 @@ function festoon(w: MeshWriter, a: V3, b: V3, seed: number): void {
 }
 
 /** Two to five cables of different thickness and slack, one of them often a lashed bundle. */
-export function bundle(w: MeshWriter, a: V3, b: V3, seed: number): void {
+function bundle(w: MeshWriter, a: V3, b: V3, seed: number): void {
   const n = 2 + Math.floor(seed * 4);
   const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
   const [nx, nz] = [-(b[2] - a[2]) / (span || 1), (b[0] - a[0]) / (span || 1)];

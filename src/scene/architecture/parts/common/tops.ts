@@ -2,12 +2,12 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import type { RoofCtx } from '../../context';
 import { shade } from './colors';
 import { edgeOut, pushed } from './frames';
+import { pick } from './variety';
 
 type Rnd = (n: number) => number;
 type V3 = readonly [number, number, number];
 type Skin = readonly [MatId, number];
 type Line = readonly (readonly [number, number])[];
-const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))]!;
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export interface RimLook {
@@ -114,13 +114,18 @@ export function rim(w: MeshWriter, c: RoofCtx, look: RimLook, skip: readonly num
   }
 }
 
+/** Pieces of a vault. */
+const STAVES = 8;
+/** Metres from the edge of a cell to the face of a taller wall next door. */
+const GAP = 0.37;
+
 /** A roof with a slope, over a whole house or a part of it, and the walls up to it. */
-export interface Cover {
+interface Cover {
   /** Its corners, world xz, in the order of the cell's. */
   foot: ArrayLike<number>;
   y: number;
-  /** One slope that falls from edge `turn` to the one opposite; a ridge from the edge after it to the one before; or a row of slopes, each with a light in its upright side. */
-  form: 'slope' | 'ridge' | 'teeth';
+  /** One slope that falls from edge `turn` to the one opposite; a ridge or a vault from the edge after it to the one before; or a row of slopes, each with a light in its upright side. */
+  form: 'slope' | 'ridge' | 'barrel' | 'teeth';
   turn: number;
   /** Height of the walls, and of the roof above them. */
   low: number;
@@ -128,9 +133,13 @@ export interface Cover {
   /** How far it stands out over edges with nothing beyond them. */
   over: number;
   free(edge: number): boolean;
+  /** Edges with a taller wall, which it runs on into. */
+  abuts?(edge: number): boolean;
   draw: {
     /** A slope in world axes, its lower edge from a to b, its upper from d to c. */
     slope(a: V3, b: V3, c: V3, d: V3): void;
+    /** The same for a piece of a vault, and which way it faces along its lower and its upper edge. */
+    vault?(q: readonly [V3, V3, V3, V3], lower: V3, upper: V3): void;
     /** Wall on an edge in the frame of that edge, `l` long; `top`: its upper outline from left to right. */
     wall(edge: number, l: number, top: Line): void;
     /** Light between two slopes, `l` long, from y0 to y1 in its own frame. */
@@ -139,25 +148,34 @@ export interface Cover {
 }
 
 /** Lay it out. `teeth`: how many. */
-export function cover(w: MeshWriter, { foot, y, form, turn, low, rise, over, free, draw }: Cover, teeth = 2): void {
+export function cover(w: MeshWriter, { foot, y, form, turn, low, rise, over, free, abuts, draw }: Cover, teeth = 2): void {
   const high = low + rise;
+  const arch = (t: number) => low + rise * 4 * t * (1 - t);
   const spans: readonly (readonly [number, number, number, number])[] =
-    form === 'slope' ? [[0, high, 1, low]] : form === 'ridge' ? [[0, low, 0.5, high], [0.5, high, 1, low]] : Array.from({ length: teeth }, (_, i) => [i / teeth, high, (i + 1) / teeth, low] as const);
+    form === 'slope' ? [[0, high, 1, low]] : form === 'ridge' ? [[0, low, 0.5, high], [0.5, high, 1, low]] : form === 'barrel' ? Array.from({ length: STAVES }, (_, i) => [i / STAVES, arch(i / STAVES), (i + 1) / STAVES, arch((i + 1) / STAVES)] as const) : Array.from({ length: teeth }, (_, i) => [i / teeth, high, (i + 1) / teeth, low] as const);
   const p = (k: number): readonly [number, number] => [foot[((turn + k) % 4) * 2]!, foot[((turn + k) % 4) * 2 + 1]!];
   const [c0, c1, c2, c3] = [p(0), p(1), p(2), p(3)];
   const at = (s: number, t: number, h: number): V3 => [mix(mix(c0[0], c1[0], s), mix(c3[0], c2[0], s), t), h, mix(mix(c0[1], c1[1], s), mix(c3[1], c2[1], s), t)];
   const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[2] - b[2]) || 1;
   const wide = dist(at(0, 0.5, 0), at(1, 0.5, 0));
   const deep = dist(at(0.5, 0, 0), at(0.5, 1, 0));
-  const [s0, s1] = [free((turn + 3) % 4) ? -over / wide : 0, free((turn + 1) % 4) ? 1 + over / wide : 1];
+  const past = (k: number) => (free((turn + k) % 4) ? over : abuts?.((turn + k) % 4) ? GAP : 0);
+  const [s0, s1] = [-past(3) / wide, 1 + past(1) / wide];
+  const [ax, az] = [(c2[0] + c3[0] - c0[0] - c1[0]) / 2 / deep, (c2[1] + c3[1] - c0[1] - c1[1]) / 2 / deep];
+  const facing = (t: number): V3 => {
+    const fall = (4 * rise * (1 - 2 * t)) / deep;
+    const n = Math.hypot(1, fall);
+    return [(-fall * ax) / n, 1 / n, (-fall * az) / n];
+  };
   w.push().frame(0, y, 0);
   for (const [t0, h0, t1, h1] of spans) {
-    const out = (t: number) => (t <= 0 ? (free(turn) ? over : 0) : t >= 1 ? (free((turn + 2) % 4) ? over : 0) : form === 'teeth' ? 0.12 : 0) / deep;
+    const out = (t: number) => (t <= 0 ? past(0) : t >= 1 ? past(2) : form === 'teeth' ? 0.12 : 0) / deep;
     const [u0, u1] = [t0 - (t0 <= 0 || form === 'teeth' ? out(t0) : 0), t1 + (t1 >= 1 ? out(t1) : 0)];
     const fall = (h1 - h0) / (t1 - t0);
     const [g0, g1] = [h0 + fall * (u0 - t0), h1 + fall * (u1 - t1)];
-    if (h1 < h0) draw.slope(at(s0, u1, g1), at(s1, u1, g1), at(s1, u0, g0), at(s0, u0, g0));
-    else draw.slope(at(s1, u0, g0), at(s0, u0, g0), at(s0, u1, g1), at(s1, u1, g1));
+    const [q, a, b] = h1 < h0 ? [[at(s0, u1, g1), at(s1, u1, g1), at(s1, u0, g0), at(s0, u0, g0)] as const, u1, u0] : [[at(s1, u0, g0), at(s0, u0, g0), at(s0, u1, g1), at(s1, u1, g1)] as const, u0, u1];
+    if (form === 'barrel' && draw.vault) draw.vault(q, facing(a), facing(b));
+    else draw.slope(...q);
   }
   if (form === 'teeth')
     for (let i = 1; i < teeth; i++) {
@@ -169,7 +187,7 @@ export function cover(w: MeshWriter, { foot, y, form, turn, low, rise, over, fre
   for (let k = 0; k < 4; k++) {
     const l = edgeOut(w, foot, (turn + k) % 4, y);
     const top: [number, number][] =
-      k === 0 ? [[0, form === 'ridge' ? low : high], [l, form === 'ridge' ? low : high]]
+      k === 0 ? [[0, spans[0]![1]], [l, spans[0]![1]]]
       : k === 2 ? [[0, low], [l, low]]
       : spans.flatMap(([t0, h0, t1, h1]): [number, number][] => [[t0 * l, h0], [t1 * l, h1]]);
     draw.wall((turn + k) % 4, l, k === 1 ? top.map(([x, h]): [number, number] => [l - x, h]).reverse() : top);

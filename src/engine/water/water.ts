@@ -51,6 +51,8 @@ const FAR = 300;
 /** Share of the sun that reaches the water in a shadow, scattered in from the sides. */
 const MURK = 0.35;
 const EDGE = 2380;
+/** Daylight too weak to show a shadow in the water. */
+const FAINT = 0.02;
 /** Share of light that may be lost. */
 const DARK = 5e-4;
 
@@ -156,7 +158,10 @@ export class Water {
       // Murky harbour water returns a few percent of the light that enters it, grey-green far out and green-brown over the mud.
       const skyFill: N = mix(G.skyZenith, G.skyHorizon, 0.4).toVar();
       const cloudy: N = sky.clouds.shadow(P).toVar();
-      const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(mix(float(MURK), float(1), gi.sunVisibility(P.add(vec3(0, 1, 0))))).mul(1 / Math.PI).toVar();
+      const daylight: N = G.sunColor.mul(sunUp).mul(cloudy).mul(1 / Math.PI).toVar();
+      If(daylight.x.max(daylight.y).max(daylight.z).greaterThan(FAINT), () => {
+        daylight.mulAssign(mix(float(MURK), float(1), gi.sunVisibility(P.add(vec3(0, 1, 0)))));
+      });
       const clear: N = smoothstep(15, 0, d.add(tile(noise, P.xz.div(83)).r.sub(0.5).mul(5))).toVar();
       const crest: N = surface.z.max(0).mul(0.3).add(dot(slope, V.xz).mul(-1.4)).clamp(-0.3, 1);
       const body: N = daylight.add(mix(skyFill, neon, 0.7)).mul(mix(mix(vec3(0.016, 0.03, 0.029), vec3(0.042, 0.048, 0.03), clear), mix(vec3(0.0075, 0.0118, 0.0112), vec3(0.0138, 0.0142, 0.0112), clear), G.night)).mul(tile(noise, P.xz.div(47).add(0.6)).g.add(0.5)).mul(crest.add(1)).toVar();
@@ -255,8 +260,9 @@ export class Water {
       const mirrored: N = above.mul(city.a.oneMinus()).mul(fresnel).add(city.rgb.min(40).mul(fresnel.mul(G.night.mul(0.7).add(1.15)).add(G.night.mul(0.02).add(0.01)))).toVar();
 
       // A film of oil here and there by the quays, thin enough to split the light into colours.
-      const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(smoothstep(12, 2, d)).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
-      If(slick.greaterThan(0), () => {
+      const calm: N = smoothstep(12, 2, d).mul(smoothstep(0.05, 0.015, pixel)).mul(SKY.swell.mul(-2).add(1).max(0)).toVar();
+      If(calm.greaterThan(0), () => {
+        const slick: N = smoothstep(0.65, 0.78, tile(noise, P.xz.div(67).add(slope.mul(0.02)).add(SKY.drift.mul(0.0004))).g).mul(calm);
         const film: N = tile(noise, P.xz.div(23).add(slope.mul(0.05))).r.mul(3.2).add(0.6).mul(cosine.mul(0.5).add(0.7)).toVar();
         mirrored.mulAssign(mix(vec3(1), vec3(film, film.mul(1.2), film.mul(1.45)).mul(Math.PI * 2).cos().mul(0.75).add(1.7), slick.mul(0.45)));
       });
@@ -271,8 +277,7 @@ export class Water {
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
-      const haze: N = this.fog.transparent(vec3(0), P).toVar();
-      const air: N = this.fog.transparent(vec3(1), P).sub(haze).toVar();
+      const { rgb: haze, a: air } = this.fog.before(P).toVar();
       const waste: N = flotsam(noise, P.xz, slope, d, pixel).toVar();
       const lid: N = fresnel.oneMinus().mul(foam.mul(-0.8).add(1)).mul(waste.a.oneMinus()).toVar();
       const color: N = mix(mix(under.mul(fresnel.oneMinus()).add(mirrored), foamLight.mul(waste.rgb), waste.a), foamLight, foam.mul(0.8)).toVar();
@@ -287,7 +292,7 @@ export class Water {
       // The far sea dissolves into the sky so its edge never shows.
       const level: N = vec3(V.x.negate(), 0, V.z.negate()).normalize().toVar();
       // Haze low over the bay holds the glow of the city behind it.
-      const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).toVar();
+      const low: N = exp(away.sub(60).max(0).mul(G.fogDensity).mul(-0.8)).oneMinus().mul(exp(V.y.mul(-11))).mul(0.5).toVar();
       If(low.greaterThan(DARK), () => {
         color.addAssign(cityGlow(noise, level).mul(low).mul(city.a.mul(-0.7).add(1)));
       });
@@ -319,6 +324,11 @@ export class Water {
   /** Height of the swell, for things that float. */
   heightAt(x: number, z: number): number {
     return this.waves.heightAt(x, z);
+  }
+
+  /** `mirror`: resolution of the mirror as a share of the canvas. */
+  fit(mirror: number): void {
+    this.mirror.scale = mirror;
   }
 
   /** Shaders of everything that the water mirrors. */

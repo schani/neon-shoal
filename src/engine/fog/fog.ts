@@ -3,6 +3,7 @@ import { cameraPosition, exp, float, Fn, fract, screenCoordinate, vec2, vec3, ve
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
+import { sided } from '../sky/radiance';
 import { SKY } from '../sky/skyState';
 import { pathDensity } from './air';
 import { Froxels } from './froxels';
@@ -82,6 +83,6 @@ export class Fog {
     const edge: N = now.pos.add(v.div(beyond));
     const rest: N = v.length().mul(beyond.sub(1).div(beyond)).toConst();
     const kept: N = exp(pathDensity(edge.y, pos.y, rest).add(rest.min(BAY).mul(SKY.aerial).mul(0.3)).negate()).toConst();
-    return vec4(near.rgb.add(G.fogColor.mul(kept.oneMinus()).mul(near.a)), near.a.mul(kept));
+    return vec4(near.rgb.add(G.fogColor.mul(sided(v)).mul(kept.oneMinus()).mul(near.a)), near.a.mul(kept));
   }, { pos: 'vec3', jitter: 'vec3', return: 'vec4' });
 }

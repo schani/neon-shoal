@@ -14,11 +14,11 @@ export function girder(w: MeshWriter, p: Panel, y0: number, y1: number, z: numbe
 }
 
 /** Half of an H-column at a panel's end; the next wall draws the other half. */
-export function halfColumn(w: MeshWriter, p: Panel, right: boolean, y0: number, y1: number, z: number, half = 0.15): void {
+export function halfColumn(w: MeshWriter, p: Panel, right: boolean, y0: number, y1: number, z: number): void {
   const e = right ? p.right : p.left;
   if (e.kind === 'concave') return;
   const t = 0.025;
-  const x = right ? p.w - half : half;
+  const x = right ? p.w - 0.15 : 0.15;
   const look = right ? -1 : 1;
   const web = right ? p.w - 0.012 : 0.012;
   skin(w, p, y0, y1, z, right ? { from: x } : { to: x });

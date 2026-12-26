@@ -2,6 +2,7 @@ import { Mat, type MatId, type MeshWriter } from '../../../../engine';
 import { mixColor } from '../../parts/common/colors';
 import { eyebrow, glazing, sill } from '../../parts/common/openings';
 import type { WallCtx } from '../../context';
+import { pick } from '../../parts/common/variety';
 import type { Opening, Rect } from '../rules';
 
 export interface Skin {
@@ -9,7 +10,7 @@ export interface Skin {
   color: number;
   wear: number;
 }
-export const FRAMES = [0x7d827f, 0x4a3d31, 0x3f5a4c, 0x99948a, 0x5b6468, 0x2d2f30, 0x6f665a] as const;
+const FRAMES = [0x7d827f, 0x4a3d31, 0x3f5a4c, 0x99948a, 0x5b6468, 0x2d2f30, 0x6f665a] as const;
 
 interface WindowLook {
   /** Paint on the frame as the building came. */
@@ -30,7 +31,6 @@ interface WindowLook {
   panel?: Skin;
 }
 
-const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 /** What the lamp behind an opening does. A household is up or asleep, but for one room in five. */
 export const litness = (o: Opening): number => (o.tenant.kind === 'gone' ? 0.02 + 0.1 * o.r(30) : o.r(38) < 0.2 ? o.r(30) : Math.max(0, Math.min(1, o.tenant.lit + 0.08 * (o.r(30) - 0.5))));
 
@@ -82,6 +82,6 @@ function bars(w: MeshWriter, h: Rect, z: number, color: number, look: WindowLook
 }
 
 /** Opening closed for good or for now: brick, board, sheet or render, never quite flush. */
-export function closed(w: MeshWriter, o: Opening, skin: Skin, deep = 0.02 + 0.07 * o.r(38)): void {
-  w.stream('core').surface(skin.mat, skin.color, { wear: Math.min(1, skin.wear + 0.2 * o.r(39)) }).rect(o.x0, o.y0, o.x1, o.y1, o.z - deep);
+export function closed(w: MeshWriter, o: Opening, skin: Skin): void {
+  w.stream('core').surface(skin.mat, skin.color, { wear: Math.min(1, skin.wear + 0.2 * o.r(39)) }).rect(o.x0, o.y0, o.x1, o.y1, o.z - (0.02 + 0.07 * o.r(38)));
 }

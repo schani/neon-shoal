@@ -66,11 +66,6 @@ export class Props {
     });
   }
 
-  /** Placed props. */
-  get count(): number {
-    return this.instances.counts.reduce((s, n) => s + n, 0);
-  }
-
   /** Replace the models of one group (a city chunk or a set-piece). Empty removes it. */
   set(group: string, refs: readonly PropRef[]): void {
     if (!this.instances.set(group, refs)) return;

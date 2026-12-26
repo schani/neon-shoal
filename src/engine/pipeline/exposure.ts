@@ -21,9 +21,9 @@ const BALANCE = [20, 12] as const;
 /** Frames until clouds and bounced light have caught up with a jump. */
 const SETTLED = 24;
 
-/** Where the average of the image should land, in stops from middle grey. Night is printed as night. */
+/** Where the average of the image should land, in stops from middle grey. Night is printed as night, most of all down in the streets. */
 const DAY_KEY = -0.3;
-const NIGHT_KEY = -1.1;
+const NIGHT_KEY = [-1.1, -1.6] as const;
 /** Luminance, as log2, that the eye is adapted to by day and by night. The meter only corrects part of the way from there. */
 const DAY_LIGHT = 0.2;
 const NIGHT_LIGHT = -5;
@@ -152,7 +152,7 @@ export class Exposure {
       });
       const average: N = sum.div(used.max(1)).toVar();
       const usual: N = mix(float(DAY_LIGHT), float(NIGHT_LIGHT), G.night);
-      const wanted: N = mix(float(DAY_KEY), float(NIGHT_KEY), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
+      const wanted: N = mix(float(DAY_KEY), mix(float(NIGHT_KEY[0]), float(NIGHT_KEY[1]), G.street), G.night).sub(mix(usual, average, mix(float(DAY_TRUST), float(TRUST), G.night))).add(smoothstep(...FEW_LAMPS, bright).mul(G.night).mul(OPEN_UP)).toVar();
       const glaring: N = bright.add(wanted).sub(HEADROOM).max(0);
       const lit: N = float(atomicLoad(this.bins.element(uint(BINS)))).toVar();
       const close: N = float(atomicLoad(this.bins.element(uint(BINS + 1)))).div(lit.max(1));

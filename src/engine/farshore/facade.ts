@@ -20,7 +20,8 @@ const CLEAR = 300;
 /** Where the light of the city itself comes from once the sky is dark. */
 const DOWNTOWN = vec2(-0.86, 0.51);
 
-/** Metres over which mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+/** Metres over which clear day, mist and smog take two thirds of what is left of a mass: thinner than the frame's, or nothing would be. */
+const DAY = 2300;
 const MIST = 950;
 const SMOG = 380;
 /** The part of a colour below zero, which three.js would cut off. It takes back some of the fog that the frame adds. */
@@ -197,7 +198,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
         const run: N = tile(noise, vec2(at.x.div(29).add(seed.mul(0.7)), y.div(210)), 0).toVar();
         const strake: N = y.div(2.3).toVar();
         const joint: N = inside(strake.fract().sub(0.5).abs(), 0.47, soft.y.div(2.3)).mul(inside(at.x.div(8.6).add(strake.floor().mul(0.37)).fract().sub(0.5).abs(), 0.49, soft.x.div(8.6)));
-        albedo.mulAssign(joint.mul(0.25).add(0.75).mul(smoothstep(0.25, 0.75, wear.r).mul(1.3).add(0.4)));
+        // White paint shows less of it.
+        albedo.mulAssign(joint.mul(0.25).add(0.75).mul(mix(smoothstep(0.25, 0.75, wear.r).mul(1.3).add(0.4), float(0.95), tint.g.mul(1.6).min(0.8))));
         // Paint goes chalky where the sun gets at it.
         albedo.addAssign(smoothstep(0.35, 1.1, up).mul(wear.g).mul(0.05));
         If(id.z.greaterThan(0.01), () => {
@@ -326,7 +328,8 @@ export function facadeMaterial(noise: StorageTexture, clouds: Clouds, fog: Fog, 
     If(cameraPosition.y.greaterThan(0), () => {
       const frame: N = fog.before(P).toVar();
       const left: N = frame.a.clamp(0.01, 0.99).toVar();
-      const more: N = exp(far.div(mix(float(-MIST), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
+      const clear: N = smoothstep(0.32, 0.14, SKY.haze).mul(smoothstep(0.9, 0.4, G.night));
+      const more: N = exp(far.div(mix(mix(float(-MIST), float(-DAY), clear), float(-SMOG), SKY.dust))).sub(left).max(0).toVar();
       seen.assign(seen.mul(left.add(more)).sub(frame.rgb.mul(more).div(left.oneMinus())).div(left));
     });
     debt.assign(seen.min(0));

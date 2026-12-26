@@ -11,9 +11,9 @@ const grid = createGrid();
 const TENEMENT = RULES.scatter;
 
 /** Every wall of a town as the style would be asked to draw it. */
-function wallsOf(town: Town, edits: readonly Edit[], style = 0): Map<string, WallCtx> {
+function wallsOf(town: Town, edits: readonly Edit[]): Map<string, WallCtx> {
   const seen = new Map<string, WallCtx>();
-  const spy = vi.spyOn(STYLE_BUILDERS[style]!, 'wall').mockImplementation((_, c) => void seen.set(`${c.cell}/${c.wall.edge}/${c.level}`, c));
+  const spy = vi.spyOn(STYLE_BUILDERS[0]!, 'wall').mockImplementation((_, c) => void seen.set(`${c.cell}/${c.wall.edge}/${c.level}`, c));
   const none = () => {};
   const engine = { anim: { pop: none }, geometry: { set: () => true }, props: { set: none }, lights: { set: none }, scene: { add: none }, city: {}, invalidateShadows: none };
   const city = new Architecture(engine as never, town);

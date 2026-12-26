@@ -11,12 +11,16 @@ export interface SceneView {
   zoom: number;
   /** Pixels drawn per pixel of the finished picture. */
   scale: number;
+  /** How many times as far off as at the best quality its geometry may be. */
+  loose: number;
   ortho: boolean;
 }
 
 /** Tells everything that picks its geometry on the GPU about each render of the scene, whoever asks for it. */
 export class Views {
   private readonly users: ((view: SceneView) => void)[] = [];
+  /** `SceneView.loose` of the main view. */
+  loose = 1;
 
   constructor(renderer: WebGPURenderer, scene: Scene) {
     scene.onBeforeRender = ((_r: WebGPURenderer, s: Scene, camera: Camera, target: RenderTarget | null) => {
@@ -24,11 +28,13 @@ export class Views {
       if (!renderer.opaque || s.userData.movers) return;
       const full = renderer.getDrawingBufferSize(size).y;
       const height = target ? target.height : full;
+      const kind = s.overrideMaterial ? 'shadow' : camera.layers.mask === MIRROR ? 'mirror' : 'main';
       const view: SceneView = {
-        kind: s.overrideMaterial ? 'shadow' : camera.layers.mask === MIRROR ? 'mirror' : 'main',
+        kind,
         camera,
         zoom: (camera.projectionMatrix.elements[5]! * height) / 2,
         scale: Math.min(1, height / full),
+        loose: kind === 'main' ? this.loose : 1,
         ortho: (camera as OrthographicCamera).isOrthographicCamera === true,
       };
       for (const use of this.users) use(view);
