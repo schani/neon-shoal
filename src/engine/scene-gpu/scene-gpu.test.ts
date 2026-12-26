@@ -36,7 +36,7 @@ test('clusters hold all triangles and are dropped only when all face away', () =
   const chunks = clutter();
   const c = chunks.core!;
   const { centre: around } = boundsOf(chunks);
-  const { index, rows } = cluster(c.position, c.index, 'core', around, true);
+  const { index, rows } = cluster(c, c.index, 'core', around, true);
   const triangles = (list: ArrayLike<number>): string[] => Array.from({ length: c.index.length / 3 }, (_, t) => `${list[t * 3]},${list[t * 3 + 1]},${list[t * 3 + 2]}`).sort();
   expect(triangles(index)).toEqual(triangles(c.index));
   const short = (v: number): number => (v << 16) >> 16;

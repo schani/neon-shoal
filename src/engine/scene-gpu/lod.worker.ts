@@ -24,7 +24,7 @@ self.onmessage = async ({ data: { id, hash, centre, solids } }: MessageEvent<Lod
   for (const [stream, solid] of Object.entries(solids) as [Stream, Solid][])
     levels[stream] = simplify(solid).map((index) => {
       if (!index) return null;
-      const c = cluster(solid.position, index, stream, centre, true);
+      const c = cluster(solid, index, stream, centre, true);
       buffers.push(c.index.buffer, c.rows.buffer);
       return c;
     });

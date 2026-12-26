@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { MeshChunk } from '../src/engine';
 import { type Stream, STREAMS } from '../src/engine/geometry/meshWriter';
 import { CityGeometry } from '../src/engine/scene-gpu/cityGeometry';
+import type { Draw } from '../src/engine/scene-gpu/clusters';
 import { GrowBuffer } from '../src/engine/scene-gpu/growBuffer';
 
 const MiB = 2 ** 20;
@@ -47,7 +48,7 @@ it('leaves out houses that the chip cannot hold and draws the rest', () => {
   let look = () => {};
   const views = { each: (fn: (v: unknown) => void) => (look = () => fn(view)) };
   const depths = { forget() {}, buffer: {}, lens: { toArray() {} }, was: { toArray() {} } };
-  const city = new CityGeometry(renderer, { add() {} } as unknown as Scene, {} as Record<Stream, NodeMaterial>, views as never, depths as never, { still: true } as never);
+  const city = new CityGeometry(renderer, { add() {} } as unknown as Scene, {} as Record<Draw, NodeMaterial>, views as never, depths as never, { still: true } as never);
   const at = { elements: Array(16).fill(0) };
   const matrix = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
   const view = { kind: 'main', width: 1, height: 1, zoom: 1, scale: 1, ortho: false, camera: { projectionMatrix: matrix, matrixWorldInverse: matrix, matrixWorld: at } };

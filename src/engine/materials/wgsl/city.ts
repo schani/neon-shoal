@@ -8,10 +8,10 @@ import { windowWgsl } from '../windows/windowWgsl';
 import { commonWgsl } from './common';
 import { decalWgsl, MARK_ARGS, MARKS } from './decals';
 import { leafWgsl } from './leaf';
-import { SCAN_ARGS, SCANS, texturedWgsl } from './textured';
+import { farWgsl, midWgsl, SCAN_ARGS, SCANS, texturedWgsl } from './textured';
 
 const LEAVES = 'leaves: texture_2d_array<f32>, leavesS: sampler';
-const ART = 'signs: texture_2d_array<f32>, relief: texture_2d_array<f32>, film: texture_2d_array<f32>, rooms: texture_2d_array<f32>, panes: texture_2d_array<f32>';
+const ART = 'signs: texture_2d_array<f32>, samp: sampler, relief: texture_2d_array<f32>, film: texture_2d_array<f32>, rooms: texture_2d_array<f32>, panes: texture_2d_array<f32>';
 
 /**
  * Flat walls and roof slopes take their uv from the world, so that rooms join without a seam. The axes snap to the face's own
@@ -52,11 +52,16 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
   return mat4x4f(vec4f(o.albedo, o.metal), vec4f(o.normal, o.rough), vec4f(o.glow, o.ao), vec4f(o.f0, o.soft));
 }`;
 
-/** Walls, roofs, clutter, windows and lights. */
-export const citySurface = wgslFn(
+/** Walls, roofs and clutter, by distance. */
+export const [nearSurface, midSurface, farSurface] = [texturedWgsl, midWgsl, farWgsl].map((made) =>
+  wgslFn(evaluate('scannedSurface', `${SCANS}, ${LOOKS_PARAM}`, `o = textured(anchored(f), e, looks, ${SCAN_ARGS});`), [commonWgsl, anchorWgsl, made]),
+);
+
+/** Panes, signs and lights: `isMade`. */
+export const madeSurface = wgslFn(
   evaluate(
-    'citySurface',
-    `${SCANS}, ${LOOKS_PARAM}, ${ART}`,
+    'madeSurface',
+    ART,
     /* wgsl */ `switch (f.id) {
     case ${Mat.glass}: { o = curtainWall(f, e, rooms, samp, panes, samp); }
     case ${Mat.window}: { o = windowPane(f, e, rooms, samp, panes, samp); }
@@ -67,11 +72,10 @@ export const citySurface = wgslFn(
     case ${Mat.glasshouse}: { o = glasshouse(f, e, panes, samp); }
     case ${Mat.sign}: { o = signFace(f, e, signs, samp, relief, samp); }
     case ${Mat.neon}: { o = neonTube(f, e); }
-    case ${Mat.screen}: { o = ledScreen(f, e, film, samp); }
-    default: { o = textured(anchored(f), e, looks, ${SCAN_ARGS}); }
+    default: { o = ledScreen(f, e, film, samp); }
   }`,
   ),
-  [commonWgsl, anchorWgsl, texturedWgsl, windowWgsl, signWgsl, screenWgsl],
+  [commonWgsl, windowWgsl, signWgsl, screenWgsl],
 );
 
 /** Leaf cards; anything else on them is an ordinary surface. */

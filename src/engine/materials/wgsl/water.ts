@@ -16,9 +16,14 @@ fn rainRings(p: vec2f, time: f32, rain: f32) -> vec2f {
   return s;
 }
 
-/** Slope of a puddle at \`p\`, metres along the ground: rings and a shiver, calm in the distance. */
+/** Shiver of a puddle at \`p\`, metres along the ground: slope of its surface, calm in the distance. */
+fn puddleShiver(p: vec2f, dist: f32, time: f32, rain: f32) -> vec2f {
+  return 0.004 * vec2f(sin(p.x * 9.0 + time * 1.9 + p.y * 4.0), cos(p.y * 8.0 - time * 1.6 + p.x * 5.0)) * (0.3 + rain) * smoothstep(55.0, 20.0, dist);
+}
+
+/** The same with the rings of falling drops. */
 fn puddleSlope(p: vec2f, dist: f32, time: f32, rain: f32) -> vec2f {
-  var s = 0.004 * vec2f(sin(p.x * 9.0 + time * 1.9 + p.y * 4.0), cos(p.y * 8.0 - time * 1.6 + p.x * 5.0)) * (0.3 + rain) * smoothstep(55.0, 20.0, dist);
+  var s = puddleShiver(p, dist, time, rain);
   if (rain > 0.02 && dist < 20.0) { s += rainRings(p, time, rain) * 0.09 * smoothstep(20.0, 7.0, dist); }
   return s;
 }

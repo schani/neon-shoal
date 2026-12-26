@@ -3,15 +3,21 @@ import { DAYTIME } from '../../globals';
 import { Mat } from '../../geometry/meshWriter';
 import { layerOf, LOOKS_PARAM, LOOKS_WGSL, LOW_LAYER } from '../library';
 import { commonWgsl } from './common';
+import type { N } from '../../nodes';
 import { waterWgsl } from './water';
 
 /** Parameters and arguments that hand the scans to a shader function. */
 export const SCANS = 'hiC: texture_2d_array<f32>, samp: sampler, hiN: texture_2d_array<f32>, hiM: texture_2d_array<f32>, loC: texture_2d_array<f32>, loN: texture_2d_array<f32>, loM: texture_2d_array<f32>, noise: texture_2d<f32>';
 export const SCAN_ARGS = 'hiC, samp, hiN, hiM, loC, loN, loM, noise';
 
-/** Every opaque, texture-mapped surface: scans without visible repeats, paint, weathering, water. */
-export const texturedWgsl = wgsl(
+/** Metres beyond which nothing shows of depth, grain and running water, and beyond which nothing shows of relief. */
+export const MID = 26;
+export const FAR = 91;
+
+/** Every opaque, texture-mapped surface: scans without visible repeats, paint, weathering, water. `from`: how far off all that is drawn with it is at least. */
+const written = (from: number) => wgsl(
   /* wgsl */ `
+const CLOSE = ${from < MID}; const RELIEF = ${from < FAR};
 ${LOOKS_WGSL}
 
 struct Tap { c: vec3f, n: vec2f, /** roughness, occlusion, paint or metal, height */ m: vec4f }
@@ -67,7 +73,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   s0 = select(select(floor(s0 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s0, k.grid < vec2f(0)); s1 = select(select(floor(s1 * k.grid) / max(k.grid, vec2f(1)), vec2f(0), k.grid == vec2f(0)), s1, k.grid < vec2f(0));
 
   // Parallax on deep surfaces near the camera.
-  if (k.deep > 0.0 && f.dist < 22.0 && nv > 0.04) {
+  if (CLOSE && k.deep > 0.0 && f.dist < 22.0 && nv > 0.04) {
     let fade = smoothstep(22.0, 11.0, f.dist); let dir = -vec2f(dot(f.V, f.T), dot(f.V, f.B)) / max(nv, 0.22) * k.relief * fade / k.size; let from_ = select(s0, s1, seam > 0.5);
     let steps = mix(16.0, 7.0, max(nv, smoothstep(4.0, 16.0, f.dist))); var before = 0.0; var t = 0.0; var prev = 0.0;
     for (var i = 1.0; i <= steps; i += 1.0) {
@@ -78,7 +84,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
     q += dir * t;
   }
   // Further off a pixel spans whole ribs and courses, and one scan ends where the next begins.
-  var a: Tap; let relief = smoothstep(90.0, 60.0, f.dist); let zone = 0.12 * relief;
+  var a: Tap; let relief = select(0.0, smoothstep(90.0, 60.0, f.dist), RELIEF); let zone = 0.12 * relief;
   if (seam <= 0.5 + zone) { a = tap(k.layer, q + s0, gx, gy, relief, ${SCAN_ARGS}); }
   if (seam > 0.5 - zone) {
     let b = tap(k.layer, q + s1, gx, gy, relief, ${SCAN_ARGS});
@@ -124,7 +130,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
     let gone = max(smoothstep(edge, edge + 0.04, weak), leak.x) * paint; let halo = smoothstep(edge - 0.12, edge, weak);
     alb = mix(alb, alb * vec3f(0.8, 0.45, 0.25) + vec3f(0.02, 0.006, 0.0), clamp(halo * 0.5 + leak.y, 0.0, 0.92) * paint);
     if (gone > 0.0) {
-      var r = Tap(vec3f(0.08, 0.036, 0.021), vec2f(0.0), vec4f(0.8, 1.0, 0.0, 0.5)); if (f.dist < 25.0) { r = tap(${layerOf('rust')}, w / 1.3, wx / 1.3, wy / 1.3, 1.0, ${SCAN_ARGS}); }
+      var r = Tap(vec3f(0.08, 0.036, 0.021), vec2f(0.0), vec4f(0.8, 1.0, 0.0, 0.5)); if (CLOSE && f.dist < 25.0) { r = tap(${layerOf('rust')}, w / 1.3, wx / 1.3, wy / 1.3, 1.0, ${SCAN_ARGS}); }
       alb = mix(alb, r.c * vec3f(0.8, 0.7, 0.62), gone); rough = mix(rough, 0.86, gone); n += r.n * gone;
     }
   }
@@ -139,14 +145,14 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
     }
     if (f.id == ${Mat.panel}) {
       // Cast against sawn boards.
-      let b = f.uv.x / 0.118; let board = cHash2(vec2f(floor(b), row)); let see = smoothstep(45.0, 15.0, f.dist);
+      let b = f.uv.x / 0.118; let board = cHash2(vec2f(floor(b), row)); let see = select(0.0, smoothstep(45.0, 15.0, f.dist), RELIEF);
       alb *= 0.91 + 0.18 * board.x; alb *= 1.0 - 0.3 * cBar((fract(b) - 0.04) * 0.118, 0.007, px); n.x += (board.y - 0.5) * 0.14 * see; n.x += 0.35 * see * (cBar(fract(b) * 0.118, 0.006, px) - cBar((fract(b) - 0.08) * 0.118, 0.006, px));
     }
   }
 
   // Close-up grain.
   let near = smoothstep(5.0, 1.2, f.dist);
-  if (near > 0.0 && k.metal < 0.5) { let g = textureSampleGrad(hiN, samp, f.uv / 0.37, ${layerOf('asphalt')}, f.dx / 0.37, f.dy / 0.37).xy * 2.0 - 1.0; n += g * near * mix(0.12, 0.4, k.porous); }
+  if (CLOSE && near > 0.0 && k.metal < 0.5) { let g = textureSampleGrad(hiN, samp, f.uv / 0.37, ${layerOf('asphalt')}, f.dx / 0.37, f.dy / 0.37).xy * 2.0 - 1.0; n += g * near * mix(0.12, 0.4, k.porous); }
 
   // Dirt: washed down from ledges, splashed up from the ground, settled in every recess.
   let grime = vec3f(0.036, 0.031, 0.026); let recess = clamp((1.0 - a.m.g) * 1.2 + (0.35 - height) * 0.5, 0.0, 1.0); var streak = 0.0;
@@ -194,11 +200,11 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   // Even without a puddle, water stands between the grains and only their tips break it.
   let tips = smoothstep(0.35, 0.8, height) * (1.0 - shore * 0.8); rough = mix(rough, select(mix(0.13, 0.2 + 0.12 * tips, k.porous), select(0.1 + 0.08 * tips, 0.07 + 0.03 * tips, k.deep > 0.0), up > 0.75) + (mid.a - 0.5) * 0.08, film); n *= 1.0 - (film * 0.5 + shore * 0.3) * select(1.0, 0.3, k.deep > 0.0); let keep = (1.0 - film * 0.75) * (1.0 - film * 0.75);
   if (level_ > 0.0) {
-    var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
+    var ripple = vec2f(0.0); if (CLOSE) { ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain); } else if (RELIEF) { ripple = puddleShiver(f.P.xz, f.dist, e.time, e.rain); }
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
     n = mix(n, ripple, level_); alb *= 1.0 - 0.35 * level_ * k.porous; rough = mix(rough, 0.05, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
     if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
-  } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && k.soft == 0.0 && f.dist < 12.0) {
+  } else if (CLOSE && k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && k.soft == 0.0 && f.dist < 12.0) {
     // Trickles that wander down with a heavy head and a thinning tail, and the beads they leave between them.
     let grain_ = max(length(wx), length(wy)); var slope = vec2f(0.0); var smooth_ = 0.0;
     let col = floor(w.x / 0.19); let q = cHash2(vec2f(col, 5.0)); let pace = 2.1 + 2.7 * q.y;
@@ -226,3 +232,5 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
 `,
   [commonWgsl, waterWgsl],
 );
+
+export const [texturedWgsl, midWgsl, farWgsl] = [0, MID, FAR].map(written) as [N, N, N];

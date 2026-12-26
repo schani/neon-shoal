@@ -28,7 +28,7 @@ export async function show(engine: Engine, { pick = '.', cols = 12, rows = 6, pa
 
   const w = new MeshWriter();
   w.stream('core').frame(0, 0, 0).surface(Mat.plaster, 0x8a8a88).box(0, 0, 0, 1, 1, 1);
-  const back = new Mesh(new PlaneGeometry(1, 1), engine.city.core);
+  const back = new Mesh(new PlaneGeometry(1, 1), engine.city.near);
   back.geometry = mergeChunks([w.finish().chunks.core!]);
   back.scale.set(width * 1.4, height * 1.4, 0.2);
   back.position.copy(world(-width * 0.7, -height * 0.7, -distance - ch));

@@ -5,13 +5,14 @@ import { LAYER_REFLECT } from '../layers';
 import { lend } from '../lend';
 import { gpuDevice } from '../materials/bake';
 import type { PartAnim } from '../materials/partAnim';
+import { FAR, MID } from '../materials/wgsl/textured';
 import type { Sight } from '../textures/sight';
-import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
+import { ALL_LEVELS, boundsOf, type Clusters, cluster, CLUSTER_WORDS, type Draw, DRAWS, ERRORS, FREE, place, type Point, TOLERANCE } from './clusters';
 import type { DepthGrid } from './depthGrid';
 import { GrowBuffer } from './growBuffer';
 import { Heap } from './heap';
 import type { LodAnswer, LodRequest } from './lod.worker';
-import { ARGS, copyShader, pickShader, VIEW_BYTES } from './pick.wgsl';
+import { ARGS, copyShader, pickShader, ROWS, VIEW_BYTES } from './pick.wgsl';
 import type { SceneView, ViewKind, Views } from './views';
 
 type Chunks = Partial<Record<Stream, MeshChunk>>;
@@ -26,14 +27,19 @@ const LAYOUT = [
   ['part', Uint32Array, 1, false],
 ] as const;
 
-const mask = (test: (s: Stream) => boolean): number => STREAMS.reduce((m, s, i) => m | (test(s) ? 1 << i : 0), 0);
+const mask = (test: (s: Stream) => boolean): number => STREAMS.reduce((m, s, i) => m | (test(s) ? (1 << i) | (1 << (i + STREAMS.length)) : 0), 0);
 const ONE_SIDED = mask((s) => s === 'core' || s === 'detail' || s === 'decal');
-/** What a view draws, by how many pixels a level may be off, and the smallest cluster radius it draws, in pixels. */
-const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: number; least: number }> = {
-  main: { streams: mask(() => true), oneSided: ONE_SIDED, tolerance: TOLERANCE, least: 0.4 },
+/**
+ * What a view draws, by how many pixels a level may be off, the smallest cluster radius it draws, in pixels, and beyond how many metres it draws
+ * what is textured as `mid` and as `far`. Without `bands` all that is solid goes to `near`.
+ */
+const KINDS: Record<ViewKind, { streams: number; oneSided: number; tolerance: number; least: number; bands?: readonly [number, number] }> = {
+  main: { streams: mask(() => true), oneSided: ONE_SIDED, tolerance: TOLERANCE, least: 0.4, bands: [MID, FAR] },
   shadow: { streams: mask(castsShadow), oneSided: 0, tolerance: 1, least: 0.7 },
-  mirror: { streams: mask((s) => s !== 'detail'), oneSided: ONE_SIDED, tolerance: 1.5, least: 1.5 },
+  mirror: { streams: mask((s) => s !== 'detail'), oneSided: ONE_SIDED, tolerance: 1.5, least: 1.5, bands: [-1e6, -1e6] },
 };
+const CASTING: readonly Draw[] = ['near', 'foliage'];
+const MIRRORED: readonly Draw[] = ['far', 'made', 'foliage', 'decal', 'holo'];
 /** Blended, so its triangles keep their order. */
 const STABLE = STREAMS.indexOf('decal');
 /** Streams whose triangles stand where their positions say, once all parts have arrived. Leaves sway. */
@@ -43,7 +49,8 @@ const SOLID = ['core', 'detail'] as const;
 /** Where decal kinds start among surface ids. */
 export const FIRST_DECAL = 128;
 /** Before anything is picked: each row of the copying dispatch is 256 clusters. */
-const ROWS = Uint32Array.of(256, 0, 1, 0);
+const NOTHING = new Uint32Array(ROWS);
+NOTHING.set([256, 0, 1]);
 /** Level errors of a unit that waits for its levels. */
 const NEVER = [1e9, 1e9, 1e9, 1e9];
 
@@ -75,8 +82,8 @@ interface Unit {
 }
 
 /**
- * The still city on the GPU: all units (rooms, mostly) share one set of vertex and index buffers, and every view draws each stream
- * with a single indirect call. Before a view, compute shaders pick its clusters and list their indices (pick.wgsl.ts).
+ * The still city on the GPU: all units (rooms, mostly) share one set of vertex and index buffers, and every view takes one indirect
+ * call for each of `DRAWS`. Before a view, compute shaders pick its clusters and list their indices (pick.wgsl.ts).
  * An edit uploads its own units and nothing else.
  */
 export class CityGeometry {
@@ -98,12 +105,12 @@ export class CityGeometry {
   private readonly unitTable: GrowBuffer;
   private readonly picked: GrowBuffer;
   private readonly drawn: GrowBuffer;
-  /** Arguments of the copying dispatch, and clusters picked. */
+  /** See `ROWS`. */
   private readonly rowArgs: GPUBuffer;
   private readonly args: GPUBuffer;
   private readonly view: GPUBuffer;
   private readonly viewData = new ArrayBuffer(VIEW_BYTES);
-  private readonly argData = new Uint32Array(STREAMS.length * ARGS);
+  private readonly argData = new Uint32Array(DRAWS.length * ARGS);
   private readonly triangles = STREAMS.map(() => 0);
   private readonly box = new Box3();
   private readonly frustum = new Frustum();
@@ -117,7 +124,7 @@ export class CityGeometry {
   constructor(
     renderer: WebGPURenderer,
     scene: Scene,
-    materials: Record<Stream, NodeMaterial>,
+    materials: Record<Draw, NodeMaterial>,
     views: Views,
     private readonly depths: DepthGrid,
     private readonly anim: PartAnim,
@@ -144,32 +151,32 @@ export class CityGeometry {
     this.drawn = grow('indices', STORAGE | INDEX, 1 << 22);
     this.view = device.createBuffer({ label: 'City view', size: VIEW_BYTES, usage: UNIFORM | COPY_DST });
     this.args = device.createBuffer({ label: 'City draws', size: this.argData.byteLength, usage: STORAGE | INDIRECT | COPY_DST | COPY_SRC });
-    this.rowArgs = device.createBuffer({ label: 'City rows', size: ROWS.byteLength, usage: STORAGE | INDIRECT | COPY_DST });
+    this.rowArgs = device.createBuffer({ label: 'City rows', size: NOTHING.byteLength, usage: STORAGE | INDIRECT | COPY_DST });
 
     const attributes = LAYOUT.map(([name, type, items, normalized], i) => [name, follow(new BufferAttribute(new type(items), items, normalized), this.vertexBuffers[i]!)] as const);
     const index = follow(new BufferAttribute(new Uint32Array(3), 1), this.drawn);
     const indirect = lend(renderer, new IndirectStorageBufferAttribute(this.argData, 1), this.args);
-    this.meshes = STREAMS.map((s, i) => {
+    this.meshes = DRAWS.map((d, i) => {
       const g = new BufferGeometry();
       for (const [name, a] of attributes) g.setAttribute(name, a);
       g.setIndex(index);
       g.setIndirect(indirect, i * ARGS * 4);
       g.boundingSphere = new Sphere();
       g.boundingBox = this.box;
-      const mesh = new Mesh(g, materials[s]);
-      mesh.name = `city:${s}`;
-      mesh.renderOrder = s === 'decal' ? 1 : 0;
+      const mesh = new Mesh(g, materials[d]);
+      mesh.name = `city:${d}`;
+      mesh.renderOrder = d === 'decal' ? 1 : 0;
       mesh.frustumCulled = false;
-      mesh.castShadow = castsShadow(s);
-      mesh.receiveShadow = s !== 'holo';
-      mesh.layers.enable(LAYER_REFLECT);
+      mesh.castShadow = CASTING.includes(d);
+      mesh.receiveShadow = d !== 'holo';
+      if (MIRRORED.includes(d)) mesh.layers.enable(LAYER_REFLECT);
       scene.add(mesh);
       return mesh;
     });
 
     const pipeline = (label: string, code: string): GPUComputePipeline => device.createComputePipeline({ label, layout: 'auto', compute: { module: device.createShaderModule({ label, code }) } });
     this.pick = pipeline('City pick', pickShader);
-    this.copy = pipeline('City copy', copyShader(STABLE));
+    this.copy = pipeline('City copy', copyShader);
     views.each((v) => this.prepare(v));
     this.workers = Array.from({ length: Math.min(4, Math.max(1, navigator.hardwareConcurrency >> 2)) }, () => {
       const w = new Worker(new URL('./lod.worker.ts', import.meta.url), { type: 'module' });
@@ -214,7 +221,7 @@ export class CityGeometry {
       const c = parts[i];
       if (!c) return NONE;
       const solid = isSolid(s);
-      return this.lay(unit, i, solid ? 0 : ALL_LEVELS, cluster(c.position, c.index, s, centre, solid));
+      return this.lay(unit, i, solid ? 0 : ALL_LEVELS, cluster(c, c.index, s, centre, solid));
     });
     this.list(unit, join(rows.filter((_, i) => !isSolid(STREAMS[i]!))));
     unit.fine = join(rows.filter((_, i) => isSolid(STREAMS[i]!)));
@@ -252,12 +259,16 @@ export class CityGeometry {
 
   /** Whether the GPU can hold this much more: `indices` stored, `triangles` drawn at the finest level. */
   private fits(vertices: number, indices: number, triangles: number): boolean {
-    const drawn = sum(this.triangles) - this.triangles[STABLE]! + this.slotHeap.high;
     return (
       this.vertexBuffers.every((b, i) => (this.vertexHeap.high + vertices) * STRIDES[i]! <= b.limit) &&
       (this.indexHeap.high + indices) * 2 <= this.shorts.limit &&
-      (drawn + triangles) * 12 <= this.drawn.limit
+      (this.most + triangles) * 12 <= this.drawn.limit
     );
+  }
+
+  /** Triangles that a view may draw, those of the stable stream at their slots. */
+  private get most(): number {
+    return sum(this.triangles) - this.triangles[STABLE]! + this.slotHeap.high;
   }
 
   private remove(id: number, u: Unit): void {
@@ -328,7 +339,7 @@ export class CityGeometry {
       list.forEach((clusters, i) => (clusters ? spans.push({ clusters, levels: 2 << i }) : (spans.at(-1)!.levels |= 2 << i)));
       finest = spans[0]!.levels;
       const at = STREAMS.indexOf(s);
-      rows.push(levelled(unit.fine.filter((_, i) => ((unit.fine[i - (i % CLUSTER_WORDS)]! >>> 21) & 7) === at), finest));
+      rows.push(levelled(unit.fine.filter((_, i) => ((unit.fine[i - (i % CLUSTER_WORDS)]! >>> 21) & 7) % STREAMS.length === at), finest));
       for (const { clusters, levels: mask } of spans) if (clusters) rows.push(this.lay(unit, at, mask, clusters));
     }
     this.unlist(unit.clusters.pop()!);
@@ -343,13 +354,8 @@ export class CityGeometry {
   private settle(): void {
     this.stale = false;
     for (const b of [...this.vertexBuffers, this.shorts, this.clusters, this.unitTable]) b.flush();
-    let first = 0;
-    STREAMS.forEach((_, i) => {
-      const count = (i === STABLE ? this.slotHeap.high : this.triangles[i]!) * 3;
-      this.argData.set([i === STABLE ? count : 0, 1, first, 0, 0], i * ARGS);
-      first += count;
-    });
-    this.drawn.reserve(first * 4);
+    DRAWS.forEach((d, i) => this.argData.set([d === 'decal' ? this.slotHeap.high * 3 : 0, 1, 0, 0, 0], i * ARGS));
+    this.drawn.reserve(this.most * 12);
     this.picked.reserve(this.clusterHeap.high * 4);
     this.box.makeEmpty();
     for (let i = 0; i < this.spheres.length; i += 4) {
@@ -392,15 +398,17 @@ export class CityGeometry {
     f[72] = view.width;
     f[73] = view.height;
     u[74] = this.anim.still ? STILL : 0;
+    u[75] = kind.bands ? 0 : 1;
+    f.set(kind.bands ?? [0, 0], 76);
+    u[78] = this.slotHeap.high * 3;
     device.queue.writeBuffer(this.view, 0, this.viewData);
     device.queue.writeBuffer(this.args, 0, this.argData);
-    device.queue.writeBuffer(this.rowArgs, 0, ROWS);
+    device.queue.writeBuffer(this.rowArgs, 0, NOTHING);
     if (!this.clusterHeap.high) return;
 
     const [pick, copy] = (this.groups ??= this.bind());
     const encoder = device.createCommandEncoder({ label: 'City view' });
-    const { first, count } = { first: this.argData[STABLE * ARGS + 2]!, count: this.argData[STABLE * ARGS]! };
-    if (count) encoder.clearBuffer(this.drawn.buffer, first * 4, count * 4);
+    if (this.slotHeap.high) encoder.clearBuffer(this.drawn.buffer, 0, this.slotHeap.high * 12);
     const pass = encoder.beginComputePass({ label: 'City view' });
     pass.setPipeline(this.pick);
     pass.setBindGroup(0, pick);

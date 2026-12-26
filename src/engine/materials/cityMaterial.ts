@@ -28,11 +28,12 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
-import { Mat, type Stream } from '../geometry/meshWriter';
+import { Mat } from '../geometry/meshWriter';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { VOXEL } from '../gi/grid';
 import { DUSK, G, SUNLIT } from '../globals';
 import { type N, toWorld } from '../nodes';
+import type { Draw } from '../scene-gpu/clusters';
 import type { Roofs } from '../weather/roofs';
 import type { FieldLens } from './fieldLens';
 import { LeafTextures } from './leaves';
@@ -42,7 +43,7 @@ import type { PartAnim } from './partAnim';
 import { neonArt } from './signage/figureWgsl';
 import { SignTextures } from './signage/signTextures';
 import { WindowTextures } from './windows/windowTextures';
-import { citySurface, decalSurface, foliageMask, foliageSurface, holoGlow } from './wgsl/city';
+import { decalSurface, farSurface, foliageMask, foliageSurface, holoGlow, madeSurface, midSurface, nearSurface } from './wgsl/city';
 
 /** Hour → share of windows lit in a big city. */
 const WAKING: readonly (readonly [number, number])[] = [[0, 0.34], [1.5, 0.2], [3, 0.12], [5, 0.12], [6.5, 0.26], [8, 0.18], [10, 0.08], [13, 0.07], [16, 0.14], [17.5, 0.36], [19, 0.56], [21, 0.62], [22.5, 0.54], [24, 0.34]];
@@ -58,7 +59,7 @@ const litShare = (hour: number, homely: number): number => {
 const GLAZING = [Mat.glass, Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassBlock, Mat.glasshouse];
 
 interface CityMaterials {
-  streams: Record<Stream, NodeMaterial>;
+  streams: Record<Draw, NodeMaterial>;
   /** The scans, for other materials to share. */
   surfaces: SurfaceLibrary;
   /** Pictures of the LED walls, by `SHOTS`. */
@@ -72,7 +73,7 @@ interface CityMaterials {
 /** Share of a sign's light that direct sun takes away. */
 const outshone = (): N => luminance(G.sunColor).div(8).min(1).mul((G.night as N).smoothstep(...DUSK).oneMinus()).mul(1 - SUNLIT);
 
-/** One material per MeshWriter stream. All surfaces of the city share them. */
+/** One material per draw. All surfaces of the city share them. */
 export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: FieldLens, fog: Fog, roofs: Roofs): CityMaterials {
   const { renderer } = gi;
   const surfaces = new SurfaceLibrary(renderer);
@@ -90,17 +91,18 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   const [first, ...others] = [...surfaces.maps, surfaces.noise];
   const scans = [...map(first), ...others.map((t) => texture(t as N)), storage(surfaces.looks, 'vec4').toReadOnly()];
   const marks = [...map(first), texture(surfaces.marks), texture(surfaces.noise)];
-  const art = [signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N));
+  const art = [texture(signs.art), ...[signs.art, signs.relief, signs.film, windows.rooms, windows.panes].map((t) => texture(t as N))];
   const pixel = () => {
     const away: N = (cameraPosition as N).sub(positionWorld).toVar();
     const dist: N = away.length().toVar();
     return { px: toWorld((positionView as N).dFdx().mul(G.fine)).toVar(), py: toWorld((positionView as N).dFdy().mul(G.fine)).toVar(), dx: (uv() as N).dFdx().mul(G.fine).toVar(), dy: (uv() as N).dFdy().mul(G.fine).toVar(), dist, view: away.div(dist.max(1e-4)).toVar() };
   };
 
-  const solid = (stream: 'core' | 'detail' | 'foliage' | 'decal'): NodeMaterial => {
-    const foliage = stream === 'foliage';
-    const decal = stream === 'decal';
-    const s = { ...surfaceVars(), drowned: property('vec3', 'sDrowned') };
+  const solid = (kind: Exclude<Draw, 'holo'>): NodeMaterial => {
+    const foliage = kind === 'foliage';
+    const decal = kind === 'decal';
+    const made = kind === 'made';
+    const s = { ...surfaceVars(), ...(made && { drowned: property('vec3', 'sDrowned') }) };
     const glow: N = property('vec3', 'sGlow');
     const m = new SurfaceMaterial(s, gi);
     const state = lens.state();
@@ -110,19 +112,22 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
       const { px, py, dx, dy, dist, view } = pixel();
       // Normals of leaf cards describe the whole plant, from either side.
       const n: N = foliage ? (normalWorldGeometry as N).mul(isLeaf.select(float(1), faceDirection)) : normalWorldGeometry;
-      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : scans)];
-      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : (citySurface as N)(...args, ...art);
+      const args = [positionWorld, n, view, dist, px, py, uv(), dx, dy, tint, data, partHash, state.y, sky, vec2(G.time, G.flash), roofs.open(positionWorld, n), ...(decal ? marks : made ? art : scans)];
+      const r: N = decal ? (decalSurface as N)(...args) : foliage ? (foliageSurface as N)(...args, ...map(leaves.map), texture(leaves.relief)) : ({ near: nearSurface, mid: midSurface, far: farSurface, made: madeSurface }[kind as 'near'] as N)(...args);
       const o: N = r.toVar();
       const [a, b, c, d] = [0, 1, 2, 3].map((i) => o.element(i).toVar()) as [N, N, N, N];
       s.albedo.assign(a.xyz);
       s.metal.assign(a.w);
       s.normal.assign(b.xyz);
       s.rough.assign(b.w);
-      // Fewer lamps to compete with: the windows of a hamlet are its street light.
-      const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassDyed].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
-      const sign: N = [Mat.sign, Mat.neon].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
-      s.drowned!.assign(c.xyz.mul(awake).mul(sign.select(outshone(), float(0))));
-      glow.assign(c.xyz.mul(awake).mul(pane.select(G.homely.mul(0.8).add(1), float(1))));
+      glow.assign(c.xyz.mul(awake));
+      if (made) {
+        const pane: N = [Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassDyed].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+        const sign: N = [Mat.sign, Mat.neon].map((k) => data.x.mul(255).round().equal(k)).reduce((x, y) => x.or(y));
+        s.drowned!.assign(glow.mul(sign.select(outshone(), float(0))));
+        // Fewer lamps to compete with: the windows of a hamlet are its street light.
+        glow.mulAssign(pane.select(G.homely.mul(0.8).add(1), float(1)));
+      }
       s.ao.assign(c.w);
       s.f0.assign(d.xyz);
       s.soft.assign(decal ? 0 : d.w);
@@ -186,7 +191,7 @@ export function createCityMaterials(gi: RadianceVolume, anim: PartAnim, lens: Fi
   return {
     surfaces,
     film: signs.film,
-    streams: { core: solid('core'), detail: solid('detail'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
+    streams: { near: solid('near'), mid: solid('mid'), far: solid('far'), made: solid('made'), foliage: solid('foliage'), decal: solid('decal'), holo: holo() },
     ready: Promise.all([surfaces.ready, signs.ready]).then(() => {}),
     see: (near, marks) => {
       surfaces.seeAll(near, marks);

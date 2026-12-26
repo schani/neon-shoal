@@ -5,7 +5,7 @@ import { AudioEngine } from './audio/audio';
 import { Environment } from './environment';
 import { FarShore } from './farshore/farShore';
 import { Fog } from './fog/fog';
-import { type Stream, STREAMS } from './geometry/meshWriter';
+import { type Draw, DRAWS } from './scene-gpu/clusters';
 import { RadianceVolume } from './gi/radianceVolume';
 import { G } from './globals';
 import { LAYER_FLEETING } from './layers';
@@ -87,7 +87,7 @@ export class Engine {
   private readonly roofs: Roofs;
   /** Data overlay, pings and restless windows, per part. */
   readonly fieldLens: FieldLens;
-  readonly city: Record<Stream, NodeMaterial>;
+  readonly city: Record<Draw, NodeMaterial>;
   /** Everything built from `city` materials that stands still, by part. */
   readonly geometry: CityGeometry;
   private readonly pictures: PictureQueue;
@@ -153,7 +153,7 @@ export class Engine {
     this.farShore = new FarShore(this.scene, this.sky, this.fog);
     this.water = new Water(this.scene, this.gi, this.sky, this.camera, this.fog, this.farShore);
     this.weather = new WeatherFx(this.scene, this.gi, this.sky, roofs);
-    for (const s of STREAMS) Object.assign(this.city[s], { name: `City ${s}`, shadowSide: DoubleSide });
+    for (const d of DRAWS) Object.assign(this.city[d], { name: `City ${d}`, shadowSide: DoubleSide });
     Object.assign(this.sun, { colorNode: this.sky.sunlight().add(G.flash.mul((uniform as N)(LIGHTNING))) });
     // A pass whose camera cannot see the sun would take it off the light list that all passes share.
     this.sun.layers.enable(LAYER_FLEETING);

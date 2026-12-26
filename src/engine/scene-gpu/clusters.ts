@@ -1,4 +1,4 @@
-import { type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
+import { Mat, type MeshChunk, type Stream, STREAMS } from '../geometry/meshWriter';
 
 /** Triangles per cluster, at most: what the GPU keeps or drops as one. */
 export const CLUSTER = 64;
@@ -9,7 +9,16 @@ export const ERRORS = [0.012, 0.025, 0.045, 0.08] as const;
 /** Pixels of the finished picture a level may be off before a finer one takes over. */
 export const TOLERANCE = 0.7;
 export const ALL_LEVELS = (1 << (ERRORS.length + 1)) - 1;
-/** Uints per cluster: unit | levels << 16 | stream << 21 | (triangles - 1) << 24; first index; base vertex; centre and radius as four shorts; cone; slot. */
+/**
+ * What one call draws. Of `core` and `detail` that is what is textured, by its distance, and what a shader makes up, such as panes: a shader
+ * for all of it would hold the registers of all in every pixel.
+ */
+export const DRAWS = ['near', 'mid', 'far', 'made', 'foliage', 'holo', 'decal'] as const;
+export type Draw = (typeof DRAWS)[number];
+const MADE = new Set<number>([Mat.glass, Mat.window, Mat.shopWindow, Mat.glassFrosted, Mat.glassDyed, Mat.glassBlock, Mat.glasshouse, Mat.sign, Mat.neon, Mat.screen]);
+/** Panes, signs and screens, by `MeshChunk.data`. */
+export const isMade = (data: number): boolean => MADE.has(data & 0xff);
+/** Uints per cluster: unit | levels << 16 | stream << 21, or for what is made up as many streams further on | (triangles - 1) << 24; first index; base vertex; centre and radius as four shorts; cone; slot. */
 export const CLUSTER_WORDS = 7;
 /** Steps per metre of a cluster's sphere, whose centre counts from the unit's. */
 export const FINE = 256;
@@ -49,6 +58,7 @@ function facesOf(position: Float32Array, index: ArrayLike<number>): Float32Array
   return out;
 }
 
+const SIDES = 10;
 /** Eight sides, top and underside. */
 const side = (x: number, y: number, z: number): number => (y > 0.7 ? 8 : y < -0.7 ? 9 : ((Math.atan2(z, x) / Math.PI) * 4 + 8.5) & 7);
 
@@ -58,18 +68,18 @@ export interface Clusters {
   rows: Uint32Array;
 }
 
-/** Cut a triangle list into clusters. Where the order is free, triangles that face the same way share clusters, so that the far side of a room is dropped. */
-export function cluster(position: Float32Array, source: ArrayLike<number>, stream: Stream, centre: Point, free: boolean): Clusters {
+/** Cut a triangle list into clusters. Where the order is free, triangles that face the same way share clusters, so that the far side of a room is dropped, and what is made up gets clusters of its own. */
+export function cluster({ position, data }: Pick<MeshChunk, 'position' | 'data'>, source: ArrayLike<number>, stream: Stream, centre: Point, free: boolean): Clusters {
   const count = source.length / 3;
   const index = new Uint16Array(source.length + (source.length & 1));
   let faces = facesOf(position, source);
   const cuts: number[] = [];
   if (free) {
     const sides = new Uint8Array(count);
-    const starts = new Uint32Array(11);
-    for (let t = 0; t < count; t++) starts[(sides[t] = side(faces[t * 3]!, faces[t * 3 + 1]!, faces[t * 3 + 2]!)) + 1]!++;
+    const starts = new Uint32Array(2 * SIDES + 1);
+    for (let t = 0; t < count; t++) starts[(sides[t] = side(faces[t * 3]!, faces[t * 3 + 1]!, faces[t * 3 + 2]!) + (isMade(data[source[t * 3]!]!) ? SIDES : 0)) + 1]!++;
     let run = 0;
-    for (let s = 0; s < 10; s++) {
+    for (let s = 0; s < 2 * SIDES; s++) {
       for (let left = starts[s + 1]!; left > 0; ) {
         const n = Math.min(left, CLUSTER - run);
         run += n;
@@ -79,9 +89,12 @@ export function cluster(position: Float32Array, source: ArrayLike<number>, strea
           run = 0;
         }
       }
+      if (run && s % SIDES === SIDES - 1) {
+        cuts.push(run);
+        run = 0;
+      }
       starts[s + 1]! += starts[s]!;
     }
-    if (run) cuts.push(run);
     const sorted = new Float32Array(faces.length);
     for (let t = 0; t < count; t++) {
       const to = starts[sides[t]!]!++ * 3;
@@ -97,7 +110,7 @@ export function cluster(position: Float32Array, source: ArrayLike<number>, strea
   }
 
   const rows = new Uint32Array(cuts.length * CLUSTER_WORDS);
-  const code = STREAMS.indexOf(stream) << 21;
+  const code = STREAMS.indexOf(stream);
   let from = 0;
   cuts.forEach((n, row) => {
     const at = row * CLUSTER_WORDS;
@@ -127,7 +140,7 @@ export function cluster(position: Float32Array, source: ArrayLike<number>, strea
     }
     const [x, y, z] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     const r = Math.hypot(x1 - x, y1 - y, z1 - z);
-    rows[at] = (code | ((n - 1) << 24)) >>> 0;
+    rows[at] = (((free && isMade(data[index[from]!]!) ? code + STREAMS.length : code) << 21) | ((n - 1) << 24)) >>> 0;
     rows[at + 1] = from;
     rows[at + 3] = shorts((x - centre[0]) * FINE, (y - centre[1]) * FINE);
     rows[at + 4] = shorts((z - centre[2]) * FINE, Math.ceil(r * FINE) + 1);

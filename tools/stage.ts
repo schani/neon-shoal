@@ -1,5 +1,5 @@
 import { Mesh } from 'three/webgpu';
-import { type Engine, type Light, Mat, mergeChunks, MeshWriter, type Model, type Stream, type Vehicle } from '../src/engine';
+import { type Engine, type Light, Mat, mergeChunks, MeshWriter, type Model, type Vehicle } from '../src/engine';
 import { attitude } from '../src/scene/life/motion';
 
 interface Cast {
@@ -30,8 +30,8 @@ export async function show(engine: Engine, cast: readonly Cast[], { floor = true
     w.surface(Mat.stainedConcrete, 0xffffff, { wear: 0.7 }).box(-30, 0, -9, 30, 9, -8.5).surface(Mat.shutter, 0x5a6468, { wear: 0.7 }).box(-6, 0, -8.5, -2, 3, -8.4);
     w.stream('detail').surface(Mat.neon, 0xff4a2a, { glow: 0.8 }).box(1, 3.4, -8.4, 6, 3.5, -8.3).surface(Mat.neon, 0x38c8ff, { glow: 0.8 }).box(-8, 4.6, -8.4, -7.9, 7.4, -8.3).surface(Mat.neon, 0xfff0d8, { glow: 0.6 }).box(3, 0.6, -8.45, 6, 2.6, -8.4);
     const { chunks } = w.finish();
-    for (const s of ['core', 'detail'] as Stream[]) {
-      const mesh = new Mesh(mergeChunks([chunks[s]!]), engine.city[s]);
+    for (const [s, material] of [['core', engine.city.near], ['detail', engine.city.made]] as const) {
+      const mesh = new Mesh(mergeChunks([chunks[s]!]), material);
       Object.assign(mesh, { frustumCulled: false, castShadow: true, receiveShadow: true });
       scene.add(mesh);
     }
