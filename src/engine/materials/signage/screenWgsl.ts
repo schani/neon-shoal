@@ -76,7 +76,7 @@ fn ledScreen(f: Frag, e: Env, film: texture_2d_array<f32>, filmS: sampler) -> Su
   var c = max(advert(n, uv, size.x / size.y, own, e.time, max(sqrt(fw.x * fw.y), pitch) / size.y, film, filmS), vec3f(0));
   // From afar the whole wall shines: its shadows come up, its lights do not burn out.
   let far = smoothstep(${SCREEN_REACH.join(', ')}, f.dist) * smoothstep(${SCREEN_SIZES.join(', ')}, least) * smoothstep(0.3, 0.8, e.night);
-  c = mix(c, c * 1.7 / (1.0 + 1.2 * c), far);
+  c = mix(c, c * 2.4 / (1.0 + 2.4 * max(c.r, max(c.g, c.b))), far);
   // Cabinets never quite match.
   let cab = max(0.48, least / 6.0); let box_ = floor(f.uv * size / cab); let h = cHash(box_ + vec2f(own * 91.0, f.seed * 17.0));
   c *= 0.94 + 0.12 * h;
