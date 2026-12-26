@@ -16,7 +16,7 @@ type V3 = readonly [number, number, number];
  */
 
 /** Paint of machines and boxes that have stood in salt air for years. */
-const PAINTS = [0x8a6f3a, 0x35566a, 0x7a3c2c, 0x5a6b60, 0x8d8b82] as const;
+const PAINTS = [0x8a6f3a, 0x35566a, 0x7a3c2c, 0x4f6a5a] as const;
 const LEGS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
 
 /** Square lattice from a to b, `half` as wide at each end. */
@@ -52,17 +52,23 @@ export const crane: Cluster = {
     const y = high + 0.16;
     w.surface(Mat.chippedPaint, paint, { wear: 0.95 });
     block(w, -0.62, y, -0.55, 0.62, y + 0.2, 1.5, 0.02);
-    // Winch house behind the driver, ballast behind that.
-    block(w, -0.6, y + 0.2, 0.2, 0.6, y + 1.45, 1.35, 0.04);
-    w.surface(Mat.concrete, 0x5c5f5d, { wear: 0.9 });
-    block(w, -0.55, y - 0.1, 1.35, 0.55, y + 0.85, 1.8, 0.04);
-    w.surface(Mat.darkMetal, 0x14181a, { wear: 0.3 }).box(-0.38, y + 0.75, 0.185, 0.38, y + 1.25, 0.2, 'f');
+    // The driver in front, the winch behind under a lower lid, ballast in slabs behind that.
+    block(w, -0.56, y + 0.2, -0.1, 0.2, y + 1.6, 0.75, 0.05);
+    block(w, -0.6, y + 0.2, 0.75, 0.6, y + 1.12, 1.4, 0.06);
+    w.surface(Mat.concrete, 0x5c5f5d, { wear: 1 });
+    for (const i of [0, 1, 2]) block(w, -0.6 + i * 0.03, y - 0.12 + i * 0.29, 1.42, 0.6 - i * 0.03, y + 0.15 + i * 0.29, 1.82, 0.03);
+    w.surface(Mat.darkMetal, 0x14181a, { wear: 0.3 }).box(-0.48, y + 0.85, -0.115, 0.12, y + 1.45, -0.1, 'f').box(-0.575, y + 0.85, 0, -0.56, y + 1.45, 0.45, 'r').box(0.2, y + 0.85, 0, 0.215, y + 1.45, 0.45, 'l');
+    w.stream('detail').surface(Mat.rust, 0x5d4a3e, { wear: 1 });
+    for (const e of [-0.61, 0.6]) for (let i = 0; i < 5; i++) w.box(e, y + 0.45 + i * 0.1, 0.85, e + 0.01, y + 0.5 + i * 0.1, 1.28, '');
+    // Rail round the platform beside the driver.
+    w.surface(Mat.galvanised, 0x8d9294, { wear: 1 }).tube([[0.58, y + 0.2, -0.5], [0.58, y + 1.1, -0.5], [0.58, y + 1.1, 0.7]], 0.017, 5).tube([[0.58, y + 0.65, -0.5], [0.58, y + 0.65, 0.7]], 0.014, 5).tube([[0.58, y + 0.2, 0.1], [0.58, y + 1.1, 0.1]], 0.017, 5);
     const foot: V3 = [0, y + 0.35, -0.5];
     const tip: V3 = [0, y + 0.35 + Math.sin(up) * long, -0.5 - Math.cos(up) * long];
-    w.surface(Mat.chippedPaint, paint, { wear: 0.95 });
+    w.stream('core').surface(Mat.chippedPaint, paint, { wear: 0.95 });
     lattice(w, foot, tip, 0.3, 0.12, 8);
+    for (const e of [-0.3, 0.3]) w.box(e - 0.05, y + 0.02, -0.72, e + 0.05, y + 0.5, -0.3, 'b');
     const mast: V3 = [0, y + 2.5, 0.75];
-    for (const e of [-0.4, 0.4]) w.tube([[e, y + 1.4, 0.3], mast, [e, y + 1.4, 1.2]], 0.045, 5);
+    for (const e of [-0.5, 0.5]) w.tube([[e, y + 0.2, 0.4], mast, [e, y + 1.1, 1.3]], 0.045, 5);
     w.stream('detail').surface(Mat.rubber, 0x17191a, { wear: 0.5 });
     for (const e of [-0.1, 0.1]) w.tube([[e, mast[1], mast[2]], [e, tip[1], tip[2]]], 0.014, 4);
     const load = r(5) < 0.4;
@@ -83,6 +89,19 @@ export const crane: Cluster = {
   },
 };
 
+/** Much netting in a small space, thrown over a rail: too dense to look through. */
+function bunched(w: MeshWriter, x: number, y: number, z: number, wide: number, tint: number, seed: number): void {
+  const n = Math.round(wide / 0.075);
+  const at = (i: number, side: number, t: number): V3 => {
+    const fold = Math.sin(i * 2.1 + seed * 9) * 0.045 + Math.sin(i * 0.9 + seed * 30) * 0.03;
+    const drop = 1 + 0.32 * Math.sin(i * 0.47 + seed * 12 + side) + 0.08 * Math.sin(i * 1.7);
+    return [x + (wide * i) / n + 0.03 * Math.sin(i * 1.3 + t * 3), y + 0.05 - drop * t, z + side * (0.045 + 0.07 * t) + fold * (0.4 + t)];
+  };
+  w.stream('foliage').surface(Mat.fabric, tint, { wear: 1, seed });
+  for (const side of [-1, 1]) for (let i = 0; i < n; i++) for (const [t, u] of [[0, 0.5], [0.5, 1]] as const) w.quad(at(i, side, u), at(i + 1, side, u), at(i + 1, side, t), at(i, side, t));
+  for (let i = 0; i < n; i++) w.quad(at(i, 1, 0), at(i + 1, 1, 0), at(i + 1, -1, 0), at(i, -1, 0));
+}
+
 /** Nets drying over two rails. */
 export const nets: Cluster = {
   wide: 4,
@@ -94,6 +113,7 @@ export const nets: Cluster = {
       for (const x of [a, (a + b) / 2, b]) for (const e of [-1, 1]) w.tube([[x, 0, z + e * 0.24], [x, 1.72, z - e * 0.04]], 0.036, 5);
       w.tube([[a - 0.2, 1.66, z], [b + 0.2, 1.66, z]], 0.036, 5);
       const [c, d] = [a + 0.1, i ? b - 0.7 - r(4) : b - 0.1];
+      bunched(w, c + r(12 + i) * 0.9, 1.7, z, 1.3 + r(14 + i) * 0.7, pick([0x6f9f88, 0x5f8d9c, 0xad8f58], r(16 + i)), r(18 + i));
       net(w, [c, 1.71, z + 0.05], [d, 1.71, z + 0.05], 1.35, r(5 + i));
       if (r(7 + i) < 0.7) net(w, [d, 1.71, z - 0.05], [c, 1.71, z - 0.05], 1, r(9 + i));
     }
@@ -132,20 +152,18 @@ export const landed: Cluster = {
 /** Tarpaulin roped down over something square. */
 function cover(w: MeshWriter, x0: number, z0: number, x1: number, z1: number, h: number, tint: number, r: Rnd): void {
   const n = 6;
+  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   // Round the hem and back: shoulders above, folds below.
   const hem = Array.from({ length: n * 4 + 1 }, (_, i): V3 => {
     const [side, t] = [Math.floor(i / n) & 3, (i % n) / n];
     const [px, pz] = [[x0 + (x1 - x0) * t, z1], [x1, z1 + (z0 - z1) * t], [x1 + (x0 - x1) * t, z0], [x0, z0 + (z1 - z0) * t]][side] as [number, number];
-    return [px, 0.1 + 0.12 * r(60 + (i % (n * 4))), pz];
+    const out = 1.03 + 0.05 * Math.sin((i % (n * 4)) * 2.3);
+    return [mx + (px - mx) * out, 0.1 + 0.12 * r(60 + (i % (n * 4))), mz + (pz - mz) * out];
   });
-  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   const top = hem.map(([x, , z], i): V3 => [mx + (x - mx) * 0.93, h - 0.06 * r(90 + (i % (n * 4))), mz + (z - mz) * 0.9]);
   w.stream('foliage').surface(Mat.tarp, tint, { wear: 0.9 });
   for (let i = 0; i < n * 4; i++) {
-    const out = 0.05 * (1 + Math.sin(i * 2.3));
-    const [a, b] = [hem[i]!, hem[i + 1]!];
-    const flare = ([x, y, z]: V3, o: number): V3 => [x + Math.sign(x - mx) * o, y, z + Math.sign(z - mz) * o];
-    w.quad(flare(a, out), flare(b, i % 2 ? 0.02 : 0.08), top[i + 1]!, top[i]!);
+    w.quad(hem[i]!, hem[i + 1]!, top[i + 1]!, top[i]!);
     w.quad(top[i]!, top[i + 1]!, [mx, h + 0.05, mz], [mx, h + 0.05, mz]);
   }
   w.stream('detail').surface(Mat.fabric, 0x9a917c, { wear: 0.8 });
@@ -189,7 +207,7 @@ export const hut: Cluster = {
     if (lit) downlight(w, pane + 0.36, 1.5, z1 + 0.15, TUNGSTEN, 90, 1.2, { dir: [0, -0.7, 1], range: 6 });
     w.surface(Mat.rust, 0x5c4c42, { wear: 0.9 }).cylinder(x1 - 0.5, h, z0 + 0.5, h + 1.1, 0.07, 0.07, 8, 'none').cylinder(x1 - 0.5, h + 1.16, z0 + 0.5, h + 1.26, 0.14, 0.02, 8, 'both');
     if (lit) w.anchor('mist', x1 - 0.5, h + 1.25, z0 + 0.5, 0.5, 0xd8dcdc);
-    if (r(5) < 0.6) w.prop('lifebuoy', (door + pane) / 2 + 0.38, 1.35, z1 + 0.03, { seed: r(6), wear: 0.7 });
+    if (r(5) < 0.6) w.prop('lifebuoy', pane + 0.36, 0.62, z1 + 0.03, { seed: r(6), wear: 0.7 });
     if (r(7) < 0.5) rope(w, [x0 + 0.1, 1.9, z1 + 0.06], [x0 + 0.2, 0.7, z1 + 0.08], 0);
     w.prop(r(8) < 0.5 ? 'barrel_plastic' : 'crate_wood', x1 - 0.3, 0, z1 + 0.42 - (r(8) < 0.5 ? 0.05 : 0), { yaw: r(9) * 0.4, seed: r(9), wear: 0.9 });
   },
@@ -222,7 +240,7 @@ export const container: Cluster = {
   draw(w, r) {
     const paint = pick([0x7a3a2c, 0x2f4f6a, 0x4a5f52, 0x8a8a82, 0x8a6a34], r(0));
     const [x0, x1, z0, z1, h] = [0.05, 3.04, 0.05, 2.05, 2.3];
-    w.stream('core').surface(Mat.corrugated, paint, { wear: 0.95, seed: r(1) }).box(x0 + 0.04, 0.16, z0 + 0.04, x1 - 0.04, h - 0.1, z1 - 0.04, 'b');
+    w.stream('core').surface(Mat.container, paint, { wear: 0.95, seed: r(1) }).box(x0 + 0.04, 0.16, z0 + 0.04, x1 - 0.04, h - 0.1, z1 - 0.04, 'b');
     w.surface(Mat.chippedPaint, shade(paint, -0.2), { wear: 1 });
     for (const x of [x0, x1 - 0.12]) for (const z of [z0, z1 - 0.12]) w.box(x, 0, z, x + 0.12, h, z + 0.12, 'b');
     for (const z of [z0, z1 - 0.09]) for (const y of [0.06, h - 0.12]) w.box(x0 + 0.12, y, z, x1 - 0.12, y + 0.12, z + 0.09, 'lr');
@@ -231,13 +249,15 @@ export const container: Cluster = {
     const e = r(2) < 0.5 ? 0 : Math.PI;
     at(w, (x0 + x1) / 2, 0, (z0 + z1) / 2, Math.PI / 2 + e, () => {
       const z = (x1 - x0) / 2 + 0.01;
+      w.surface(Mat.chippedPaint, paint, { wear: 1 });
+      for (const x of [-0.46, 0.46]) w.box(x - 0.44, 0.2, z - 0.05, x + 0.44, h - 0.14, z, 'k');
       w.stream('detail').surface(Mat.galvanised, 0x8b8f8c, { wear: 1 });
       for (const x of [-0.72, -0.22, 0.22, 0.72]) w.tube([[x, 0.14, z + 0.03], [x, h - 0.12, z + 0.03]], 0.017, 5);
       for (const x of [-0.5, 0.45]) w.box(x - 0.24, 1.02, z + 0.02, x + 0.24, 1.07, z + 0.05, 'k');
     });
     for (let i = 0; i < 3; i++) w.decal('rust', x0 + 0.2 + r(3 + i) * 2, 0.2, x0 + 0.7 + r(3 + i) * 2, 1 + r(6 + i), z1 - 0.034, { seed: r(6 + i) });
     if (r(9) < 0.4) w.prop('pallet', 1.4 + r(10) * 0.4, h, 1, { yaw: r(10), seed: r(10), wear: 1 });
-    ring(w, 'smokers', 1.5, 2.3, 0.75, 2, r(11));
+    ring(w, 'smokers', 1.5, 3, 0.7, 2, r(11));
   },
 };
 

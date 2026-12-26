@@ -49,6 +49,9 @@ function gutterOf(look: PavingLook, lane: Skin, x: number, z: number): Skin {
   return look.gutter;
 }
 
+/** The district whose ground lies here: nobody polishes a dock. */
+const groundOf = (c: DeckCtx): StyleId => (c.style === 5 && !c.lived ? 0 : c.style);
+
 /** The road as it is on this stretch, half of the time the district's own. */
 function laneOf(style: StyleId, x: number, z: number): Skin {
   const { lanes } = OTHERS[style];
@@ -58,16 +61,17 @@ function laneOf(style: StyleId, x: number, z: number): Skin {
 
 /** Whoever built the house also laid the pavement in front of it. */
 function walkOf(c: DeckCtx, side: number): Skin {
-  const { walks } = OTHERS[c.style];
+  const style = groundOf(c);
+  const { walks } = OTHERS[style];
   const n = c.town.neighbor(c.cell, side);
   const r = hash(n >= 0 ? c.town.get(n, 1) : 0, Math.floor(stretchAt(c.cx, c.cz, 13, 7) * 9973), 861) * 1.8 - 0.8;
-  return r < 0 ? LOOKS[c.style].walk : walks[Math.floor(r * walks.length)]!;
+  return r < 0 ? LOOKS[style].walk : walks[Math.floor(r * walks.length)]!;
 }
 
 /** Street between buildings: ground, traces of use, and whatever stands around. A cell that a formation furnishes gets the ground only. */
 export function streetDeck(w: MeshWriter, c: DeckCtx): Paving {
-  const own = LOOKS[c.style];
-  const lane = laneOf(c.style, c.cx, c.cz);
+  const own = LOOKS[groundOf(c)];
+  const lane = laneOf(groundOf(c), c.cx, c.cz);
   const look = { ...own, lane, gutter: own.drain === 'lids' ? own.gutter : gutterOf(own, lane, c.cx, c.cz) };
   const p = new Paving(w, c, look, [0, 1, 2, 3].map((k) => walkOf(c, k)));
   p.lay();
@@ -85,7 +89,7 @@ function joints(p: Paving, c: DeckCtx, look: PavingLook): void {
   const { centers } = c.town.grid;
   for (let k = 0; k < 4; k++) {
     const n = c.town.neighbor(c.cell, k);
-    if (p.plan.sides[k] !== 'joined' || p.plan.square || p.plan.differs(k) || n < c.cell || laneOf(c.style, centers[n * 2]!, centers[n * 2 + 1]!) === look.lane) continue;
+    if (p.plan.sides[k] !== 'joined' || p.plan.square || p.plan.differs(k) || n < c.cell || laneOf(groundOf(c), centers[n * 2]!, centers[n * 2 + 1]!) === look.lane) continue;
     p.w.stream('core');
     p.ribbon([0, 0.25, 0.5, 0.75, 1].map((t) => gate(p, k, t)), 0.11, [Mat.bitumen, 0x131416, 0.4], 0.009);
   }
@@ -109,7 +113,7 @@ function pieced(p: Paving, c: DeckCtx, look: PavingLook): void {
     const off = (s(i + 1) - 0.5) * wide;
     return [a[0] + (b[0] - a[0]) * t + Math.cos(turn) * off, a[1] + (b[1] - a[1]) * t + Math.sin(turn) * off];
   };
-  const kinds = INFILL[c.style].filter(([mat]) => mat !== (plan.square ? look.square : look.lane)[0]);
+  const kinds = INFILL[groundOf(c)].filter(([mat]) => mat !== (plan.square ? look.square : look.lane)[0]);
   const infill = kinds[Math.floor(s(1) * kinds.length)]!;
   const kind = s(0);
   p.w.stream('core');
