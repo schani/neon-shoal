@@ -111,7 +111,7 @@ export function luxAt(l: Light, dx: number, dy: number, dz: number, night: numbe
 }
 
 /** Metres from the end of a coloured lamp over which it dyes the walls: little more than a storey, or a few signs would paint whole fronts. */
-const DYED = 6;
+const DYED = 7;
 /** Metres at which a lamp is down to a few lux. Beyond, the light volume carries what is left of it. */
 export const usefulRange = (l: Parameters<typeof peakIntensity>[0]): number => {
   const range = Math.min(20, Math.max(2.5, Math.sqrt(peakIntensity(l) / 4)));

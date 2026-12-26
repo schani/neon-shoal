@@ -1,4 +1,4 @@
-import { type ExternalTexture, Mesh, PlaneGeometry, type Scene, StorageInstancedBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { type ExternalTexture, FrontSide, Mesh, PlaneGeometry, type Scene, StorageInstancedBufferAttribute, Vector4, type WebGPURenderer } from 'three/webgpu';
 import {
   abs, asin, atan, bool, cameraPosition, cos, cross, float, Fn, instanceIndex, interleavedGradientNoise, mix, positionGeometry, positionPrevious, screenCoordinate, sin, smoothstep, storage, texture, uint, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -265,6 +265,8 @@ export class FarCrowd {
     const body = bodyVars();
     const m = new BodyMaterial(s, body, gi);
     m.name = 'people:far';
+    // They face the sun, too.
+    m.shadowSide = FrontSide;
     const rows: N = (storage(this.rows, 'vec4') as N).toReadOnly();
     const paints: N = (storage(paint, 'vec4') as N).toReadOnly();
     /** Colours as photographed: jacket, trousers, skin; and whose pictures they are seen in. */
