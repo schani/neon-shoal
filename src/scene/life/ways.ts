@@ -8,7 +8,7 @@ const FIRM = 4;
 const ROUNDED = 7;
 const PASSES = 7;
 /** Share by which a lane gives way to the straight line. */
-const CUTS = 0.6;
+const CUTS = 0.35;
 /** Metres kept at the end of a side: from what closes the street beside it, and from an open corner. */
 const EDGE = 0.45;
 const CORNER = 0.35;

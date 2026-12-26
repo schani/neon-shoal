@@ -70,7 +70,7 @@ const PIVOTS = 2;
 const SETS_OFF = 0.85;
 /** Whoever stood for so long on their way looks for another moment, seconds, and how long that is. */
 const HELD = 0.3;
-const WAITS = [0.8, 2] as const;
+const WAITS = [0.5, 2] as const;
 /** So many waits in one place are enough; that many stations further on all is forgotten. */
 const ENOUGH = 2;
 const FURTHER = 3;
@@ -83,8 +83,14 @@ const TURN_IN = 0.1;
 const FRIENDS = 0.2;
 const SHY = 0.35;
 const LEANS = 0.3;
-/** Seconds that people keep between themselves and whoever is before them. */
-const HEADWAY = 0.55;
+/** Seconds before they would touch somebody at which people slow down: for whoever stands, and for whoever walks and gives way as well. */
+const HEADWAY = 0.5;
+const SHARED = 0.3;
+/** Whoever is held up looks in these directions, radians from where they want to go, for so many metres of room, and goes there for as many seconds at that pace. */
+const VEERS = [0.5, -0.5, 0.9, -0.9, 1.3, -1.3, 1.7, -1.7] as const;
+const GOES_ROUND = 0.6;
+const ROUND = 0.6;
+const EDGES = 0.8;
 /** Metres per second at which two who are too close move apart. */
 const PARTS = 0.35;
 /** Metres from the room to walk from where somebody finds back. */
@@ -168,6 +174,9 @@ export class Strides {
   private readonly tried: Float64Array;
   private readonly pivot: Float32Array;
   private readonly after: Uint8Array;
+  /** The direction in which they go round somebody, and until when. */
+  private readonly veer: Float32Array;
+  private readonly veers: Float32Array;
   private readonly markX: Float32Array;
   private readonly markZ: Float32Array;
   private readonly fits: Float32Array;
@@ -211,7 +220,7 @@ export class Strides {
     [this.x, this.z, this.yaw, this.vx, this.vz, this.speed, this.wx, this.wz, this.pace, this.half, this.room, this.right, this.back, this.gone] = Array.from({ length: 14 }, () => floats()) as Fourteen;
     [this.spin, this.drift, this.shut, this.jam, this.until, this.pivot, this.markX, this.markZ, this.fits, this.cx, this.cz, this.out, this.fromX, this.fromZ] = Array.from({ length: 14 }, () => floats()) as Fourteen;
     [this.bx, this.bz, this.side, this.low, this.high] = Array.from({ length: 5 }, () => floats(rows * KEPT)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
-    this.fromYaw = floats();
+    [this.fromYaw, this.veer, this.veers] = [floats(), floats(), floats()];
     [this.soonX, this.soonZ] = [floats(rows * SPANS), floats(rows * SPANS)];
     this.beside = [floats(), floats()];
     this.left = floats().fill(-1);
@@ -233,7 +242,7 @@ export class Strides {
     this.room[i] = 0.36;
     this.lead[i] = -1;
     this.begun[i] = this.over[i] = this.count;
-    for (const a of [this.vx, this.vz, this.speed, this.wx, this.wz, this.spin, this.drift, this.jam, this.coupled, this.tries, this.stuck, this.right, this.back, this.rate, this.nose, ...this.beside]) a[i] = 0;
+    for (const a of [this.vx, this.vz, this.speed, this.wx, this.wz, this.spin, this.drift, this.jam, this.veers, this.coupled, this.tries, this.stuck, this.right, this.back, this.rate, this.nose, ...this.beside]) a[i] = 0;
     this.left[i] = -1;
     this.clear(i);
   }
@@ -651,7 +660,7 @@ export class Strides {
     this.jam[i] = 0;
     // Free as it looked, they do not get on.
     if (++this.tries[i]! > ENOUGH + 1) this.stuck[i] = 1;
-    this.until[i] = this.count + (WAITS[0] + ((i * 0.618 + this.count * 0.37) % 1) * (WAITS[1] - WAITS[0])) / TICK;
+    this.until[i] = this.count + (WAITS[0] + ((i * 0.618 + this.count * 0.37) % 1) * (WAITS[1] - WAITS[0]) * Math.min(1, this.tries[i]! / ENOUGH)) / TICK;
   }
 
   /** How far along their way somebody is. */
@@ -703,8 +712,42 @@ export class Strides {
     if (l > CRAWL && (dx || dz)) this.off(i, Math.atan2(dx, dz), Step.follow);
   }
 
+  /** The first direction with room for somebody whose way to `aim` is taken. False if there is none. */
+  private round(i: number, aim: number): boolean {
+    const { x, z, half, lead, head, next, mesh, yaw } = this;
+    const ax = x[i]!;
+    const az = z[i]!;
+    const own = lead[i]! >= 0 ? lead[i]! : i;
+    const a1 = square(ax + NIGH);
+    const b1 = square(az + NIGH);
+    let best = 9;
+    for (const by of VEERS) {
+      const to = aim + by;
+      const worth = Math.abs(by) + Math.abs(wrap(to - yaw[i]!)) * 0.3;
+      if (worth >= best) continue;
+      const sin = Math.sin(to);
+      const cos = Math.cos(to);
+      let free = true;
+      for (let b = square(az - NIGH); b <= b1 && free; b++)
+        for (let a = square(ax - NIGH); a <= a1 && free; a++)
+          for (let j = head[b * SIDE + a]!; j >= 0 && free; j = next[j]!) {
+            if (j === i) continue;
+            const ox = x[j]! - ax;
+            const oz = z[j]! - az;
+            const least = half[i]! + half[j]! - ((lead[j]! >= 0 ? lead[j]! : j) === own ? FRIENDS : TURN_IN);
+            const on = ox * sin + oz * cos;
+            const beside = Math.abs(oz * sin - ox * cos);
+            free = on <= 0 || beside >= least * 0.95 || on - Math.sqrt(least * least - beside * beside) > GOES_ROUND;
+          }
+      if (!free || mesh.clear(ax, az, ax + sin * GOES_ROUND, az + cos * GOES_ROUND) < 0.99) continue;
+      best = worth;
+      this.veer[i] = to;
+    }
+    return best < 9;
+  }
+
   /** Who is close to somebody facing (sin, cos): `free`, `lean` and `push` tell. */
-  private feel(i: number, sin: number, cos: number): void {
+  private feel(i: number, sin: number, cos: number, v: number): void {
     const { x, z, vx, vz, half, lead, head, next, speed } = this;
     const ax = x[i]!;
     const az = z[i]!;
@@ -712,7 +755,7 @@ export class Strides {
     const a0 = square(ax - NIGH);
     const a1 = square(ax + NIGH);
     const b1 = square(az + NIGH);
-    let free = Infinity;
+    let free = 9;
     let lean = 0;
     let px = 0;
     let pz = 0;
@@ -727,8 +770,17 @@ export class Strides {
           const least = half[i]! + half[j]! - (friends ? FRIENDS : TURN_IN);
           const on = ox * sin + oz * cos;
           const aside = oz * sin - ox * cos;
-          const beside = Math.abs(aside);
-          if (on > 0 && beside < least * 0.95) free = Math.min(free, Math.max(0, on - Math.sqrt(least * least - beside * beside)) / HEADWAY + vx[j]! * sin + vz[j]! * cos);
+          if (on > 0) {
+            // When they would touch if both went on like this.
+            const rx = sin * v - vx[j]!;
+            const rz = cos * v - vz[j]!;
+            const nears = ox * rx + oz * rz;
+            const gap = d2 - least * least;
+            const speeds = rx * rx + rz * rz;
+            const hits = nears * nears - speeds * gap;
+            if (gap <= 0) free = nears > 0 && on > Math.abs(aside) ? 0 : free;
+            else if (nears > 0 && hits > 0) free = Math.min(free, (v * (nears - Math.sqrt(hits))) / speeds / (speed[j]! > 0.1 ? SHARED : HEADWAY));
+          }
           if (d2 > (least + SHY) * (least + SHY)) continue;
           const d = Math.sqrt(d2) + 1e-3;
           if (d < least) {
@@ -739,7 +791,7 @@ export class Strides {
           }
           if (!friends && on > -0.1) lean -= Math.sign(aside) * Math.min(1, (least + SHY - d) / SHY);
         }
-    this.free = Math.max(0, free);
+    this.free = free;
     this.lean = Math.max(-1, Math.min(1, lean));
     this.pushX = px;
     this.pushZ = pz;
@@ -750,8 +802,12 @@ export class Strides {
     const { x, z, yaw, vx, vz, cx, cz, speed, spin, drift, lead, out, mesh, jam } = this;
     const ax = x[i]!;
     const az = z[i]!;
-    const gx = cx[i]!;
-    const gz = cz[i]!;
+    let gx = cx[i]!;
+    let gz = cz[i]!;
+    if (this.count < this.veers[i]!) {
+      gx = Math.sin(this.veer[i]!) * EDGES;
+      gz = Math.cos(this.veer[i]!) * EDGES;
+    }
     const v = speed[i]!;
     const g = lead[i]!;
     const wants = gx * gx + gz * gz > CRAWL * CRAWL;
@@ -762,12 +818,13 @@ export class Strides {
     yaw[i] = wrap(yaw[i]! + spin[i]! * TICK);
     const sin = Math.sin(yaw[i]!);
     const cos = Math.cos(yaw[i]!);
-    this.feel(i, sin, cos);
+    this.feel(i, sin, cos, Math.max(v, OFFSET));
     // Nobody creeps: they walk or stand.
     let on = Math.min(gx * sin + gz * cos, this.free);
     if (on < (v > 0.1 ? CRAWL : OFFSET)) on = 0;
     const fast = Math.max(0, v + Math.max(-(on < v - 0.4 ? HARD : EASY) * TICK, Math.min(EASY * TICK, on - v)));
     jam[i] = wants && !on && fast < 0.05 ? jam[i]! + TICK : 0;
+    if (wants && !on && v < CRAWL && this.free < OFFSET && this.count >= this.veers[i]! && (i + this.count) % EVERY === 0 && this.round(i, aim)) this.veers[i] = this.count + ROUND / TICK;
     const aside = gz * sin - gx * cos + this.lean * LEANS;
     drift[i] = drift[i]! + (Math.max(-SIDLES * fast, Math.min(SIDLES * fast, aside)) - drift[i]!) * 0.3;
     const push = dist(this.pushX, this.pushZ);
@@ -801,7 +858,7 @@ export class Strides {
     if (m === Step.reach) {
       const [dx, dz] = [markX[i]! - x[i]!, markZ[i]! - z[i]!];
       const d = dist(dx, dz) || 1e-3;
-      this.feel(i, dx / d, dz / d);
+      this.feel(i, dx / d, dz / d, Math.max(speed[i]!, OFFSET));
       let v = Math.min(speed[i]! + EASY * h, this.sidles[i] ? 0.6 : this.pace[i]!, Math.sqrt(2 * STOPS * d));
       // Somebody has the place.
       if (this.near[i] && this.free < Math.min(v, CRAWL)) v = 0;

@@ -38,6 +38,8 @@ const ALONG = 0.7;
 const DETOUR = 2.2;
 /** Metres to the room to walk from a place where somebody may stand. */
 const STEP = 0.9;
+/** Share of the people who would be in a street like it that are in one which leads nowhere. */
+const QUIETER = 0.5;
 /** Room a person takes when a street is packed, square metres. */
 const PACKED = 1.5;
 
@@ -153,6 +155,7 @@ export class Pavement {
       blind[s] = 1;
       for (let e = s * 4; e < s * 4 + 4; e++) if (link[e]! >= 0 && !shut[e] && !blind[link[e]!] && --exits[link[e]!]! === 1) ends.push(link[e]!);
     }
+    for (let s = 0; s < this.count; s++) if (blind[s]) this.wish[s]! *= QUIETER;
     this.far = this.goals(world);
   }
 

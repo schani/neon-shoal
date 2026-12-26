@@ -87,9 +87,10 @@ const OCCUPIED = 1.5;
 const LOST = 6;
 /** How much faster people walk in the rain. */
 const HURRY = 0.18;
-/** Share of people who stand about when there is room, in the whole town and in one place. */
-const STANDING = 0.36;
+/** Share of people who stand about when there is room: in one place, in a street that leads nowhere, where people only go to be there, and of these in the whole town. */
 const RESTING = 0.42;
+const STAYING = 0.8;
+const STANDING = 0.86;
 /** The ground underfoot is felt again after this much of the distance to the camera, at most so many metres. */
 const STEP = 0.015;
 const PACE = 0.3;
@@ -205,6 +206,8 @@ export class Throng implements Troupe {
   private inView = new Uint8Array(0);
   private wanted = new Float32Array(0);
   private standing = 0;
+  /** Share of all who may stand at most. */
+  private idlers = 0;
   /** People that all streets together ask for. */
   private total = 1;
   private frame = 0;
@@ -286,6 +289,7 @@ export class Throng implements Troupe {
     this.wanted = street.wish.slice();
     this.total = street.wish.reduce((a, b) => a + b, 0) || 1;
     this.standing = 0;
+    this.idlers = (street.wish.reduce((a, b, s) => a + b * this.resting(s), 0) / this.total) * STANDING;
     for (let i = 0; i < w.high; i++) {
       if (!state[i]) continue;
       const now = (s: number): number => (s < 0 || !old ? -1 : street.of[nodeCell(old.nodes[s]!)]!);
@@ -323,7 +327,7 @@ export class Throng implements Troupe {
   private people(s: number, n: number): void {
     const { street, rng, rests, here } = this;
     const { posts, postsAt } = street!;
-    let rest = (here[s]! + n) * RESTING - rests[s]!;
+    let rest = (here[s]! + n) * this.resting(s) - rests[s]!;
     // Queues fill from the front, so their places come in order; friends come together.
     for (const p of postsAt[s]!) {
       if (rest <= 0 || n <= 0) break;
@@ -523,6 +527,11 @@ export class Throng implements Troupe {
     this.state[i] = State.walk;
     this.lead[i] = this.came[i] = -1;
     this.route(i);
+  }
+
+  /** Share of the people in a street who stand about at most. */
+  private resting(s: number): number {
+    return this.street!.blind[s] ? STAYING : RESTING;
   }
 
   /** Nobody joins a queue in the middle. */
@@ -969,7 +978,7 @@ export class Throng implements Troupe {
   /** Comes into a street: stays a while if there is a place, though never in front of the player. */
   private stop(i: number, s: number, often = 0.3 - this.rain * 0.12): boolean {
     const { street, rng, taken } = this;
-    if (this.standing > this.alive * STANDING || this.rests[s]! >= this.here[s]! * RESTING || !rng.chance(often) || !this.tailor.stops(i)) return false;
+    if (this.standing > this.alive * this.idlers || this.rests[s]! >= this.here[s]! * this.resting(s) || !rng.chance(often) || !this.tailor.stops(i)) return false;
     const places = street!.postsAt[s]!;
     if (!places.length) return false;
     const p = places[rng.int(places.length)]!;
@@ -995,7 +1004,7 @@ export class Throng implements Troupe {
   /** Those who walk together stop for a chat where there is a ring for them. */
   private gather(i: number, s: number): boolean {
     const { street, taken, lead, rng, walkers: w, strides } = this;
-    if (this.rests[s]! >= this.here[s]! * RESTING || !rng.chance(0.45) || !this.tailor.stops(i)) return false;
+    if (this.rests[s]! >= this.here[s]! * this.resting(s) || !rng.chance(0.45) || !this.tailor.stops(i)) return false;
     const { posts, postsAt } = street!;
     const first = postsAt[s]!.find((p) => posts[p]!.mates[0] === p && posts[p]!.mates.length > this.guides[i]! && !posts[p]!.mates.some((q) => taken[q]));
     if (first === undefined || !posts[first]!.mates.every((p) => this.welcome(p)) || !this.take(i, first)) return false;
