@@ -20,13 +20,16 @@ const WINDOW = { wide: 0.6, sill: [0.55, 1.35], head: 1.8, clear: 0.7, wall: 0.1
 /** Smaller than this in square metres a floor is a ledge or a sill. */
 const LEDGE = 0.5;
 
+/** Triangles looked at in one step of a search. */
+const STRIDE = 1200;
+
 /** x, z, x, z of walls cut at one height, one after the other. */
 type Cut = number[];
 
 const meshes = ({ chunks }: Pick<Drawing, 'chunks'>): MeshChunk[] => [chunks.core, chunks.detail].filter((m) => !!m);
 
 /** Everything drawn, cut at a few heights. */
-function cuts(drawn: readonly MeshChunk[], heights: readonly number[]): Cut[] {
+function* cuts(drawn: readonly MeshChunk[], heights: readonly number[]): Generator<void, Cut[]> {
   const out: Cut[] = heights.map(() => []);
   const [low, high] = [Math.min(...heights), Math.max(...heights)];
   const cross = (cut: Cut, p: Float32Array, i: number, j: number, h: number): void => {
@@ -38,6 +41,7 @@ function cuts(drawn: readonly MeshChunk[], heights: readonly number[]): Cut[] {
   };
   for (const { position: p, index } of drawn)
     for (let t = 0; t < index.length; t += 3) {
+      if (t % (STRIDE * 3) === 0) yield;
       const a = index[t]! * 3;
       const b = index[t + 1]! * 3;
       const c = index[t + 2]! * 3;
@@ -99,16 +103,18 @@ function wide(drawn: readonly MeshChunk[], ground: number): boolean {
   return false;
 }
 
-/** Points of a floor where somebody can stand and be seen, looking the way that is open. `apart`: metres between two of them. */
-export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, ground: number, box: readonly [number, number, number, number], apart: number, most: number): Anchor[] {
+/** Points of a floor where somebody can stand and be seen, looking the way that is open, found in small steps. `apart`: metres between two of them. */
+export function* floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, ground: number, box: readonly [number, number, number, number], apart: number, most: number): Generator<void, Anchor[]> {
   const drawn = meshes(drawing);
   if (!wide(drawn, ground)) return [];
+  yield;
   const [x0, z0] = box;
   const [nx, nz] = [Math.ceil((box[2] - x0) / STEP) + 1, Math.ceil((box[3] - z0) / STEP) + 1];
   /** The highest thing under each point that one could stand on or knock against. */
   const top = new Float32Array(nx * nz).fill(-Infinity);
   for (const { position: p, normal, index } of drawn)
     for (let t = 0; t < index.length; t += 3) {
+      if (t % (STRIDE * 3) === 0) yield;
       const a = index[t]! * 3;
       const ya = p[a + 1]!;
       // On another storey, or upright.
@@ -144,7 +150,7 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
   if (!free.length) return [];
 
   const props = footing({ chunks: {}, props: drawing.props }, ground);
-  const [shins, elbows, eyes] = cuts(drawn, HEIGHTS.map((h) => ground + h)) as [Cut, Cut, Cut];
+  const [shins, elbows, eyes] = (yield* cuts(drawn, HEIGHTS.map((h) => ground + h))) as [Cut, Cut, Cut];
   const out: Anchor[] = [];
   // From one end to the other in strides that visit every point once, so that they do not line up.
   const stride = [7, 11, 13, 17].find((n) => free.length % n)!;
@@ -152,6 +158,7 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
     const at = free[(n * stride) % free.length]!;
     const [x, z] = [x0 + (at % nx) * STEP, z0 + Math.floor(at / nx) * STEP];
     if (out.some((o) => Math.hypot(o.x - x, o.z - z) < apart)) continue;
+    yield;
     const near = (px: number, pz: number): boolean => Math.abs(px - x) < ROOM && Math.abs(pz - z) < ROOM;
     if (props.some((px, i) => !(i & 1) && near(px, props[i + 1]!)) || [eyes, elbows, shins].some((cut) => gap(cut, x, z) < ROOM)) continue;
     const views = Array.from({ length: ROSE }, (_, k) => [Math.sin((k / ROSE) * 2 * Math.PI), Math.cos((k / ROSE) * 2 * Math.PI)] as const).filter(([dx, dz]) => reach(eyes, x, z, dx, dz, FREE) === FREE);
@@ -177,7 +184,7 @@ export function floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number,
 }
 
 /** Windows that somebody could lean out of, on the floor behind the glass. `size` is how far the wall below stands out before it. */
-export function windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, base: number, most: number): Anchor[] {
+export function* windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number, base: number, most: number): Generator<void, Anchor[]> {
   const mesh = drawing.chunks.core;
   if (!mesh) return [];
   const { position: p, normal, data, index } = mesh;
@@ -192,16 +199,19 @@ export function windows(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number
     const [nx, nz] = [((normal[i]! << 24) >> 24) / 127, ((normal[i]! << 8) >> 24) / 127];
     found.push({ kind: 'window', part, x: (p[a]! + p[b]!) / 2, y: base, z: (p[a + 2]! + p[b + 2]!) / 2, dx: nx, dz: nz, size: 0, color: 0 });
   }
+  yield;
   if (!found.length) return [];
-  const [chest, eyes, ...below] = cuts(meshes(drawing), [base + 1.32, base + HEIGHTS[2], base + 0.08, base + HEIGHTS[0]]) as [Cut, Cut, Cut, Cut];
+  const [chest, eyes, ...below] = (yield* cuts(meshes(drawing), [base + 1.32, base + HEIGHTS[2], base + 0.08, base + HEIGHTS[0]])) as [Cut, Cut, Cut, Cut];
   const props = footing({ chunks: {}, props: drawing.props }, base + 0.9);
-  // Not through bars, boxes, blinds or washing.
-  return found
-    .map((a) => ({ ...a, size: Math.min(...[-0.12, 0.12].flatMap((s) => below.map((cut) => WINDOW.clear - reach(cut, a.x + a.dx * WINDOW.clear + a.dz * s, a.z + a.dz * WINDOW.clear - a.dx * s, -a.dx, -a.dz, WINDOW.clear)))) }))
-    .filter(({ x, z, dx, dz, size }) => {
-      if (size < WINDOW.wall) return false;
-      if (props.some((px, i) => !(i & 1) && Math.hypot(px - x - dx * 0.3, props[i + 1]! - z - dz * 0.3) < 0.45)) return false;
-      return [-0.2, 0, 0.2].every((s) => [chest, eyes].every((cut) => reach(cut, x + dx * 0.09 + dz * s, z + dz * 0.09 - dx * s, dx, dz, WINDOW.clear) === WINDOW.clear));
-    })
-    .slice(0, most);
+  const out: Anchor[] = [];
+  for (const a of found) {
+    if (out.length === most) break;
+    yield;
+    const { x, z, dx, dz } = a;
+    a.size = Math.min(...[-0.12, 0.12].flatMap((s) => below.map((cut) => WINDOW.clear - reach(cut, x + dx * WINDOW.clear + dz * s, z + dz * WINDOW.clear - dx * s, -dx, -dz, WINDOW.clear))));
+    if (a.size < WINDOW.wall || props.some((px, i) => !(i & 1) && Math.hypot(px - x - dx * 0.3, props[i + 1]! - z - dz * 0.3) < 0.45)) continue;
+    // Not through bars, boxes, blinds or washing.
+    if ([-0.2, 0, 0.2].every((s) => [chest, eyes].every((cut) => reach(cut, x + dx * 0.09 + dz * s, z + dz * 0.09 - dx * s, dx, dz, WINDOW.clear) === WINDOW.clear))) out.push(a);
+  }
+  return out;
 }

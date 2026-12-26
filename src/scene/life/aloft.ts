@@ -93,7 +93,7 @@ export class Aloft {
   private frame = 0;
   private met = 0;
   private homely = 0;
-  private readonly was = { x: Infinity, y: 0, z: 0 };
+  private readonly was = { x: Infinity, y: 0, z: 0, leapt: false };
 
   constructor(
     private readonly town: Town,
@@ -130,7 +130,7 @@ export class Aloft {
       this.free--;
     });
     for (let r = 0; r < ALOFT; r++) if (this.at[r]! < 0) this.clean(r);
-    if (fresh) this.was.x = Infinity;
+    if (fresh) Object.assign(this.was, { x: Infinity, leapt: false });
   }
 
   /** Who could be where, doing what. */
@@ -251,8 +251,10 @@ export class Aloft {
   /** `busy`: share of people who are out at this hour. */
   update(dt: number, time: number, eye: { x: number; y: number; z: number }, view: View, busy: number, rain: number): void {
     const { places, row, at, first, walkers: w, was, sight } = this;
-    const cut = dist(eye.x - was.x, eye.z - was.z) + Math.abs(eye.y - was.y) > LEAP;
-    Object.assign(was, { x: eye.x, y: eye.y, z: eye.z });
+    const leapt = dist(eye.x - was.x, eye.z - was.z) + Math.abs(eye.y - was.y) > LEAP;
+    // Several in a row are a fast flight.
+    const cut = leapt && !was.leapt;
+    Object.assign(was, { x: eye.x, y: eye.y, z: eye.z, leapt });
     if (rain > WETS !== this.wet) {
       this.wet = !this.wet;
       this.stale.fill(1);

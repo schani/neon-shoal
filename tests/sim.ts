@@ -104,6 +104,7 @@ export class Sim {
     architecture.reserved = FormationView.prototype.reserve.call({ town }, found);
     architecture.invalidateCells(cells);
     architecture.flush();
+    architecture.search();
     const sharing = new Map<number, Formation[]>();
     for (const f of found) for (const c of f.cells) sharing.set(c, [...(sharing.get(c) ?? []), f]);
     const places = found.flatMap((f) => {
@@ -114,7 +115,7 @@ export class Sim {
       writer.finish();
       return stage.spots;
     });
-    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing', 'terrace', 'rail', 'window'), places });
+    this.life.rebuild(found, { fields: computeFields(town, found), street: architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'), outlooks: architecture.outlooks, places });
   }
 
   run(seconds: number, each: () => void = () => {}, dt = 1 / 30): void {

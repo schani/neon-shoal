@@ -1,4 +1,4 @@
-import { CAST, ContactShadows, type Emitter, type Engine, type Light, View, WALKERS } from '../../engine';
+import { type Anchor, CAST, ContactShadows, type Emitter, type Engine, type Light, View, WALKERS } from '../../engine';
 import type { Formation, Town } from '../../model';
 import type { Ground } from '../architecture/streetPlan';
 import type { Folk } from '../voices';
@@ -88,6 +88,17 @@ export class Life {
     if (!swapped) return;
     for (const _ of this.news);
     this.news = null;
+  }
+
+  /** Other places above the streets have been found. */
+  overlook(outlooks: readonly Anchor[]): void {
+    this.world.outlooks = outlooks;
+    this.news = this.after(this.news);
+  }
+
+  private *after(news: Generator<void> | null): Generator<void> {
+    if (news) yield* news;
+    yield* this.people.climb();
   }
 
   private *settleIn(formations: readonly Formation[], around: Surroundings | undefined, swapped: boolean): Generator<void> {
