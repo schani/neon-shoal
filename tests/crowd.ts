@@ -26,7 +26,7 @@ const FAR = 40;
 const OUTLINES = 30;
 const PEOPLE = 3300;
 
-export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/cast.json', 'utf8')) as { avatars: Avatar[] };
+export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
 const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */

@@ -201,9 +201,9 @@ export class FarCrowd {
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ buffer: commons }, { buffer: sitter }, { buffer: poser.buffer }, skins, extras, sampler].map((resource, binding) => ({ binding, resource })) }));
         mesh.streams.forEach((s, k) => pass.setVertexBuffer(k, s));
-        pass.setIndexBuffer(mesh.index, 'uint32');
+        pass.setIndexBuffer(mesh.index, 'uint16');
         const { solid, hair } = lods[SITTER]!;
-        for (const [first, count] of [solid, hair, ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first);
+        for (const [first, count, corner] of [solid, hair, ...on]) if (count) pass.drawIndexed(count, COLUMNS * TILTS.length, first, corner);
         pass.end();
       });
     });

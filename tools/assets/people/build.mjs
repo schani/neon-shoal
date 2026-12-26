@@ -59,7 +59,7 @@ if (what === 'motion') {
   const avatars = [];
   const WIDTHS = { pos: 3, nrm: 3, uv: 2, bone: 4, weight: 4, flag: 4 };
   /** Triangle ranges per level. Belongings are made in four, bodies in six. */
-  const NONE = Array(6).fill([0, 0]);
+  const NONE = Array(6).fill([0, 0, 0]);
   const wear = (p) => {
     if (!p) return NONE;
     const { order, lists } = optimize(p.count, p.lods);
@@ -101,19 +101,19 @@ if (what === 'motion') {
   const gear = Object.fromEntries(GEAR.map((k) => [k, wear({ ...wardrobe[k](), layer: plain })]));
   // Simpler bodies of some come first: the game begins with them.
   const FIRST = 3;
-  const { corners, count } = ahead(vertices, indices, new Set([...avatars.slice(0, SOON).flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
-  const files = { soon: bundle({ ...vertices.streams(0, corners), index: indices.stream(0, count) }), later: bundle({ ...vertices.streams(corners, vertices.count), index: indices.stream(count) }) };
+  const { runs, count } = ahead(vertices, indices, new Set([...avatars.slice(0, SOON).flatMap((a) => [...a.lods.flatMap((l, i) => (i < FIRST ? [] : [l.solid, l.hair])), ...a.under.slice(FIRST), ...Object.values(a.wear).flatMap((l) => l.slice(FIRST))]), ...Object.values(gear).flatMap((l) => l.slice(FIRST))]));
+  const files = { early: bundle({ ...vertices.streams(runs[0]), index: indices.stream(2, 0, count) }), late: bundle({ ...vertices.streams(runs[1]), index: indices.stream(2, count) }) };
   for (const [name, { data }] of Object.entries(files)) save(`cast/${name}.bin`, gzipSync(data, { level: 9 }));
-  save('cast/cast.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, streams: { soon: files.soon.table, later: files.later.table }, avatars, gear }));
+  save('cast/bodies.json', JSON.stringify({ scale: POSITION_SCALE, bones: BONES.map(([n]) => n), moved: MOVED.length, parents: PARENT, soon: SOON, first: FIRST, files: { early: { streams: files.early.table, runs: runs[0] }, late: { streams: files.late.table, runs: runs[1] } }, avatars, gear }));
 } else if (what === 'textures') {
   // Which cloth everybody has on, how many metres of it a picture shows, and the skin's own colour go with the bodies.
   for (const [i, [name, , , , cloth, mend]] of AVATARS.entries()) {
     if (names.length && !names.includes(name)) continue;
     const b = await bakeBody(join(raw, 'av', name), name);
     const looks = { ...bakeTextures(b, join(out, 'cast'), mend), cloth, span: spans(b) };
-    const info = JSON.parse(readFileSync(join(out, 'cast/cast.json')));
+    const info = JSON.parse(readFileSync(join(out, 'cast/bodies.json')));
     Object.assign(info.avatars[i], looks);
-    save('cast/cast.json', JSON.stringify(info));
+    save('cast/bodies.json', JSON.stringify(info));
     console.log(name, JSON.stringify(looks));
   }
 } else if (what === 'shared') {
@@ -131,7 +131,7 @@ if (what === 'motion') {
     models[name] = lists.map((l) => indices.add(l, 0));
     console.log(name, order.length, lists.map((l) => l.length / 3).join(' '));
   }
-  const { table, data } = bundle({ ...streams, index: indices.stream() });
+  const { table, data } = bundle({ ...streams, index: indices.stream(4) });
   save('beasts.bin', data);
   save('beasts.json', JSON.stringify({ scale: SCALE, streams: table, models }));
   if (!names.includes('shapes')) beastTextures(join(raw, 'beasts'), out, avif);

@@ -14,7 +14,7 @@ const mute: never = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toP
 class Crowd {
   readonly loaded = true;
   readonly walkers = new Walkers();
-  readonly avatars = read('cast/cast.json').avatars;
+  readonly avatars = read('cast/bodies.json').avatars;
   readonly early = this.avatars.length;
   readonly known = this.early;
   readonly clips = read('acts.json').clips;

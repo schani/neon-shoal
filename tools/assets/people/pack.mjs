@@ -37,13 +37,14 @@ export class Vertices {
     this.count += count;
     return first;
   }
-  /** One compressed stream per attribute group, of some of the vertices. */
-  streams(from, to) {
-    const all = Buffer.concat(this.chunks);
-    const count = to - from;
+  /** One compressed stream per attribute group, of runs of vertices. */
+  streams(runs) {
+    const whole = Buffer.concat(this.chunks);
+    const all = Buffer.concat(runs.map(([first, n]) => whole.subarray(first * 28, (first + n) * 28)));
+    const count = all.length / 28;
     const cut = (at, size) => {
       const out = new Uint8Array(count * size);
-      for (let i = 0; i < count; i++) out.set(all.subarray((from + i) * 28 + at, (from + i) * 28 + at + size), i * size);
+      for (let i = 0; i < count; i++) out.set(all.subarray(i * 28 + at, i * 28 + at + size), i * size);
       return { count, size, data: MeshoptEncoder.encodeVertexBuffer(out, count, size) };
     };
     return { position: cut(0, 8), normal: cut(8, 4), uv: cut(12, 4), bone: cut(16, 4), weight: cut(20, 4), flag: cut(24, 4) };
@@ -71,41 +72,63 @@ export class Indices {
     this.ranges = [];
     this.count = 0;
   }
-  /** Returns [first index, index count]. */
+  /** Returns [first index, index count, vertex that index 0 stands for]. Every part has an even length, as copies to the GPU want. */
   add(list, base) {
-    const at = [this.count, list.length];
-    this.parts.push(Uint32Array.from(list, (v) => v + base));
+    if (list.some((v) => v > 0xffff)) throw new Error('Too many vertices for 16 bits');
+    const at = [this.count, list.length, base];
+    const part = new Uint16Array(list.length + (list.length % 2) * 3);
+    part.set(list);
+    this.parts.push(part);
     this.ranges.push(at);
-    this.count += list.length;
+    this.count += part.length;
     return at;
   }
-  stream(from = 0, to = this.count) {
-    const all = new Uint32Array(this.count);
+  /** `size` bytes per index. */
+  stream(size, from = 0, to = this.count) {
+    const all = new (size === 2 ? Uint16Array : Uint32Array)(this.count);
     let at = 0;
     for (const p of this.parts) {
       all.set(p, at);
       at += p.length;
     }
-    return { count: to - from, size: 4, data: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(all.slice(from, to).buffer), to - from, 4) };
+    return { count: to - from, size, data: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(all.slice(from, to).buffer), to - from, size) };
   }
 }
 
-/** Puts triangles of the ranges `soon`, and their corners, before all others, so that they can be sent on their own. Ranges change in place. Returns how many vertices and indices come first. */
+/**
+ * Puts triangles of the ranges `soon` before all others, and their corners before the others of the same body, so that they can be sent on their own.
+ * Ranges change in place. Returns the vertices that go first and those that follow, as runs of [first, count], and how many indices go first.
+ */
 export function ahead(vertices, indices, soon) {
-  const order = [true, false].flatMap((first) => indices.ranges.flatMap((r, i) => (soon.has(r) === first ? [i] : [])));
   const used = new Uint8Array(vertices.count);
-  indices.ranges.forEach((r, i) => soon.has(r) && indices.parts[i].forEach((v) => (used[v] = 1)));
-  const all = Buffer.concat(vertices.chunks);
-  const moved = Buffer.alloc(all.length);
+  indices.ranges.forEach((r, i) => soon.has(r) && indices.parts[i].forEach((v) => (used[r[2] + v] = 1)));
   const to = new Uint32Array(vertices.count);
-  let n = 0;
-  for (const first of [1, 0]) for (let v = 0; v < vertices.count; v++) if (used[v] === first) all.copy(moved, (to[v] = n++) * 28, v * 28, v * 28 + 28);
-  vertices.chunks = [moved];
-  indices.parts = order.map((i) => indices.parts[i].map((v) => to[v]));
+  const runs = [[], []];
+  let base = 0;
+  vertices.chunks = vertices.chunks.map((chunk) => {
+    const moved = Buffer.alloc(chunk.length);
+    const count = chunk.length / 28;
+    let n = 0;
+    for (const [k, early] of [1, 0].entries()) {
+      const first = base + n;
+      for (let v = 0; v < count; v++) if (used[base + v] === early) chunk.copy(moved, (to[base + v] = n++) * 28, v * 28, v * 28 + 28);
+      const last = runs[k].at(-1);
+      if (last && last[0] + last[1] === first) last[1] += base + n - first;
+      else if (base + n > first) runs[k].push([first, base + n - first]);
+    }
+    base += count;
+    return moved;
+  });
+  const order = [true, false].flatMap((early) => indices.ranges.flatMap((r, i) => (soon.has(r) === early ? [i] : [])));
+  indices.parts = order.map((i) => indices.parts[i].map((v) => to[indices.ranges[i][2] + v]));
   indices.ranges = order.map((i) => indices.ranges[i]);
-  let at = 0;
-  for (const r of indices.ranges) [r[0], at] = [at, at + r[1]];
-  return { corners: used.reduce((a, b) => a + b, 0), count: indices.ranges.reduce((a, r) => a + (soon.has(r) ? r[1] : 0), 0) };
+  let [at, count] = [0, 0];
+  indices.ranges.forEach((r, i) => {
+    r[0] = at;
+    at += indices.parts[i].length;
+    if (soon.has(r)) count = at;
+  });
+  return { runs, count };
 }
 
 /** Concatenates streams; the table says where each one lies. */

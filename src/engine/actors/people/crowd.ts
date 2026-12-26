@@ -10,7 +10,7 @@ import { PictureQueue } from '../../textures/pictureQueue';
 import { TextureArray } from '../../textures/textureArray';
 import type { ContactShadows } from '../contact';
 import type { View } from '../view';
-import { type Avatar, type BodyData, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture } from './assets';
+import { type Avatar, type BodyData, type Clip, FITTED, GEAR, type Levels, loadPeople, type PeopleAssets, picture, type Range } from './assets';
 import { FarCrowd, Guise, Tint } from './far';
 import { BrollyWater } from './brollyWater';
 import { ClosePictures, SHARED_AT } from './close';
@@ -78,7 +78,7 @@ export interface BodyMesh {
 
 /** Triangle ranges of everything one material draws, one per level. */
 class Ranges {
-  readonly all: (readonly [number, number])[] = [];
+  readonly all: Range[] = [];
   private readonly first = new Map<string, number>();
 
   put(name: string, levels: Levels): void {
@@ -138,8 +138,8 @@ class Batch {
     for (const i of this.used) {
       const b = this.buckets[i]!;
       const slot = this.at + offsets.length;
-      const [first, count] = this.ranges.all[i]!;
-      args.array.set([count, b.length, first, 0, cursor], slot * 5);
+      const [first, count, corner] = this.ranges.all[i]!;
+      args.array.set([count, b.length, first, corner, cursor], slot * 5);
       this.triangles += (count / 3) * b.length;
       offsets.push(slot * 20);
       for (const p of b) cast[cursor++] = p;
@@ -299,12 +299,18 @@ export class Crowd {
     const { VERTEX, INDEX, COPY_DST } = GPUBufferUsage;
     const device = gpuDevice(renderer);
     const make = (count: number, stride: number, usage: number): GPUBuffer => device.createBuffer({ label: 'People', size: count * stride, usage: usage | COPY_DST });
-    const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 4, INDEX) };
-    const fill = ({ streams, index }: BodyData, end: boolean): void => {
-      [...streams, index].forEach((d, i) => {
-        const b = mesh.streams[i] ?? mesh.index;
-        device.queue.writeBuffer(b, end ? b.size - d.byteLength : 0, d as Uint32Array<ArrayBuffer>);
-      });
+    const mesh: BodyMesh = { streams: [8, 4, 4, 12].map((stride) => make(size.corners, stride, VERTEX)), index: make(size.indices, 2, INDEX) };
+    const fill = ({ streams, runs, index }: BodyData, end: boolean): void => {
+      let from = 0;
+      for (const [first, n] of runs) {
+        streams.forEach((d, i) => {
+          const b = mesh.streams[i]!;
+          const each = b.size / size.corners;
+          device.queue.writeBuffer(b, first * each, d.buffer as ArrayBuffer, from * each, n * each);
+        });
+        from += n;
+      }
+      device.queue.writeBuffer(mesh.index, end ? mesh.index.size - index.byteLength : 0, index as Uint16Array<ArrayBuffer>);
     };
     fill(assets.mesh, false);
     const stream = (name: string, a: BufferAttribute, i: number) => g.setAttribute(name, lend(renderer, a, mesh.streams[i]!));
@@ -312,7 +318,7 @@ export class Crowd {
     stream('normal', new BufferAttribute(new Int8Array(4), 4, true), 1);
     stream('uv', new BufferAttribute(new Uint16Array(2), 2, true), 2);
     stream('rig', new BufferAttribute(new Uint32Array(3), 3), 3);
-    g.setIndex(lend(renderer, new BufferAttribute(new Uint32Array(3), 1), mesh.index));
+    g.setIndex(lend(renderer, new BufferAttribute(new Uint16Array(3), 1), mesh.index));
     const ranges: Record<Layer, Ranges> = { solid: new Ranges(), cards: new Ranges(), vinyl: new Ranges() };
     avatars.forEach((a, i) => {
       ranges.solid.put(`${i}`, a.lods.map((l) => l.solid));

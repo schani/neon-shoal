@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { Avatar, Piece } from '../src/engine';
 import { castFor, coloursOf, homesOf, type Look, outfit } from '../src/scene/life/cast';
 
-const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/cast.json', 'utf8')) as { avatars: Avatar[] };
+const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bodies.json', 'utf8')) as { avatars: Avatar[] };
 
 it('sends guards to the towers alone, builders to the furnaces, and suits everywhere but not without the towers', () => {
   const [towers, furnaces] = [2, 3];
