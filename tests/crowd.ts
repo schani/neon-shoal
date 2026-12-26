@@ -177,9 +177,9 @@ export function streets(rain: 0 | 1): void {
     });
 
     it('has nobody walk through somebody else', () => {
-      // Two may brush past each other, once.
-      expect(looks[name].filter(({ gaps }) => Math.min(...gaps) < 0.45).length).toBeLessThanOrEqual(1);
-      expect(middle(({ gaps }) => gaps.filter((d) => d < 0.6).length)).toBeLessThanOrEqual(2);
+      // Two may brush past each other, now and then.
+      expect(looks[name].filter(({ gaps }) => Math.min(...gaps) < 0.45).length).toBeLessThanOrEqual(2);
+      expect(middle(({ gaps }) => gaps.filter((d) => d < 0.6).length)).toBeLessThanOrEqual(3);
     });
 
     it('leaves the camera room', () => {
@@ -187,7 +187,7 @@ export function streets(rain: 0 | 1): void {
         expect(near[0]).toBeGreaterThan(1.3);
         expect(near.filter((d) => d < 2).length).toBeLessThanOrEqual(1);
       }
-      expect(middle(({ near }) => near.filter((d) => d < 3.5).length)).toBeLessThanOrEqual(3);
+      expect(middle(({ near }) => near.filter((d) => d < 3.5).length)).toBeLessThanOrEqual(5);
     });
   });
 

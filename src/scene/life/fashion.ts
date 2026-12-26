@@ -48,7 +48,7 @@ const BLOOD = [0x4c2326, 0x3f2023];
 const EARTH = [0x4a4233, 0x3d382d];
 const [ACID, MAGENTA, COBALT, ORANGE, TEAL, VIOLET] = [0xa8a832, 0x8e2656, 0x27458f, 0xb8501e, 0x1f7478, 0x553a80];
 /** Of hair. */
-const [BLEACH, ICE, PINK, SEAWEED, COPPER, INDIGO, LIME] = [0xb0a080, 0x7a8b94, 0x702a4a, 0x1f4d52, 0x733216, 0x362e62, 0x5c662f];
+const [BLEACH, ICE, PINK, SEAWEED, COPPER, INDIGO, LIME] = [0xa89a7c, 0x74848c, 0x5e2a42, 0x234448, 0x643218, 0x332d54, 0x4c5432];
 /** Of machines. */
 const [IRON, STEEL, BONE, INK, HAZARD, BRASS] = [0x3a3c40, 0x7c8084, 0xb8b4a8, 0x17181b, 0xb0641e, 0x7a6236];
 const { templeL, templeR, jaw, neck, eye } = Mark;
@@ -61,26 +61,26 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     cloth: [...COAL, ...COAL, ...SEA, ...MOSS, ...BLOOD], made: { none: 4, ripstop: 3, waxed: 1.5, quilted: 1.5, reflective: 0.7 }, coats: { ripstop: 4, waxed: 3, patent: 1, quilted: 2 },
     strong: [ACID, ORANGE, MAGENTA, COBALT], loud: 0.24, hair: [PINK, LIME, SEAWEED, BLEACH, COPPER], lights: [0xff4a6a, 0x36e0d0, 0xffb030, 0xa8ff5a], shells: [IRON, STEEL, BONE, HAZARD], worn: 0.5,
     bold: { respirator: 5, rebreather: 2, nightvision: 0.7, phones: 2, headset: 2, visor: 2, band: 3, collar: 1.5, armL: 1.5, armR: 1.5, legL: 1, goggles: 1 },
-    small: { dye: 3, implant: 3, mask: 2.5, wrist: 2, makeup: 1 }, implants: [templeL, templeR, jaw, jaw + neck, templeL + jaw],
+    small: { dye: 2, implant: 3, mask: 2.5, wrist: 2, makeup: 1 }, implants: [templeL, templeR, jaw, jaw + neck, templeL + jaw],
     rebuilt: 0.08, coat: 0.6, clear: 0.08, long: 0.3, courier: 0.05, glass: 0.4, beam: 0.4,
   },
   // Yokocho: cooks and drinkers, lit umbrellas, the old with old implants.
   1: {
-    who: { elder: 2.4, suit: 0.8, teen: 0.6, docker: 0.5 },
+    who: { elder: 2.3, suit: 0.8, teen: 0.6, docker: 0.5 },
     cloth: [...COAL, ...COAL, ...BLOOD, ...BLOOD, ...SEA, ...EARTH], made: { none: 4, waxed: 3, patent: 1.5, quilted: 1.5 }, coats: { waxed: 4, patent: 4, ripstop: 1, quilted: 1 },
     strong: [ORANGE, MAGENTA, ACID], loud: 0.18, hair: [BLEACH, PINK, COPPER], lights: [0xff7a2a, 0xffc46b, 0xff3b30], shells: [BRASS, STEEL, IRON, BONE], worn: 0.5,
     bold: { collar: 3, armL: 2, armR: 2.5, headset: 2, band: 1.5, visor: 1.5, legR: 1, phones: 1, goggles: 1, respirator: 1 },
-    small: { implant: 5, wrist: 3, dye: 1.5, mask: 1, glasses: 1, makeup: 0.7 }, implants: [templeL, templeR, templeL + templeR, jaw, neck, eye, templeR + eye],
+    small: { implant: 5, wrist: 3, dye: 1, mask: 1, glasses: 1, makeup: 0.7 }, implants: [templeL, templeR, templeL + templeR, jaw, neck, eye, templeR + eye],
     rebuilt: 0.1, coat: 0.6, clear: 0.1, long: 0.4, courier: 0.04, glass: 0.6, beam: 0.75,
   },
   // Spire: dark, long and spotless, high collars, monocles, chrome one hardly sees.
   2: {
-    who: { suit: 3, guard: 8, coat: 2, teen: 0.1, docker: 0, builder: 0, elder: 0.8, summer: 0.5 },
+    who: { suit: 2.2, guard: 8, coat: 1.7, teen: 0.1, docker: 0, builder: 0, elder: 0.8, summer: 0.6 },
     cloth: [...COAL, ...COAL, ...SEA], made: { none: 6, patent: 2, waxed: 1 }, coats: { patent: 5, waxed: 3, foil: 0.7, ripstop: 1 },
     strong: [COBALT, MAGENTA], loud: 0.06, hair: [BLEACH, ICE], lights: [0x9fd8ff, 0xf4f0ff, 0x7dffcf], shells: [INK, INK, STEEL], worn: 0.1,
     bold: { collar: 5, monocle: 5, visor: 2.5, nightvision: 0.4, headset: 3, armR: 0.8, armL: 0.6 },
-    small: { implant: 6, wrist: 4, dye: 1, glasses: 0.5, mask: 0.4 }, implants: [eye, neck, templeR, neck + eye, templeL + neck],
-    rebuilt: 0.05, coat: 0.75, clear: 0.05, long: 0.85, courier: 0.1, glass: 0.4, beam: 0.5,
+    small: { implant: 6, wrist: 4, dye: 0.6, glasses: 0.5, mask: 0.4 }, implants: [eye, neck, templeR, neck + eye, templeL + neck],
+    rebuilt: 0.05, coat: 0.8, clear: 0.05, long: 0.85, courier: 0.1, glass: 0.4, beam: 0.5,
   },
   // Foundry: lifting frames, lamps on helmets, scorched prostheses.
   3: {
@@ -88,7 +88,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     cloth: [...COAL, ...COAL, ...MOSS, ...EARTH, ...SEA], made: { none: 3, waxed: 4, reflective: 3, ripstop: 2 }, coats: { waxed: 5, reflective: 3, ripstop: 2 },
     strong: [ORANGE, ACID], loud: 0.25, hair: [BLEACH, COPPER], lights: [0xffa040, 0xff5a20, 0xfff0c0], shells: [HAZARD, IRON, IRON, STEEL], worn: 0.7,
     bold: { goggles: 3, nightvision: 1, lightbar: 2, respirator: 2.5, rebreather: 2, band: 3, armR: 3, armL: 1.5, legL: 1, legR: 1, headset: 1, spine: 1.5 },
-    small: { mask: 3, implant: 3, wrist: 2.5, dye: 0.7 }, implants: [templeL, jaw, neck, templeR + jaw],
+    small: { mask: 3, implant: 3, wrist: 2.5, dye: 0.5 }, implants: [templeL, jaw, neck, templeR + jaw],
     rebuilt: 0.12, coat: 0.6, clear: 0.03, long: 0.3, courier: 0.04, glass: 0.3, beam: 0.3,
   },
   // Canopy: filters, rough cloth, threads that glow.
@@ -97,7 +97,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     cloth: [...MOSS, ...MOSS, ...EARTH, ...EARTH, ...COAL], made: { none: 5, waxed: 3, ripstop: 2 }, coats: { waxed: 5, ripstop: 3, quilted: 1 },
     strong: [ACID, TEAL, ORANGE], loud: 0.16, hair: [SEAWEED, LIME, BLEACH], lights: [0x6dffb0, 0x9dff5a, 0x4ae0ff], shells: [BONE, IRON, BRASS], worn: 0.45,
     bold: { respirator: 3, rebreather: 2.5, collar: 3, band: 3, goggles: 2, armL: 1, armR: 1, headset: 1, visor: 1, legL: 0.7 },
-    small: { mask: 2.5, implant: 3, dye: 1.6, makeup: 2, wrist: 2 }, implants: [neck, neck, templeL, templeR, jaw],
+    small: { mask: 2.5, implant: 3, dye: 1, makeup: 2, wrist: 2 }, implants: [neck, neck, templeL, templeR, jaw],
     rebuilt: 0.06, coat: 0.6, clear: 0.06, long: 0.5, courier: 0.04, glass: 0.4, beam: 0.5,
   },
   // Vapor: clear vinyl, foil, neon hair, make-up that glows.
@@ -106,7 +106,7 @@ export const FASHIONS: Readonly<Record<StyleId, Fashion>> = {
     cloth: [...COAL, ...COAL, ...SEA, 0x2c2440, 0x3a2036], made: { none: 3, patent: 4, foil: 0.8, vinyl: 1, quilted: 1 }, coats: { patent: 4, foil: 1.5, vinyl: 2.5 },
     strong: [MAGENTA, COBALT, TEAL, VIOLET, ACID], loud: 0.3, hair: [PINK, SEAWEED, INDIGO, ICE, BLEACH], lights: [0xff5fc0, 0x4ad8ff, 0xb07aff], shells: [BONE, INK, STEEL], worn: 0.2,
     bold: { visor: 5, collar: 3, phones: 2, headset: 2, band: 2, monocle: 1, armL: 1, armR: 1, legL: 1, legR: 1, respirator: 1 },
-    small: { dye: 4, makeup: 5, implant: 2, wrist: 2, mask: 1 }, implants: [eye, templeL + templeR, neck, eye + jaw],
+    small: { dye: 2.6, makeup: 5, implant: 2, wrist: 2, mask: 1 }, implants: [eye, templeL + templeR, neck, eye + jaw],
     rebuilt: 0.08, coat: 0.75, clear: 0.4, long: 0.4, courier: 0.04, glass: 0.75, beam: 0.7,
   },
 };

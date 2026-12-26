@@ -293,6 +293,13 @@ function shade({ rgb, w = 1 }: { rgb: RGB; w?: number }, from: RGB = [1, 1, 1]):
   return (high < 0.03 ? 0 : high < 0.09 ? 1 : high < 0.27 ? 2 : 3) + 4 * (high < low * 1.5 ? 0 : high === r ? 1 : high === g ? 2 : 3);
 }
 
+/** Which sixth of the circle of colours one lies in. */
+function hue([r, g, b]: RGB): number {
+  const [low, high] = [Math.min(r, g, b), Math.max(r, g, b)];
+  const at = high === r ? (g - b) / (high - low) : high === g ? 2 + (b - r) / (high - low) : 4 + (r - g) / (high - low);
+  return Math.floor(at + 6) % 6;
+}
+
 const BACKS: readonly Piece[] = ['pack', 'sling', 'crate', 'guitar', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans'];
 const HEADS: readonly Piece[] = ['cap', 'beanie', 'clearCanopy', 'umbrella', 'cover'];
 const RARE: readonly Piece[] = ['crate', 'guitar', 'cover', 'frame', 'spine', 'lightbar'];
@@ -319,7 +326,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
   const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));
   const own = coated ? c.coat.w > 0.2 : LAYERED.has(avatar.role);
-  const loud = coated && garish(c.coat.rgb) ? 70 + top : 0;
+  const loud = coated && garish(c.coat.rgb) ? 70 + hue(c.coat.rgb) : 0;
   const bag = BAGS.findIndex((p) => on.includes(p));
   return {
     mark: rare || (avatar.role === 'android' ? 11 : TRADES.includes(avatar.role) ? 10 : avatar.role === 'hooded' && !coated ? 9 : avatar.role === 'kit' && !coated && STRIKING.includes(avatar.name) ? 12 + STRIKING.indexOf(avatar.name) : loud),
