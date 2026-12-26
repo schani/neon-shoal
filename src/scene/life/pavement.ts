@@ -9,10 +9,12 @@ export interface Solid {
 }
 
 /** What somebody who stands does there. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7 } as const;
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, sill: 8 } as const;
 
 /** Places to walk to that people know. */
 export const GOALS = 8;
+/** Metres between two places to stand, and to those of the cast. */
+const APART = 0.65;
 /** Room a person takes when a street is packed, square metres. */
 const PACKED = 1.5;
 
@@ -172,7 +174,15 @@ export class Pavement {
       this.postsAt[cell]!.push(this.posts.length);
       return this.posts.push({ x, z, yaw, pose, cell, next, mates: [] }) - 1;
     };
-    const open = (s: number, x: number, z: number): boolean => this.free(s, x, z, 0.28) && this.postsAt[s]!.every((p) => Math.hypot(this.posts[p]!.x - x, this.posts[p]!.z - z) > 0.6);
+    const clear = (x: number, z: number, o: { x: number; z: number }): boolean => Math.hypot(o.x - x, o.z - z) > APART;
+    const open = (s: number, x: number, z: number): boolean => {
+      if (!this.free(s, x, z, 0.28)) return false;
+      for (let k = -1; k < 4; k++) {
+        const c = k < 0 ? s : this.link[s * 4 + k]!;
+        if (c >= 0 && !(this.postsAt[c]!.every((p) => clear(x, z, this.posts[p]!)) && (world.spotsAt.get(this.nodes[c]!) ?? []).every((o) => clear(x, z, o)))) return false;
+      }
+      return true;
+    };
     const stalls = world.spots.filter((o) => o.kind === 'stall');
     for (let s = 0; s < this.count; s++) {
       if (s % 100 === 99) yield;

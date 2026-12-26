@@ -18,14 +18,12 @@ export const plain = does('idle', free, free);
 const M = {
   pockets: does('idle', pocket, pocket),
   crossed: does('idle', crossed, crossed),
-  pocket: does('idle', pocket, free),
   behind: does('idle', behind, behind),
   strap: does('idle', strap, pocket),
   thinks: does('think', free, free),
   texts: does('idle', phone, pocket, 'phone'),
   types: does('idle', phone, phone, 'phone'),
   calls: does('idle', ear, pocket, 'phone'),
-  rings: does('idle', ear, free, 'phone'),
   smokes: does('idle', smoke, pocket, 'smoke'),
   drinks: does('idle', cup, pocket, 'cup'),
   eats: does('idle', sticks, bowl, 'bowl'),
@@ -50,17 +48,18 @@ const M = {
 
 /** What people do at each kind of place; those named twice are more common. Neighbours take turns down the list. */
 export const MANNERS: Record<number, readonly Manner[]> = {
-  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.pocket, M.calls, M.reads, M.strap, M.behind, M.types, M.smokes, M.squats, M.thinks, M.films],
-  [Pose.phone]: [M.texts, M.calls, M.types, M.texts, M.rings, M.types, M.texts],
+  [Pose.wait]: [M.pockets, M.smokes, M.texts, M.crossed, M.drinks, M.calls, M.reads, M.strap, M.behind, M.types, M.smokes, M.squats, M.thinks, M.films],
+  [Pose.phone]: [M.texts, M.calls, M.types, M.texts, M.types, M.texts],
   [Pose.talk]: [M.listens, M.sips, M.nods, M.laughs, M.puffs, M.stands, M.shares, M.waits, M.listens, M.chuckles],
-  [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.pocket, M.behind, M.calls, M.pockets],
+  [Pose.queue]: [M.texts, M.pockets, M.crossed, M.types, M.strap, M.behind, M.calls, M.pockets],
   [Pose.watch]: [M.leans, M.smokes, M.leans, M.films, M.pockets, M.leans, M.drinks, M.texts],
   [Pose.lean]: [M.texts, M.crossed, M.smokes, M.pockets, M.drinks, M.calls, M.types, M.squats, M.eats, M.thinks],
   [Pose.eat]: [M.eats, M.drinks, M.eats, M.smokes, M.eats],
+  [Pose.sill]: [M.leans, M.texts, M.smokes, M.leans, M.drinks, M.calls, M.crossed, M.films],
   [Pose.work]: [M.sweeps, M.lifts, M.hauls, M.sweeps, M.brings],
 };
 /** What those who walk with empty hands do when held up. */
-export const HELD_UP: readonly Manner[] = [M.pockets, M.pocket, M.behind, M.strap];
+export const HELD_UP: readonly Manner[] = [M.pockets, M.behind, M.crossed, M.strap];
 /** Hands of those who sit: on a bench, and at a counter. */
 export const SEATED: readonly Manner[] = [does('sit', free, free), does('sit', phone, free, 'phone'), does('sit', crossed, crossed), does('sit', smoke, free, 'smoke'), does('sit', cup, free, 'cup'), does('sit', phone, phone, 'phone'), does('sit', page, page, 'news'), does('sit', sticks, bowl, 'bowl')];
 export const DINING: readonly Manner[] = [does('table', sticks, bowl, 'bowl'), does('table', free, free), does('table', sticks, bowl, 'bowl'), does('table', cup, free, 'cup'), does('table', phone, free, 'phone')];
@@ -82,6 +81,23 @@ export const STROLLING: readonly (readonly [number, Manner])[] = [
 /** The old walk with their hands behind them. */
 export const AMBLING = does('walk', behind, behind);
 export const PUSHING = does('walk', Hold.bar, Hold.bar, 'cart');
+
+/** Nobody stands like somebody else closer than this, in metres. */
+const APART = 8;
+/** What one sees of a manner from across the street, as a number: the hands, an umbrella in one of them, and whether somebody stands, crouches or sits. */
+export const stanceOf = ({ act, right, left }: Manner, brolly = false): number => 1 + right + (brolly ? Hold.umbrella : left) * 32 + (act === 'crouch' ? 1024 : act === 'sit' || act === 'table' ? 2048 : 0);
+
+/** The first of a list, from a turn on and round, that nobody near does, or of `others`; if there is none, the one done furthest away. `alone`: metres to the nearest in a stance. */
+export function unlike(list: readonly Manner[], turn: number, others: readonly Manner[], alone: (stance: number) => number, brolly = false): Manner {
+  let [best, room] = [plain, -1];
+  for (const of of [list, others])
+    for (let k = 0; k < of.length && room < APART; k++) {
+      const m = of[(turn + k) % of.length]!;
+      const d = alone(stanceOf(m, brolly));
+      if (d > room) [best, room] = [m, d];
+    }
+  return best;
+}
 
 /** Whether both hands are in it. */
 const both = (m: Manner): boolean => [crossed, page, camera, rail, load, broom, sticks, behind].some((h) => h === m.right) || (m.right === phone && m.left === phone);

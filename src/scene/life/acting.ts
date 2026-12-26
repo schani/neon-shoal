@@ -1,6 +1,6 @@
 import { type Avatar, type Clip, G, Hold, type Piece, Puppet } from '../../engine';
 import type { Look } from './cast';
-import { AMBLING, type Burden, DINING, fitting, hands, type Manner, MANNERS, plain, RIDING, SEATED, STROLLING } from './manners';
+import { AMBLING, type Burden, DINING, fitting, hands, type Manner, MANNERS, plain, RIDING, SEATED, stanceOf, STROLLING, unlike } from './manners';
 import { Pose } from './pavement';
 
 export type Doing = 'walk' | 'idle' | 'sit' | 'dangle' | 'browse' | 'smoke' | 'talk' | 'phone' | 'serve' | 'guard' | 'fish' | 'ride' | 'leave' | 'fall';
@@ -52,6 +52,18 @@ const DOING: Partial<Record<Doing, readonly Manner[]>> = {
   smoke: MANNERS[Pose.wait]!.filter((m) => m.holds === 'smoke'), fish: [{ ...plain, act: 'crouch' }, { ...plain, right: Hold.pocket }],
 };
 
+/** What somebody is up to, for how they do it. */
+interface Scene {
+  doing: Doing;
+  settled: boolean;
+  brolly: boolean;
+  seat: number;
+  counter: boolean;
+  hunch: number;
+  /** Metres to the nearest in a stance. */
+  alone: (stance: number) => number;
+}
+
 /** Chooses clips and hands for what somebody is up to. */
 export class Performer {
   readonly puppet: Puppet;
@@ -65,6 +77,11 @@ export class Performer {
   private readonly stroll: Manner;
   private readonly burden: Burden;
   private drawn = 0;
+  /** What they do while they stay, and what that was chosen for. */
+  private stays: Manner = plain;
+  private readonly why = { slot: -1, doing: 'walk' as Doing, brolly: false };
+  /** See stanceOf; 0 on the way. */
+  stance = 0;
   /** Whether they sit, their bag put down. */
   sits = false;
 
@@ -83,13 +100,17 @@ export class Performer {
   }
 
   /** Something else every half a minute. */
-  private choose(s: { doing: Doing; brolly: boolean; counter: boolean }): Manner {
+  private choose(s: Scene): Manner {
+    const slot = Math.floor(G.time.value / 27 + this.seed * 91);
+    const { why } = this;
+    if (why.slot === slot && why.doing === s.doing && why.brolly === s.brolly) return this.stays;
+    Object.assign(why, { slot, doing: s.doing, brolly: s.brolly });
     const list = s.doing === 'sit' ? (s.counter ? DINING : SEATED) : (DOING[s.doing] ?? MANNERS[Pose.wait]!);
     const fits = fitting(list, s.doing === 'sit' || s.doing === 'dangle' || s.doing === 'ride' ? { ...this.burden, hanging: false } : this.burden, s.brolly);
-    return fits[Math.floor(G.time.value / 27 + this.seed * 91) % (fits.length || 1)] ?? plain;
+    return (this.stays = unlike(fits, slot, [], s.alone, s.brolly));
   }
 
-  act(s: { doing: Doing; settled: boolean; brolly: boolean; seat: number; counter: boolean; hunch: number }): void {
+  act(s: Scene): void {
     const { puppet: p, clip: c } = this;
     const moving = p.speed > 0.12 && !(s.settled && s.doing !== 'walk');
     const falls = s.doing === 'fall';
@@ -104,6 +125,7 @@ export class Performer {
       else m = { ...m, left: Hold.free };
     }
     if (act === 'jog') m = plain;
+    this.stance = moving || falls ? 0 : stanceOf(m, s.brolly);
     this.sits = act === 'sit' || act === 'table';
     const arms = hands(m, this.sits ? { ...this.burden, hanging: false } : this.burden, s.brolly, c.talk);
     p.play(c[act]);
