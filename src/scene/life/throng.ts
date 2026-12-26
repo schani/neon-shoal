@@ -656,8 +656,8 @@ export class Throng {
     return CLEAR + (this.walkers.open[i]! > 0.5 ? BROLLY : 0) + LENS * squeeze * Math.max(0, Math.min(1, (ahead - 0.3) * 2.5));
   }
 
-  /** Which way somebody of the others has to step to be clear of those who walk and stand here, and how far. */
-  crowding(x: number, z: number): readonly [number, number] {
+  /** Which way somebody of the others, who faces that way, has to step to be clear of those who walk and stand here, and how far. Whoever is in the way is passed on the right. */
+  crowding(x: number, z: number, yaw: number): readonly [number, number] {
     const { head, next, px, pz, size } = this;
     let [dx, dz] = [0, 0];
     if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 2) return [0, 0];
@@ -667,8 +667,9 @@ export class Throng {
           const [ox, oz] = [x - px[j]!, z - pz[j]!];
           const d = dist(ox, oz) + 1e-3;
           if (j >= size || d > TOUCH) continue;
-          dx += (ox / d) * (TOUCH - d);
-          dz += (oz / d) * (TOUCH - d);
+          const aside = ox * Math.sin(yaw) + oz * Math.cos(yaw) < -0.3 * d ? 1 : 0;
+          dx += ((ox + oz * aside) / d) * (TOUCH - d);
+          dz += ((oz - ox * aside) / d) * (TOUCH - d);
         }
     return [dx, dz];
   }

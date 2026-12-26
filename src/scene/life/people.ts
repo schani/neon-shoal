@@ -27,6 +27,8 @@ interface Person {
   flees: boolean;
   /** Which side of the street they keep to, -1..1. */
   lane: number;
+  /** Seconds on their way without getting on; below 0, for how long they squeeze through. */
+  stuck: number;
   node: NodeId;
   /** Surface being walked to, or -1. */
   next: NodeId;
@@ -97,6 +99,13 @@ export function lookerOf({ position: eye, matrixWorld }: Engine['camera'], playe
 
 /** Never leaves their post. */
 const stays = (p: Person): boolean => p.doing === 'serve' || p.doing === 'guard';
+/** Could as well stand a step further, up to so many metres. */
+const STANDING: ReadonlySet<Doing> = new Set(['idle', 'phone', 'talk', 'browse', 'smoke']);
+const NEXT = 0.7;
+/** Seconds somebody tries to get past others or a stall, before for a while they give them less room. */
+const PATIENCE = 1.2;
+const SQUEEZE = 3;
+const LESS = 0.3;
 
 function hourShare(h: number): number {
   for (let i = 1; i < HOURS.length; i++) {
@@ -366,6 +375,7 @@ export class People implements Streets {
       actor: null,
       home: -1,
       greeted: 0,
+      stuck: 0,
       settled: false,
       rainy: G.rain.value > 0.1,
       relief: 0,
@@ -590,7 +600,7 @@ export class People implements Streets {
     const spots = world.spotsAt.get(p.node);
     if (spots && rng.chance(0.4)) {
       const s = spots[rng.int(spots.length)]!;
-      if (!s.taken && s.kind !== 'stall' && s.kind !== 'counter' && s.why !== 'guard') {
+      if (!s.taken && !this.trodden(s.x, s.y, s.z) && s.kind !== 'stall' && s.kind !== 'counter' && s.why !== 'guard') {
         this.pause(p, s.kind === 'seat' ? 'sit' : s.kind === 'angler' ? 'fish' : s.kind === 'browse' ? 'browse' : s.why === 'smokers' ? 'smoke' : rng.chance(0.5) ? 'phone' : 'idle', 14 + rng.next() * 30);
         s.taken = true;
         Object.assign(p, { spot: s, tx: s.x, tz: s.z, face: s.yaw });
@@ -646,7 +656,11 @@ export class People implements Streets {
 
   /** Neither in a wall nor in the water, nor on somebody's feet. */
   private footing(x: number, y: number, z: number): boolean {
-    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !(Math.abs(y - DECK_Y) < 1 && this.throng.still(x, z, BODY));
+    return this.world.nodeAt(x, y, z) >= 0 && !this.world.shore(x, y, z) && !this.trodden(x, y, z);
+  }
+
+  private trodden(x: number, y: number, z: number): boolean {
+    return Math.abs(y - DECK_Y) < 1 && !!this.throng.still(x, z, BODY);
   }
 
   /** Where to stand and talk to somebody. */
@@ -784,6 +798,7 @@ export class People implements Streets {
 
     if (p.way.length) return this.follow(p, dt);
     if (p.lead) this.accompany(p);
+    const [x0, z0] = [p.x, p.z];
     // Goal: where to, how fast, facing where.
     let dx = p.tx - p.x;
     let dz = p.tz - p.z;
@@ -851,6 +866,7 @@ export class People implements Streets {
         p.z -= c.dx * k;
       }
 
+    const room = p.stuck < 0 ? LESS : 1;
     if (walking || !settled) {
       for (const o of this.onNode.get(p.node) ?? []) {
         if (o === p) continue;
@@ -861,15 +877,17 @@ export class People implements Streets {
         if (od > gap || od < 1e-3) continue;
         const ahead = (ox * Math.sin(p.yaw) + oz * Math.cos(p.yaw)) / od;
         // Keep right of whoever is in the way, and never bunch up behind.
-        const k = ((gap - od) * 2 * dt) / od;
+        const k = ((gap - od) * 2 * dt * room) / od;
         p.x += (-ox + (ahead > 0.3 ? -oz : 0)) * k;
         p.z += (-oz + (ahead > 0.3 ? ox : 0)) * k;
         if (ahead > 0.6) want *= 0.75;
       }
       if (Math.abs(p.y - DECK_Y) < 1) {
-        const [ox, oz] = this.throng.crowding(p.x, p.z);
-        p.x += ox * dt * 4;
-        p.z += oz * dt * 4;
+        const [ox, oz] = this.throng.crowding(p.x, p.z, p.yaw);
+        p.x += ox * dt * 4 * room;
+        p.z += oz * dt * 4 * room;
+        // Somebody has the place: the one beside it will do.
+        if (STANDING.has(p.doing) && !p.lead && !p.spot?.seat && left < NEXT && (ox || oz) && this.footing(p.x + ox, p.y, p.z + oz)) [p.tx, p.tz] = [p.x + ox, p.z + oz];
       }
     }
 
@@ -881,7 +899,7 @@ export class People implements Streets {
         const oz = p.z - s.z - Math.cos(s.yaw) * 0.6;
         const od = Math.sqrt(ox * ox + oz * oz);
         if (od > 1.7 || od < 1e-3) continue;
-        const k = ((1.7 - od) * 2.5 * dt) / od;
+        const k = ((1.7 - od) * 2.5 * dt * room) / od;
         p.x += (ox - oz * 0.4) * k;
         p.z += (oz + ox * 0.4) * k;
       }
@@ -912,6 +930,14 @@ export class People implements Streets {
     // Some seats are in the water.
     const dry = p.spot && left < 1 ? null : this.world.shore(p.x, p.y, p.z);
     if (dry) [p.x, p.z] = dry;
+    if (walking && !p.lead) {
+      p.stuck = p.stuck < 0 ? Math.min(0, p.stuck + dt) : Math.hypot(p.x - x0, p.z - z0) < 0.25 * p.speed * dt ? p.stuck + dt : 0;
+      if (p.stuck > PATIENCE) {
+        // Something they cannot get round: on along the other side of the street.
+        Object.assign(p, { stuck: -SQUEEZE, lane: -p.lane });
+        this.stroll(p);
+      }
+    }
     if (p.doing !== 'walk' && settled) {
       p.timer -= dt;
       if (p.timer <= 0) {

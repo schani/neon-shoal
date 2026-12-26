@@ -54,6 +54,11 @@ describe('people in a city', () => {
   let longest = 0;
   const lost = new Set<Soul>();
   const wrong = new Set<string>();
+  /** Seconds on foot, and longest without getting on. */
+  let walked = 0;
+  let held = 0;
+  let longestTry = 0;
+  const tried = new Map<Soul, number>();
   beforeAll(() => {
     sim = new Sim(3);
     sim.load(quarter());
@@ -63,8 +68,19 @@ describe('people in a city', () => {
     const since = new Float32Array(throng.state.length);
     const dt = 1 / 15;
     let t = 0;
+    const was = new Map<Soul, readonly [number, number]>();
     const each = () => {
       t += dt;
+      if (t % 1 < dt)
+        for (const p of people.people) {
+          const [x, z] = was.get(p) ?? [Infinity, 0];
+          const stays = p.doing === 'walk' && !p.lead && !p.helm && p.inside <= 0 && Math.hypot(p.x - x, p.z - z) < 0.1;
+          tried.set(p, stays ? (tried.get(p) ?? 0) + 1 : 0);
+          if (p.doing === 'walk') walked++;
+          if (stays) held++;
+          longestTry = Math.max(longestTry, tried.get(p)!);
+          was.set(p, [p.x, p.z]);
+        }
       for (const p of people.people) {
         if (p.helm || p.inside > 0) continue;
         if (p.node < 0) lost.add(p);
@@ -81,6 +97,11 @@ describe('people in a city', () => {
   });
 
   it('go on when whoever they walked with is gone', () => expect(lost.size).toBe(0));
+  it('get past whoever is in the way', () => {
+    console.warn('HELD', walked, held, longestTry);
+    expect(held / walked).toBeLessThan(0.05);
+    expect(longestTry).toBeLessThan(6);
+  });
   it('stop to talk where there is ground', () => expect([...wrong]).toEqual([]));
   it('get out of the doorway', () => {
     expect(longest).toBeGreaterThan(1);
