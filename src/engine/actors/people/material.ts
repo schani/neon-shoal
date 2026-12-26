@@ -280,7 +280,12 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
   }
 
   // Skin between the first hairs is not dyed as if it were blond.
-  const tinted = (c: N): N => paint.hair.w.greaterThan(0).select(paint.hair.rgb.mul(luma(c).min(paint.hair.w.mul(2.5))), c);
+  const tinted = (c: N): N => {
+    const { rgb, w: was } = paint.hair;
+    // Strands of fair hair differ less than those of dark hair.
+    const apart: N = was.smoothstep(0.04, 0.22).mul(luma(rgb).mul(was).smoothstep(0.04, 0.22).oneMinus()).add(1);
+    return was.greaterThan(0).select(rgb.mul(was).mul(luma(c).div(was.max(0.001)).min(2.5).pow(apart)), c);
+  };
   /** Turns the surface into hair by `share`. `strand`: how light a strand is beside its neighbours; the dark ones lie deep. Rain glues them into locks that shine. */
   const hair = (n: N, strand: N, share: N, wet: N): void => {
     // Locks are flat cards; together they are as round as the head.
