@@ -568,7 +568,7 @@ export class Architecture {
       grounded: level - under <= 1 && town.has(cell, 0),
       homely: this.homely,
       neon: (edge, field) => this.neon.ask(id, edge, { site: id * 4 + edge, x: field.x, z: field.z, suits: (name) => neonSuits(field, name) }),
-      film: (edge) => this.films.ask(id, edge, { site: home, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
+      film: (edge, piece = 0) => this.films.ask(id, edge, { site: home + piece * town.grid.cellCount, x: town.grid.centers[home * 2]!, z: town.grid.centers[home * 2 + 1]!, suits: () => 0 }) ?? FILMS[0]!,
     };
   }
 

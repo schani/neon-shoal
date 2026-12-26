@@ -52,5 +52,5 @@ export function storey(w: MeshWriter, f: Front): void {
   for (const o of added) addition(w, f, o, family.face ?? 0.01);
   if (zone === 'crown' || (zone === 'pavilion' && above === 0 && !f.c.town.has(f.c.cell, f.c.level + 1))) cap(w, f);
   cradle(w, f);
-  midway(w, f);
+  if (family !== film) midway(w, f);
 }
