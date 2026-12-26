@@ -153,9 +153,9 @@ const builders = {
         return;
       }
       if (block > (x > 34 ? 0.96 : 0.86) && r > 22) return;
-      // Three houses stand between two streets, back to back. The one in the middle is low, or higher than those in front of it.
+      // Three houses stand between two streets, back to back. The one in the middle is low, or higher than those in front of it; not beside an avenue, whose view it would close.
       const back = Math.abs(((across + 13) % 26) - 13) < 3.4 && Math.abs((along % 34) - 17) > 8;
-      if (back && !central) floors = hash(c, 77) < 0.5 ? Math.max(1, floors - 3) : floors + (style === 1 ? 0 : 2);
+      if (back && !central) floors = hash(c, 77) < 0.5 ? Math.max(1, floors - 3) : floors + (style === 1 || aside(true) < 7 ? 0 : 2);
       if (quay) floors = Math.min(floors, 2);
       column(put, c, packRoom(style, hue), Math.min(floors, LEVELS - 2));
     });
