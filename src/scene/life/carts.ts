@@ -14,6 +14,8 @@ export interface Cart {
   dz: number;
   speed: number;
   half: number;
+  /** Whether it has yet to come past a place. */
+  passes?(x: number, z: number): boolean;
 }
 
 /** People clear the way of a cart from this many metres off, and leave this much to its sides. */
@@ -133,7 +135,11 @@ export class Carts {
       const d = Math.hypot(p.x - at.x, p.z - at.z);
       if (d < near) [near, s] = [d, t];
     }
-    const r: Ride = { craft, trail, s, cruise: PACE * rng.range(0.85, 1.15), speed: now ? PACE : 0, stuck: 0, lean: new Spring(), half: 0.35, x: 0, z: 0, dx: 0, dz: 0, helm: { x: 0, y: 0, z: 0, yaw: 0, seat: RIDER.seat, rides: true } };
+    const passes = (x: number, z: number): boolean => {
+      for (let t = r.s; t < trail.length; t += 0.5) if (Math.hypot(trail.at(t).x - x, trail.at(t).z - z) < r.half + ELBOW) return true;
+      return false;
+    };
+    const r: Ride = { passes, craft, trail, s, cruise: PACE * rng.range(0.85, 1.15), speed: now ? PACE : 0, stuck: 0, lean: new Spring(), half: 0.35, x: 0, z: 0, dx: 0, dz: 0, helm: { x: 0, y: 0, z: 0, yaw: 0, seat: RIDER.seat, rides: true } };
     craft.presence = 1;
     this.list.push(r);
     return true;

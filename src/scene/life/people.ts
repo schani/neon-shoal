@@ -13,6 +13,7 @@ import { type Point, wrap } from './motion';
 import { Pavement } from './pavement';
 import { Sight } from './sight';
 import { BODY, type Looker, type Others, Throng } from './throng';
+import { FACE } from './tableau';
 import { Treads } from './treads';
 import { Wardrobe } from './wardrobe';
 import { damp, facing, type Spot, type Step, type World } from './world';
@@ -48,8 +49,6 @@ interface Person {
   turn: number;
   lookYaw: number;
   lookPitch: number;
-  /** Seconds they have been looking at the player, and until they may again. */
-  glance: number;
   doing: Doing;
   timer: number;
   spot: Spot | null;
@@ -120,6 +119,10 @@ function hourShare(h: number): number {
 }
 
 const TIER_SHARE = [0.85, 0.9, 0.95, 1, 1.15];
+/** Metres before a player who appears within which nobody of the cast roams. */
+const ELSEWHERE = 9;
+/** Height of the eyes as a share of a person's. */
+const EYES = 0.93;
 /** People keep this far from the walking player. */
 const CLEAR = 1.6;
 /** Nobody changes clothes closer to the camera than this. */
@@ -177,7 +180,10 @@ export class People implements Streets {
     this.crowd = new Crowd(engine.renderer, engine.scene, engine.gi, engine.fog);
     this.sight = new Sight(world.town);
     this.wardrobe = new Wardrobe(this.crowd);
-    this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST);
+    this.throng = this.wardrobe.throng = new Throng(this.crowd.walkers, this.sight, this.wardrobe, CAST, (x, z) => {
+      const found = engine.lights.brightest(x, DECK_Y + FACE, z);
+      return found && { x: found.lamp.x, y: found.lamp.y, z: found.lamp.z, lux: found.lux };
+    });
     this.aloft = new Aloft(world.town, this.crowd.walkers, this.sight, this.wardrobe, this.throng.alike);
     this.audible = { walkers: this.crowd.walkers, present: (i) => this.throng.present(i) };
     engine.await(this.crowd);
@@ -363,7 +369,6 @@ export class People implements Streets {
       turn: 0,
       lookYaw: 0,
       lookPitch: 0,
-      glance: 0,
       doing: 'walk',
       timer: 0,
       spot: null,
@@ -764,6 +769,8 @@ export class People implements Streets {
   private draw(dt: number, player: Point | null, tier: number, view: View, contact: ContactShadows): void {
     const { people, crowd, others, sight, throng, engine, treads } = this;
     const eye = engine.camera.position;
+    const looker = lookerOf(engine.camera, player);
+    if (looker && throng.jumps(eye, looker)) this.part(looker);
     treads.clear();
     crowd.begin(engine.camera, view, contact);
     people.forEach((p, i) => {
@@ -781,13 +788,31 @@ export class People implements Streets {
     if (this.tick % 30 === 1) this.wanted = this.bustle(tier, throng.street);
     sight.update(eye);
     this.wardrobe.update(eye, dt);
-    throng.update(dt, G.time.value, eye, lookerOf(engine.camera, player), view, this.wanted, G.rain.value, others, this.carts);
+    throng.update(dt, G.time.value, eye, looker, view, this.wanted, G.rain.value, others, this.carts);
     this.aloft.update(dt, G.time.value, eye, view, Math.min(1, hourShare(G.hour.value) * 1.5), G.rain.value);
     crowd.walk(G.time.value);
     const { walkers: w } = crowd;
     for (let i = 0; i < w.high; i++) if (w.seen[i] === 2) treads.add(eye, w.x[i]!, w.y[i]!, w.z[i]!);
     crowd.end();
     engine.tally(crowd.stats);
+  }
+
+  /** The player appears in a street: whoever of the cast roams near before them is somewhere else. */
+  private part({ x, z, dx, dz }: Looker): void {
+    for (const p of [...this.people]) {
+      const [ox, oz] = [p.x - x, p.z - z];
+      if (p.actor || p.helm || p.spot?.seat || stays(p) || Math.hypot(ox, oz) > ELSEWHERE || ox * dx + oz * dz < 0) continue;
+      this.remove(p);
+    }
+  }
+
+  /** The face the picture is about, in the small scene before the player. */
+  get scene(): Point | null {
+    const { walkers: w, avatars } = this.crowd;
+    const i = this.throng.star;
+    if (i < 0) return null;
+    const { avatar, size } = w.gaits[i]!;
+    return { x: w.x[i]! + Math.sin(w.yaw[i]!) * 0.08, y: w.y[i]! + avatars[avatar]!.height * size * EYES, z: w.z[i]! + Math.cos(w.yaw[i]!) * 0.08 };
   }
 
   /** Head indoors through the nearest door, or slip away if there is none. */
@@ -858,7 +883,6 @@ export class People implements Streets {
     let lookPitch = p.doing === 'phone' ? -0.1 : 0;
     p.body.waving = false;
     p.body.talking = p.doing === 'talk' && settled ? 1 : 0;
-    p.glance -= dt;
     if (player && Math.abs(player.y - p.y) < 2) {
       const px = player.x - p.x;
       const pz = player.z - p.z;
@@ -871,11 +895,13 @@ export class People implements Streets {
       if (p.actor && pd < 9) p.greeted += dt;
       else if (pd > 14) p.greeted = 0;
       if (p.actor?.happy && p.greeted > 0.2 && p.greeted < 2.6) p.body.waving = true;
-      // A look in passing: short, and not again for a while.
-      if (pd < 5.5) {
-        const off = wrap(facing(px, pz) - p.yaw);
-        if (p.glance < -6 && Math.abs(off) < 1.3) p.glance = 0.8 + p.seed * 1.6;
-        if ((p.glance > 0 || p.actor) && Math.abs(off) < 1.6) lookYaw = off;
+      // Residents look at whom they know.
+      const off = wrap(facing(px, pz) - p.yaw);
+      if (p.actor && pd < 5.5 && Math.abs(off) < 1.6) lookYaw = off;
+      if (walking && !p.actor) {
+        const [ox, oz] = this.throng.aside(-px, -pz);
+        p.x += ox * dt;
+        p.z += oz * dt;
       }
       if (pd < 3.2 && pd > 1e-3 && p.doing !== 'sit' && !stays(p)) {
         // Step aside in good time, on whichever side they already are.
