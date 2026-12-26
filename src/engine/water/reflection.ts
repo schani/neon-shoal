@@ -142,14 +142,18 @@ export class PlanarReflection {
     const c: N = this.matrix.mul(vec4(at, 1)).toVar();
     const middle: N = c.xy.div(c.w.max(0.01)).mul(vec2(0.5, -0.5)).add(0.5).mul(side).toVar();
     const share: N = float(0).toVar();
+    const hits: N = float(0).toVar();
     for (let i = 0; i < looks; i++) {
       const a: N = turn.add(i * 2.4);
       const texel: N = ivec2((vec2(a.cos(), a.sin()) as N).mul(blur).mul(Math.sqrt((i + 0.5) / looks)).add(middle).clamp(vec2(0), side.sub(1))).toVar();
       const there: N = this.back.mul(vec4((vec2(texel) as N).add(0.5).div(side).sub(0.5).mul(vec2(2, -2)), picture.load(texel).r, 1)).toVar();
       const far: N = there.xyz.div(there.w).sub(point).length();
-      share.addAssign(there.w.greaterThan(1e-6).select(far.div(far.add(away)), 1));
+      // The sky has no distance to average.
+      const hit: N = there.w.greaterThan(1e-6).and(far.lessThan(away.mul(40))).select(float(1), float(0)).toVar();
+      share.addAssign(far.div(far.add(away)).mul(hit));
+      hits.addAssign(hit);
     }
-    return share.div(looks);
+    return hits.greaterThan(0).select(share.div(hits.max(1)), float(1));
   }
 
   /** What the mirror shows of a point above the water, over `blur` texels across and up. rgb premultiplied by coverage. */

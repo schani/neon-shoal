@@ -18,6 +18,8 @@ const BONES = info.bones.length;
 const motion = new Uint8Array(acts.frames * acts.rows * 8);
 MeshoptDecoder.decodeVertexBuffer(motion, acts.frames * acts.rows, 8, bytes('acts.bin'));
 const track = new Uint32Array(motion.buffer);
+/** What the crowd knows of bodies and recordings. */
+export const assets = { ...info, clips, motion: track, frames: acts.frames, reach: acts.reach };
 const rest = restOf(info);
 const row = (a: ArrayLike<number>) => (i: number): number[] => [a[i * 4]!, a[i * 4 + 1]!, a[i * 4 + 2]!, a[i * 4 + 3]!];
 const people = new Float32Array(CHANNELS * 4);
@@ -59,7 +61,13 @@ export function posed(s: Stance): number[][] {
     0, 0, 0, 0, s.size ?? 1, s.girth ?? 0, s.seed, s.avatar, a, f, a, f, 0, clip(s.clip ?? 'talkM'), 0, 1, holds(s.right, s.left), 0, 0, 0,
     s.speed ?? 0, 0, s.coat ?? 0, s.seated ?? 0, 1, 1, 0, s.open ? 1 : 0, s.stoop ?? 0, s.breadth ?? 1, s.hunch ?? 0, 1,
   ]);
-  frame.time = s.time ?? 0;
+  return poseOf(people, s.time ?? 0);
+}
+
+/** The same for channels as `Walkers` and `Puppet` write them, where these say. */
+export function poseOf(channels: Float32Array, time: number): number[][] {
+  if (channels !== people) people.set(channels.subarray(0, people.length));
+  frame.time = time;
   pose([0, 0, 0]);
   return out;
 }

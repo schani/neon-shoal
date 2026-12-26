@@ -23,6 +23,7 @@ const trouble = (what: string | null): void => {
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
+  document.fonts.load('1em "National Park"').catch(() => {});
   await milestone(0.1);
   CityScene.prepare();
   const grid = createGrid();
@@ -44,25 +45,28 @@ async function boot(): Promise<void> {
   resize();
 
   if (!demo || !game.openDemo(demo, params.has('noui'))) game.openTitle();
-  if (!params.has('noui')) mountUi(uiRoot, game);
   await milestone(0.7);
   await scene.warmup((p) => void milestone(0.7 + 0.25 * p));
   game.rehearse();
-
-  let last = performance.now();
-  let frames = 0;
-  let open = false;
-  engine.renderer.setAnimationLoop((now: number) => {
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-    last = now;
-    game.update(dt);
-    if (open || ++frames < 2 || !scene.settled) return;
-    open = true;
-    scene.open();
-    document.body.dataset.ready = '1';
-    void milestone(1);
-  });
   Object.assign(window, { __ns: { engine, scene, game, town, grid } });
+
+  await new Promise<void>((opened) => {
+    let last = performance.now();
+    let frames = 0;
+    let open = false;
+    engine.renderer.setAnimationLoop((now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      game.update(dt);
+      if (open || ++frames < 2 || !scene.settled) return;
+      open = true;
+      opened();
+    });
+  });
+  scene.open();
+  if (!params.has('noui')) mountUi(uiRoot, game);
+  document.body.dataset.ready = '1';
+  void milestone(1);
 }
 
 boot().catch((e: unknown) => {
