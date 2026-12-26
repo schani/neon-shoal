@@ -33,6 +33,11 @@ import { Voxelizer } from './voxelize';
 
 type CameraMode = 'orbit' | 'walk' | 'free';
 
+/** Seconds from floor to floor when houses strike their lights and from metre to metre, and how far from the first the last one stands. */
+const BEAT = 0.16;
+const SPREAD = 0.05;
+const STRUCK = 11;
+
 /** Lens settings of the photo camera. */
 interface LensSettings {
   /** f-number. */
@@ -214,7 +219,7 @@ export class CityScene {
     this.findPlaces();
     this.life.rebuild(this.formations, {
       fields: this.fields,
-      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'landing'),
+      street: this.architecture.anchors('door', 'lamp', 'perch', 'seat', 'counter', 'stall', 'queue', 'lean', 'shelter', 'smokers', 'game', 'stop', 'drop', 'guard', 'berth', 'rocks', 'landing'),
       outlooks: this.architecture.outlooks,
       places: this.formationView.anchors(),
       solids: [...this.architecture.anchors('block', 'solid').filter((a) => a.y < DECK_Y + 1), ...this.formationView.solids()],
@@ -237,6 +242,17 @@ export class CityScene {
     const delay = (e: Edit) => Math.min(1.8, Math.hypot(centers[e.cell * 2]! - x0, centers[e.cell * 2 + 1]! - z0) * spread + (edits.length > 1 ? e.level * 0.035 : 0));
     for (const e of edits) if (e.to) this.engine.raise(e.cell * LEVELS + e.level, levelBase(e.level), levelTop(e.level) - levelBase(e.level), delay(e));
     if (edits.length <= MANY) this.site.work(edits, delay);
+  }
+
+  /** The lights of a house and its neighbours go out and strike again, floor by floor and from the middle outwards. */
+  strike(cell: number): void {
+    const { town } = this;
+    const { centers, cellCount } = town.grid;
+    for (let c = 0; c < cellCount; c++) {
+      const far = Math.hypot(centers[c * 2]! - centers[cell * 2]!, centers[c * 2 + 1]! - centers[cell * 2 + 1]!);
+      if (far < STRUCK) for (let level = 1; level <= town.top(c); level++) if (town.has(c, level)) this.engine.raise(c * LEVELS + level, levelBase(level), 0, (level - 1) * BEAT + far * SPREAD);
+    }
+    this.sound.strike(town.top(cell) + 2, BEAT);
   }
 
   /** All of the town can be seen, in its own light. */
@@ -541,7 +557,7 @@ export class CityScene {
     const black = Math.max(this.fade, this.cameraMode === 'walk' ? walk.fade : 0);
     // On foot the focus puller holds the street.
     lens.focus = this.cameraMode === 'walk' ? 0 : pose.focus;
-    lens.aperture = this.cameraMode === 'walk' ? MathUtils.lerp(11, 4.5, G.night.value) : pose.blur > 0.02 ? 5 / pose.blur : 0;
+    lens.aperture = pose.blur > 0.02 ? 5 / pose.blur : 0;
     lens.exposure = 0;
     const onFoot = G.street.value * (this.photo ? 0 : 1);
     lens.motionBlur = this.stillCamera ? 0 : MathUtils.lerp(0.2, 0.4, G.night.value) * onFoot;

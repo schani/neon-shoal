@@ -1,9 +1,9 @@
 /** What the hands have to learn, in the order it is of use. */
-export const LESSONS = ['platform', 'room', 'street', 'higher', 'look', 'remove'] as const;
+export const LESSONS = ['platform', 'room', 'street', 'higher', 'alley', 'look', 'remove'] as const;
 export type Lesson = (typeof LESSONS)[number];
 
 /** Seconds after which a lesson nobody follows goes away; only the first two clicks are worth waiting for. */
-const PATIENCE: Record<Lesson, number> = { platform: Infinity, room: Infinity, street: 40, higher: 14, look: 14, remove: 14 };
+const PATIENCE: Record<Lesson, number> = { platform: Infinity, room: Infinity, street: 40, higher: 14, alley: 14, look: 14, remove: 14 };
 const PAUSE = 2.5;
 
 /** Shows one control at a time, when it is needed, and never one the player has already used. */

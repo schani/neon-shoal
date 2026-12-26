@@ -63,6 +63,7 @@
   object-fit: cover;
   filter: brightness(0.56);
   transition:
+    opacity 500ms var(--ease),
     filter 140ms,
     translate 160ms var(--click);
 }
@@ -110,7 +111,6 @@
   font-weight: 600;
   line-height: 1.1;
   color: var(--dim);
-  transition: color 140ms;
 }
 
 .stop-name .ja {

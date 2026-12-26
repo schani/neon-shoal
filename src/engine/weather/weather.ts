@@ -34,7 +34,7 @@ export class WeatherFx {
     private readonly roofs: Roofs,
   ) {
     this.rain = new Rain(scene, gi, sky.noise, this.roofs);
-    this.splashes = new Splashes(scene, gi, this.roofs);
+    this.splashes = new Splashes(scene, this.roofs);
     this.bursts = new Bursts(scene, gi, sky.noise, this.roofs);
     this.debris = new Debris(scene, gi, this.roofs);
     this.vents = new Vents(scene, gi, sky.noise);

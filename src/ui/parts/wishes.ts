@@ -14,11 +14,11 @@ interface Ticket {
 
 const STAMP_MS = 1900;
 const LEAVE_MS = 260;
-/** How long a new card shows its whole text, and a changed bar which way it went. */
+/** How long a new card shows what it asks, and a changed bar which way it went. */
 const PEEK_MS = 6000;
 const CUE_MS = 1300;
 
-/** Folds the card that opened last, so that two never fill the edge. */
+/** Folds the card that came last, so that two never fill the edge. */
 let fold = (): void => {};
 
 /** Ticket stubs along the left edge: one per wish, then a curled one for everybody whose home stopped working. */
@@ -37,7 +37,7 @@ export function mountWishes(ui: Ui): void {
     open.delete(id);
     t.dispose();
     const done = stamped.delete(id);
-    t.el.classList.remove('open');
+    t.el.classList.remove('open', 'peek');
     t.el.classList.add(done ? 'stamped' : 'gone');
     if (t.el.querySelector(':focus-visible')) open.values().next().value?.el.querySelector('button')?.focus({ preventScroll: true });
     t.el.inert = true;
@@ -77,6 +77,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
   const { game, store } = ui;
   const { id } = first;
   const words = h('p.ask');
+  const say = h('span.say', { 'aria-hidden': 'true' });
   const pips = h('span.pips', { 'aria-hidden': 'true' });
   const rows = h('ul.conditions');
   const tag = h('span.tag');
@@ -84,7 +85,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     game.uiSound('select');
     game.showResident(id);
   };
-  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, first.name), h('small', {}, first.trade), pips));
+  const stub = h('button.stub', { type: 'button', 'aria-expanded': 'false', onclick: go }, portrait(id), h('span.who', {}, h('strong', {}, first.name), h('small', {}, first.trade), say, pips));
   const skip = h('button.text-key', { type: 'button', onclick: () => {
     game.uiSound('close');
     game.skipWish(id);
@@ -94,11 +95,12 @@ function ticket(ui: Ui, first: Resident): Ticket {
   const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'At home'), ja(JA.settled))));
   hoverSound(ui, stub);
 
-  // A new card shows its text for a moment and folds up to a portrait.
+  // A new card shows what it asks for a moment and folds up to a portrait.
   let held = true;
   const expand = (on: boolean) => {
-    el.classList.toggle('open', on || held);
-    attr(stub, 'aria-expanded', String(on || held));
+    el.classList.toggle('open', on);
+    el.classList.toggle('peek', held && !on);
+    attr(stub, 'aria-expanded', String(on));
   };
   const shut = () => {
     held = false;
@@ -126,7 +128,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
     update(r) {
       const restless = r.state === 'restless';
       el.classList.toggle('restless', restless);
-      words.textContent = restless ? r.complaint : r.ask;
+      words.textContent = say.textContent = restless ? r.complaint : r.ask;
       tag.replaceChildren(restless ? 'Restless' : 'Looking for a home', ja(JA.wish));
       skip.hidden = restless;
       if (bars.length !== r.conditions.length) {

@@ -31,8 +31,11 @@ interface WindowLook {
   panel?: Skin;
 }
 
+/** `Tenant.lit` of somebody who is up until late, in every room. */
+export const UP = 0.78;
+
 /** What the lamp behind an opening does. A household is up or asleep, but for one room in five. */
-export const litness = (o: Opening): number => (o.tenant.kind === 'gone' ? 0.02 + 0.1 * o.r(30) : o.r(38) < 0.2 ? o.r(30) : Math.max(0, Math.min(1, o.tenant.lit + 0.08 * (o.r(30) - 0.5))));
+export const litness = (o: Opening): number => (o.tenant.kind === 'gone' ? 0.02 + 0.1 * o.r(30) : o.r(38) < 0.2 && o.tenant.lit !== UP ? o.r(30) : Math.max(0, Math.min(1, o.tenant.lit + 0.08 * (o.r(30) - 0.5))));
 
 /** Frame as this tenant has it: a third of them were replaced, in whatever was sold that year. */
 export const frameOf = (o: Opening, usual: number): number => {

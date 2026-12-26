@@ -12,6 +12,8 @@ import { EMIT, shares, type VoxelField } from './voxelField';
 const LEVELS = 4;
 /** Lamps mirror directly in surfaces near them; this much of their glow is left for rays from far away. */
 const LAMP_ECHO = 0.5;
+/** The same for lamps under a hood, which send little that far up. */
+const HOOD_ECHO = 0.06;
 
 /** One mip level of a 3D texture, so a kernel can read a level while writing the next. */
 class MipNode extends StorageTexture3DNode {
@@ -46,7 +48,7 @@ export class GlowField {
         const s: N = field.load(cell).toConst();
         const e: N = texture3DLoad(field.emission, cell).toConst();
         const part: N = shares(e.a).toConst();
-        const out: N = e.rgb.mul(dimmed(part.x)).mul(part.y.greaterThan(0).select(float(LAMP_ECHO), float(1))).mul(EMIT / (VOXEL * VOXEL)).toVar();
+        const out: N = e.rgb.mul(dimmed(part.x)).mul(part.y.greaterThan(0).select(e.a.lessThan(0).select(float(HOOD_ECHO), float(LAMP_ECHO)), float(1))).mul(EMIT / (VOXEL * VOXEL)).toVar();
         const lit: N = vec3(0).toVar();
         If(s.a.greaterThan(0), () => {
           const n: N = vec3(0).toVar();
