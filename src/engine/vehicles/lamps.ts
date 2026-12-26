@@ -44,7 +44,7 @@ const THROWS: Record<LampKind, Throw> = {
   mast: { color: [1, 0.93, 0.82], candela: 45, side: 9, range: 9, far: 70 },
   port: { color: RED, candela: 16, side: 5, range: 5, far: 45 },
   starboard: { color: [0.02, 1, 0.42], candela: 16, side: 5, range: 5, far: 45 },
-  deck: { color: WHITE, candela: 620, side: 4, angle: 1.1, range: 14, far: 110, bounce: 1 },
+  deck: { color: WHITE, candela: 420, side: 5, angle: 1.2, core: 0, range: 14, far: 110, bounce: 1 },
   stern: { color: [1, 0.93, 0.82], candela: 20, side: 5, range: 6, far: 45 },
   beam: { color: COLD, candela: 60000, side: 6, angle: 0.055, range: 130, far: 400 },
   marker: { color: [1, 0.36, 0.04], candela: 0, side: 12, range: 1, far: 0 },

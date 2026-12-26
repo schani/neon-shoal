@@ -10,7 +10,7 @@ export interface Pose {
   near: number;
   /** What it looks at, in metres ahead. */
   focus: number;
-  /** 0..1: how much depth of field the view wants. */
+  /** How far the lens is open: 5 / T-stop. 0 keeps everything sharp. */
   blur: number;
 }
 

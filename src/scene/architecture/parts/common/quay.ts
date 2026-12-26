@@ -272,6 +272,7 @@ function tide(w: MeshWriter, c: WallCtx, depth: (x: number) => number): void {
 function rocks(w: MeshWriter, c: WallCtx): void {
   const k = c.wall.edge;
   const n = Math.max(2, Math.round(c.w / 1.7));
+  for (const t of [0.2, 0.5, 0.8]) w.anchor('rocks', c.w * t, SEA, 0.9);
   w.stream('detail');
   for (let i = 0; i < n; i++) {
     const [s, t] = [c.frnd(k, 60 + i), c.frnd(k, 80 + i)];

@@ -20,8 +20,15 @@ export interface Surfaces {
 }
 
 const MARCH = 6;
+/** Contrast of what is shut in by day in a street, where 0.75 is the usual. */
+const SHUT = 1.2;
 /** What black flags leave of the light from all around on people at night, so that they have a shadow side. */
 const FLAGGED = 0.4;
+/** On foot at night whoever brushes past the lens gets this share of the light, less than those a few metres on. */
+const PASSING = 0.4;
+const PAST = [1.8, 3.4] as const;
+/** Metres around the head of the one the scene is about where the gaffer's extra light falls. */
+const HALO = [1.1, 0.5] as const;
 
 /**
  * Everything but the sun on opaque surfaces. Lamps and reflections are looked up at one pixel in four, another one each frame, and every pixel takes
@@ -59,7 +66,8 @@ export class LampPass {
         const g: N = surface.load(pixel).toVar();
         const view: N = V.position.sub(position).normalize().toVar();
         const normal: N = octDecode(g).toVar();
-        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
+        const staged: N = G.subject.w.mul(position.distance(G.subject.xyz).smoothstep(...HALO)).toVar();
+        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
         const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
         const metal: N = m.r.mul(2).sub(1).max(0).toVar();
         const albedo: N = p.rgb.mul(p.rgb).toVar();
@@ -68,8 +76,10 @@ export class LampPass {
         const share: N = kind.fract().sub(0.05).div(0.91).clamp();
         const fuzz: N = kind.greaterThanEqual(KIND.hair).select(share.mul(0.12), kind.greaterThanEqual(KIND.cloth).and(kind.lessThan(KIND.skin)).select(share.sub(0.1).max(0).mul(0.4), float(0)));
         const mirror = (bounced: N): N => seen.a.lessThan(0).select(bounced, seen.rgb);
-        const around: N = kind.greaterThanEqual(KIND.cloth).select(mix(float(1), float(FLAGGED), G.night), float(1));
-        out.rgb.assign(lamps.rgb.add(around.mul(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror))));
+        const body: N = kind.greaterThanEqual(KIND.cloth).toVar();
+        const around: N = body.select(mix(float(1), float(FLAGGED), G.night), float(1));
+        const passing: N = body.select(mix(float(1), mix(float(PASSING), float(1), linearDepth(d).smoothstep(...PAST).max(staged)), G.street.mul(G.night)), float(1));
+        out.rgb.assign(passing.mul(lamps.rgb.add(around.mul(ambient(this.gi, { position, normal, view, albedo, metal, f0, rough: g.b, ao: m.g, near: lamps.a.mul(lamps.a), fuzz, coat: m.b.lessThan(0.002).select(float(1), float(0)), thin: kind.lessThan(KIND.cloth).select(share, float(0)) }, mirror)))));
       });
       return out.rgb;
     })();
@@ -96,7 +106,7 @@ export class LampPass {
       const r: N = this.gi.lamps.gather({ position, away, normal, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
       const z: N = linearDepth(d).toVar();
       const left: N = this.contact(position, normal, z, r.element(int(3)).xyz, r.element(int(0)).w, noise.z).toVar();
-      const near: N = this.occlusion.load(texel).r.max(0.02).pow(0.75);
+      const near: N = this.occlusion.load(texel).r.max(0.02).pow(mix(float(0.75), float(SHUT), G.street.mul(G.night.oneMinus())));
       fill.assign(vec4(r.element(int(0)).xyz.mul(left).min(6e4), z));
       flow.assign(vec4(r.element(int(1)).xyz.mul(left), near));
       picks.assign(vec4(r.element(int(2)).xyz, left));

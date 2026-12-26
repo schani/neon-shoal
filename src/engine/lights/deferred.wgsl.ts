@@ -12,12 +12,14 @@ const FAINT = 0.1;
  * their height, so that it reaches under brows.
  */
 const KEY = 0.6;
+/** For the one the scene is about he adds this much. */
+const STAGED = 1.2;
 const LOWER = 0.45;
 /** He also puts a net before a lamp that would burn a face out: all of it together lights a grey card no more than this many times as bright as middle grey. */
 const HOT = 2;
 /** Radius of an eyeball in metres, and how bright the light in it is over the light on the face. */
 const EYEBALL = 0.012;
-const CATCH = 6;
+const CATCH = 1.6;
 /** Radius of that light, seen from the middle of the ball: a twelfth of the iris' width. */
 const POINT = 0.085;
 /** Pixels as wide as this on the eyeball, in radians, show no light in it, and all of it: faces 50 and 95 pixels high. */
@@ -115,12 +117,12 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
 
 /**
  * Columns: light of all lamps from one pixel towards the eye, its open sky · what it mirrors, how much of that is on screen (-1 not known).
- * `grain`: size of a pixel at a distance of 1. `gain`: what the film multiplies light by. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
+ * `staged`: 0..1 how much this is the one the scene is about. `grain`: size of a pixel at a distance of 1. `gain`: what the film multiplies light by. `paint` and `matter`: see `defer`. `fill`, `flow` and `picks` are the gathered picture at half
  * the resolution; alpha of `fill` is its view depth (0 nothing), alpha of `flow` its open sky.
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32,
+fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32, staged: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -140,7 +142,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   rest /= sum.a; let D = R + N * rest; let hue = light / lum; let strong = max(length(D), 1e-6); let open = max(matter.y * matter.y, hair) * near * 2.0 - 1.0;
   let nl = dot(N, D); let micro = clamp(nl / strong + open, 0.0, 1.0);
   var diffuse = hue * (mix(max(nl, 0.0), lum, soft) * max(micro, max(soft, 0.12)));
-  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let face = ${KEY} * f32(skin || hair > 0.0);
+  let pure = max(length(R), 1e-6); let nr = dot(N, R) / pure; let key = normalize(R * vec3f(1, ${LOWER}, 1) + vec3f(0, 1e-7, 0)); let face = (${KEY} + ${STAGED} * staged) * f32(skin || hair > 0.0);
   if (body) {
     let reach = bodyReach(select(vec3f(0), vec3f(1, 0.36, 0.2) * kind.y, skin), soft + hair * 0.5);
     let own = pure * bodyEdge(nr, reach) + max(nl - pure * max(nr, 0.0), 0.0); let side = dot(N, key);

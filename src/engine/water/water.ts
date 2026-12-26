@@ -55,6 +55,8 @@ const EDGE = 2380;
 const FAINT = 0.02;
 /** Share of light that may be lost. */
 const DARK = 5e-4;
+/** How many times as steep as ever in a basin waves get in a storm at sea, less one. */
+const STORMY = 3.4;
 
 /** The sea: waves, mirror, shallows, foam, and what lies beneath. */
 export class Water {
@@ -95,7 +97,7 @@ export class Water {
     const reach: N = positionLocal.xz.length();
     m.positionNode = F(() => {
       const p: N = positionLocal.add(vec3(cameraPosition.x, 0, cameraPosition.z)).toVar();
-      const lift: N = this.waves.height(p.xz).mul(smoothstep(420, 60, reach)).add(this.ripples.sample(p.xz).x.mul(0.6));
+      const lift: N = this.heave(p.xz).mul(smoothstep(420, 60, reach)).add(this.ripples.sample(p.xz).x.mul(0.6));
       return vec3(p.x, lift.sub(smoothstep(500, EDGE, reach).mul(0.5)), p.z);
     })();
     const surface: N = this.surface().toVar();
@@ -106,7 +108,12 @@ export class Water {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
     scene.add(this.mesh);
-    this.bows = new BowWaves(scene, gi, sky, fog, camera, (xz) => this.waves.height(xz).add(this.ripples.sample(xz).x.mul(0.6)));
+    this.bows = new BowWaves(scene, gi, sky, fog, camera, (xz) => this.heave(xz).add(this.ripples.sample(xz).x.mul(0.6)));
+  }
+
+  /** The swell, which does not get into basins. */
+  private heave(xz: N): N {
+    return this.waves.height(xz).mul(this.shore.open(xz));
   }
 
   /** xy: slope with ripples and rain. z: crest fold. w: slope variance below pixel size. */
@@ -117,7 +124,8 @@ export class Water {
       const pixel: N = away.mul(this.view).div(screenSize.y).toVar();
       const footprint: N = pixel.div(positionWorld.sub(cameraPosition).y.abs().div(away).max(0.05)).toVar();
       const w: N = this.waves.surface(xz, pixel, footprint, this.ripples.wash(xz)).toVar();
-      const calm: N = smoothstep(-1, 14, this.shore.distance(xz, 2)).mul(0.45).add(0.55);
+      const lee: N = mix(SKY.swell.mul(STORMY).add(1).reciprocal(), float(1), this.shore.open(xz)).toVar();
+      const calm: N = smoothstep(-1, 14, this.shore.distance(xz, 2)).mul(0.45).add(0.55).mul(lee).toVar();
       const slope: N = w.xy.mul(calm).add(this.ripples.sample(xz).yz.mul(0.85)).toVar();
       const variance: N = w.w.mul(calm).toVar();
       If(G.rain.greaterThan(0.01), () => {
@@ -127,7 +135,7 @@ export class Water {
         });
         variance.addAssign(G.rain.mul(near.oneMinus()).mul(0.0035));
       });
-      return vec4(slope, w.z, variance);
+      return vec4(slope, w.z.mul(lee), variance);
     })();
   }
 
@@ -323,7 +331,7 @@ export class Water {
 
   /** Height of the swell, for things that float. */
   heightAt(x: number, z: number): number {
-    return this.waves.heightAt(x, z);
+    return this.waves.heightAt(x, z) * this.shore.openAt(x, z);
   }
 
   /** `mirror`: resolution of the mirror as a share of the canvas. */

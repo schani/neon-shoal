@@ -179,7 +179,7 @@ export class Lights {
     for (const l of [...this.lights, ...this.waiting]) {
       if (!l) continue;
       const k = NIT * LIFT * boost(l) * mean(l);
-      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range });
+      out.push({ x: l.x + l.dir[0] * 0.3, y: l.y + l.dir[1] * 0.3, z: l.z + l.dir[2] * 0.3, r: l.r * k, g: l.g * k, b: l.b * k, mode: l.mode > 2 ? 1 : (l.mode as 0 | 1 | 2), reach: l.range, hooded: l.kind === 'spot' && l.dir[1] < -0.5 });
     }
     return out;
   }
@@ -270,9 +270,9 @@ export class Lights {
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
-  shine(at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; surface: N }, g: Gathered): N {
+  shine(at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; staged: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.grain, at.gain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise,
+      at.pixel, at.shift, at.depth, at.grain, at.gain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise, at.staged,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }

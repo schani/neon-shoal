@@ -1,11 +1,25 @@
-/** Double-ended harbour ferry: green hull, two cream decks with open sides, benches, people, a lit cabin. Twenty-six metres. */
+/**
+ * Double-ended harbour ferry: green hull, a cream house on two decks behind misted windows, a wheelhouse at each end. Twenty-six metres.
+ * What is large and flat is made of panels; the solids of it only tell how open and worn a place is.
+ */
 import { ART } from '../art.mjs';
-import { move, spin, tube } from '../forms.mjs';
+import { bar, lathe, move, spin, tube } from '../forms.mjs';
 import { Craft } from '../kit.mjs';
 import { merge } from '../mesh.mjs';
+import { batten, frame, ledge, lengthOf, lid, outset, pane, Panels, sidesOf, wall } from '../panels.mjs';
 import { fender, lantern, lifebuoy, people, rail } from '../parts.mjs';
-import { above, ahead, all, below, box, field, join, plane, prism, rod, sheet, within } from '../sdf.mjs';
+import { above, below, box, join, prism, rod } from '../sdf.mjs';
 import { hull } from './hull.mjs';
+
+/** Outline of a deck `l` metres to either end and `w` to either side. */
+const deck = (l, w) => [[-w * 0.72, l], [w * 0.72, l], [w, l - 1.1], [w, 1.1 - l], [w * 0.72, -l], [-w * 0.72, -l], [-w, 1.1 - l], [-w, l - 1.1]];
+const [FRONT, PORT, BACK, STARBOARD] = [0, 2, 4, 6];
+/** Every panel at every level but the last. */
+const WHOLE = { last: 3, whole: 3, edge: 0.4 };
+const PITCH = 1.32;
+/** What the pane of a window of the passenger decks tells the shader: which it is, and how high above the floor. */
+const PANES = 64;
+const TALL = 2.6;
 
 export function ferry(quick = 1) {
   const c = new Craft('ferry', [8.6, 11.2, 26.6], { h: 0.024, quick, deep: 0.9, between: true });
@@ -17,64 +31,161 @@ export function ferry(quick = 1) {
     depth: 2.2, rake: 0.8, slope: 0.8,
   });
   const body = lines.body.double();
-  const deckY = 1.36;
-  c.solid('hull', body.score([-8, -4, 0, 4, 8].map((z) => plane(0, 0, 1, z)), 0.006, 0.007, 0.002).cut(lines.skin.grow(-0.1).and(lines.under(0.06).not()).double()), { last: 3, tone: (_x, _y, z) => 0.45 + (Math.floor(z / 4 + 9) % 2) * 0.08 });
-  c.solid('trim', join([lines.belt(0.1, 0.34, 0.14, 0.05).double(), lines.belt(0.75, 0.87, 0.08, 0.03).double()]), { last: 3 });
-  c.solid('wood', all([lines.skin.grow(-0.08), lines.under(0.05), lines.under(0.12).not()]).double().score(Array.from({ length: 23 }, (_, i) => plane(1, 0, 0, -3.3 + i * 0.3)), 0.005, 0.01, 0), { h: 1.4, last: 2, tone: () => 0.5 });
+  const [f1, f2, f3] = [1.36, 3.95, 6.45];
+  const flat = (coat, meshes, tone = 0.5, more = WHOLE) => c.form(coat, merge(Array.isArray(meshes) ? meshes : [meshes]), { ...more, tone: () => tone });
 
-  // Lower deck: a long house with a row of open windows; upper deck: posts, balustrade, roof.
-  const ends = (l, w) => prism('y', [[-w, -l + 1.1], [-w * 0.72, -l], [w * 0.72, -l], [w, -l + 1.1], [w, l - 1.1], [w * 0.72, l], [-w * 0.72, l], [-w, l - 1.1]], 0.2);
-  const low = ends(9.2, 3.45);
-  const [f1, f2, f3] = [deckY, 3.95, 6.45];
-  const pitch = 1.32;
-  const bays = Array.from({ length: 12 }, (_, i) => (i - 5.5) * pitch);
-  const lowWall = low.shell(0.09).and(above(f1 - 0.1)).and(below(f2 - 0.02));
-  const lowHoles = join([join(bays.map((z) => prism('x', [[z - 0.52, f1 + 1.0], [z - 0.52, f1 + 2.12], [z + 0.52, f1 + 2.12], [z + 0.52, f1 + 1.0]], 0.09))).cut(within(1.8)), prism('z', [[-1.3, f1 - 0.2], [1.3, f1 - 0.2], [1.3, f1 + 2.1], [-1.3, f1 + 2.1]], 0.1).cut(field((_x, _y, z) => `abs(${z}) - 6.0`))]);
-  c.solid('cream', lowWall.score([plane(0, 1, 0, f1 + 0.82)], 0.008, 0.02, 0.004).cut(lowHoles, 0.012), { last: 3 });
-  c.solid('wood', sheet(lowHoles, 0.035).and(low.grow(0.02).shell(0.13)).and(above(f1)), { h: 0.9, last: 2, tone: () => 0.3 });
-  const up = ends(10.2, 3.7);
-  c.solid('cream', join([up.and(above(f2 - 0.05)).and(below(f2 + 0.09)), up.grow(0.05).and(above(f2 + 0.02)).and(below(f2 + 0.1))]).cut(box(1.2, 1, 2.6).at(0, f2, 4).double()), { last: 3, tone: () => 0.7 });
-  const upWall = up.grow(-0.12).shell(0.07).and(above(f2)).and(below(f3));
-  const upHoles = join([join(bays.concat([-6.5 * pitch, 6.5 * pitch]).map((z) => prism('x', [[z - 0.57, f2 + 0.98], [z - 0.57, f2 + 2.2], [z + 0.57, f2 + 2.2], [z + 0.57, f2 + 0.98]], 0.07))).cut(within(1.8)), join([-2, -0.67, 0.67, 2].map((x) => prism('z', [[x - 0.55, f2 + 0.98], [x + 0.55, f2 + 0.98], [x + 0.55, f2 + 2.2], [x - 0.55, f2 + 2.2]], 0.07))).cut(field((_x, _y, z) => `abs(${z}) - 7.0`))]);
-  c.solid('cream', upWall.score([plane(0, 1, 0, f2 + 0.84), plane(0, 1, 0, f2 + 0.42)], 0.008, 0.02, 0.004).cut(upHoles, 0.012), { last: 3 });
-  c.solid('wood', sheet(upHoles, 0.03).and(up.grow(-0.09).shell(0.13)), { h: 0.9, last: 2, tone: () => 0.3 });
-  // Roof with a fascia board and gutters, streaked by rain.
-  const roof = ends(11.2, 4.05);
-  c.solid('cream', join([roof.and(above(f3 - 0.02)).and(field((x, y) => `${y} - ${f3 + 0.28} + 0.012 * ${x} * ${x}`)), roof.grow(0.03).shell(0.09).and(above(f3 - 0.16)).and(below(f3 + 0.12))], 0.02), { last: 3, tone: () => 0.62 });
-  // Lights along both ceilings, floors, benches with backs that swing over, people.
-  c.solid('cabin', join([-1.7, 1.7].flatMap((x) => [box(0.14, 0.05, 1.0, 0.015).repeat('z', 2.1, 8).at(x, f2 - 0.09, 0), box(0.14, 0.05, 1.0, 0.015).repeat('z', 2.1, 9).at(x, f3 - 0.06, 0)])), { h: 0.9, last: 3 });
+  // Hull: plates between lines along it, the bow raked at either end.
+  const sheer = (z) => lines.sheer(Math.abs(z));
+  const wide = (y, z) => Math.max(0, lines.wide(y, Math.abs(z)));
+  /** Where her end is cut off flat. */
+  const tip = (y) => {
+    let [a, b] = [11, 14];
+    for (let i = 0; i < 24; i++) wide(y, (a + b) / 2) > 0.22 ? (a = (a + b) / 2) : (b = (a + b) / 2);
+    return a;
+  };
+  const stations = Array.from({ length: 73 }, (_, i) => Math.sin(((i - 36) / 36) * 1.35) / Math.sin(1.35));
+  /** Strip of the ship's side between two heights, `out` metres off it. */
+  const strake = (low, high, rows, out = 0) => {
+    const m = new Panels();
+    const at = (u, k, s) => {
+      const reach = tip(low(0) + (high(0) - low(0)) * k);
+      const z = u * reach;
+      const y = low(z) + (high(z) - low(z)) * k;
+      return [s * (wide(y, z) + out), y, z + Math.sign(u) * (Math.abs(u) > 0.999 ? out : 0)];
+    };
+    const e = 0.004;
+    const soft = (u, k, s) => {
+      const [p, q, r, t] = [at(Math.min(1, u + e), k, s), at(Math.max(-1, u - e), k, s), at(u, Math.min(1, k + e), s), at(u, Math.max(0, k - e), s)];
+      const [a, b] = [[0, 1, 2].map((i) => p[i] - q[i]), [0, 1, 2].map((i) => r[i] - t[i])];
+      const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]].map((v) => v * -s);
+      const l = Math.hypot(...n) || 1;
+      return n.map((v) => v / l);
+    };
+    for (const s of [1, -1])
+      for (let i = 1; i < stations.length; i++)
+        for (let j = 1; j <= rows; j++) {
+          const q = [[stations[i], (j - 1) / rows], [stations[i - 1], (j - 1) / rows], [stations[i - 1], j / rows], [stations[i], j / rows]];
+          if (s < 0) q.reverse();
+          m.quad(q.map(([u, k]) => at(u, k, s)), { soft: q.map(([u, k]) => soft(u, k, s)) });
+        }
+    for (const u of [1, -1])
+      for (let j = 1; j <= rows; j++) m.quad([at(u, (j - 1) / rows, -u), at(u, (j - 1) / rows, u), at(u, j / rows, u), at(u, j / rows, -u)]);
+    return m.mesh;
+  };
+  const under = (d) => (z) => sheer(z) - d;
+  /** Shelf round the ship at height `y`, from `a` to `b` metres off its side; shaded as a worn edge, or it would glitter from afar. */
+  const shelf = (y, a, b, up) => {
+    const reach = tip(y(13));
+    const ring = (out) => [...stations.map((u) => [-(wide(y(u * reach), u * reach) + out), u * (reach + (Math.abs(u) > 0.999 ? out : 0))]), ...stations.map((u) => [wide(y(u * reach), u * reach) + out, u * (reach + (Math.abs(u) > 0.999 ? out : 0))]).reverse()];
+    const [p, q] = [ring(b), ring(a)];
+    const m = new Panels();
+    p.forEach(([x, z], i) => {
+      const j = (i + 1) % p.length;
+      const l = Math.hypot(z - p[j][1], p[j][0] - x) || 1;
+      const soft = Array(4).fill([(0.9 * (z - p[j][1])) / l, up ? 0.44 : -0.44, (0.9 * (p[j][0] - x)) / l]);
+      const corners = [[x, y(z), z], [p[j][0], y(p[j][1]), p[j][1]], [q[j][0], y(q[j][1]), q[j][1]], [q[i][0], y(q[i][1]), q[i][1]]];
+      m.quad(up ? corners : corners.reverse(), { soft });
+    });
+    return m.mesh;
+  };
+  c.solids.push(body, lines.belt(0.1, 0.34, 0.14, 0.05).double(), lines.belt(0.75, 0.87, 0.08, 0.03).double());
+  flat('hull', [strake(() => -1.2, under(-0.05), 9), shelf(under(-0.05), -0.08, 0, true)]);
+  for (const [a, b, out] of [[0.1, 0.34, 0.14], [0.75, 0.87, 0.08]]) flat('trim', [strake(under(b), under(a), 1, out), shelf(under(a), 0, out, true), shelf(under(b), 0, out, false)]);
+  // Deck, plank by plank.
+  for (let i = -13; i < 13; i++) {
+    const m = new Panels();
+    for (let j = 1; j < stations.length; j++) {
+      const at = (x, u) => {
+        const z = u * 13;
+        const most = Math.max(0, wide(sheer(z), z) - 0.06);
+        return [Math.max(-most, Math.min(most, x)), sheer(z) + 0.005, z];
+      };
+      const [x0, x1] = [i * 0.3, i * 0.3 + 0.3];
+      m.quad([at(x0, stations[j]), at(x1, stations[j]), at(x1, stations[j - 1]), at(x0, stations[j - 1])]);
+    }
+    c.form('wood', m.mesh, { ...WHOLE, last: 2, tone: () => 0.42 + (((i + 40) * 17) % 7) * 0.035 });
+  }
+
+  // Lower deck: a house, green to the sills; upper deck: a wider one; a roof over both.
+  const bays = Array.from({ length: 12 }, (_, i) => (i - 5.5) * PITCH);
+  const [low, floor, up, roof] = [deck(9, 3.3), deck(10.2, 3.7), outset(deck(10.2, 3.7), -0.12), deck(11.2, 4.05)];
+  const solid = (outline, r = 0.05) => prism('y', outline, r);
+  /** Windows of the long sides and of the ends, as [where, half its width]. */
+  const holesOf = (outline, k, along, sill, head, across) => {
+    const l = lengthOf(sidesOf(outline)[k]);
+    return (k === FRONT || k === BACK ? across : k === PORT || k === STARBOARD ? along : []).map(([at, half]) => [l / 2 + at - half, sill, l / 2 + at + half, head]);
+  };
+  let window_ = 0;
+  /** Windows in the holes of a storey whose floor is at `floorAt`. Seen from inside they are black. */
+  const glaze = (outline, holes, floorAt) =>
+    sidesOf(outline).forEach((side, k) => {
+      const l = lengthOf(side);
+      for (const h of holes[k]) {
+        const id = (window_++ + 0.5) / PANES;
+        flat('void', pane(side, h, 0.05, (_s, y) => [id, (y - floorAt) / TALL]), 1);
+        flat('void', pane([side[1], side[0]], [l - h[2], h[1], l - h[0], h[3]], -0.06), 0.5, { ...WHOLE, last: 2 });
+        flat('wood', frame(side, h, { bar: 0.56 }), 0.2 + ((window_ * 5) % 4) * 0.05, { ...WHOLE, last: 2 });
+      }
+    });
+  /** Walls all round; far off they are plainer. */
+  const walls = (coat, outline, y0, y1, holes, tone) => {
+    const made = (options) => sidesOf(outline).map((side, k) => wall(side, y0, y1, holes[k].filter((h) => h[1] < y1 && h[3] > y0), options));
+    flat(coat, made({ thick: 0.09 }), tone, { ...WHOLE, last: 2 });
+    flat(coat, made({ plain: true, most: 9 }), tone, { ...WHOLE, first: 3 });
+  };
+  const lowHoles = sidesOf(low).map((_, k) => holesOf(low, k, bays.map((z) => [z, 0.52]), f1 + 1.0, f1 + 2.12, []));
+  // A doorway at either end.
+  const openings = sidesOf(low).map((side, k) => (k === FRONT || k === BACK ? [[lengthOf(side) / 2 - 1.3, f1 - 0.1, lengthOf(side) / 2 + 1.3, f1 + 2.1]] : lowHoles[k]));
+  glaze(low, lowHoles, f1);
+  const dado = f1 + 0.84;
+  walls('paint', low, f1 - 0.1, dado, openings, 0.55);
+  walls('cream', low, dado, f2 - 0.02, openings, 0.5);
+  const across = [-2, -0.67, 0.67, 2].map((x) => [x, 0.55]);
+  const upHoles = sidesOf(up).map((_, k) => holesOf(up, k, [...bays.map((z) => [z, 0.57]), [-8.46, 0.48], [8.46, 0.48]], f2 + 0.98, f2 + 2.2, across));
+  glaze(up, upHoles, f2 + 0.09);
+  walls('cream', up, f2 + 0.1, f3 - 0.02, upHoles, 0.5);
+  c.solids.push(solid(low).shell(0.09).and(above(f1 - 0.1)).and(below(f2)), solid(up).shell(0.07).and(above(f2)).and(below(f3)), solid(outset(floor, 0.05)).and(above(f2 - 0.05)).and(below(f2 + 0.1)), solid(roof).and(above(f3 - 0.02)).and(below(f3 + 0.06)));
+  // Edges of the upper floor and the roof, its fascia with a gutter behind, and battens along the walls.
+  const lip = outset(floor, 0.05);
+  flat('cream', [...sidesOf(lip).map((s) => wall(s, f2 - 0.05, f2 + 0.1)), ledge(lip, up, f2 + 0.1), lid(lip, () => f2 - 0.05, false)], 0.66);
+  const fascia = outset(roof, 0.03);
+  const bed = outset(roof, -0.06);
+  flat('cream', [...sidesOf(fascia).map((s) => wall(s, f3 - 0.16, f3 + 0.14)), ledge(fascia, bed, f3 + 0.14), lid(roof, () => f3 - 0.02, false), ledge(fascia, roof, f3 - 0.16, false)], 0.62);
+  flat('cream', lid(bed, (x) => f3 + 0.28 - 0.012 * x * x), 0.45);
+  flat('wood', [...batten(up, f2 + 0.82, 0.055, 0.03), ...batten(up, f2 + 0.1, 0.09, 0.02)], 0.25);
+  flat('cream', batten(low, f2 - 0.2, 0.06, 0.035), 0.55);
+  const sill = outset(low, 0.03);
+  flat('wood', [...sidesOf(sill).filter((_, k) => k !== FRONT && k !== BACK).map((s) => wall(s, dado - 0.03, dado + 0.03)), ledge(sill, low, dado + 0.03, true, [FRONT, BACK])], 0.25);
+
+  // Seen through the doors: a floor, the casing amidships, lamps, benches with backs that swing over.
+  flat('wood', lid(outset(low, -0.09), () => f1 + 0.01), 0.3, { ...WHOLE, last: 2 });
+  flat('cream', sidesOf([[-1.2, 1.6], [1.2, 1.6], [1.2, -1.6], [-1.2, -1.6]]).map((s) => wall(s, f1, f2 - 0.05)), 0.4, { ...WHOLE, last: 2 });
+  c.solid('cabin', join([-1.7, 1.7].map((x) => box(0.14, 0.05, 1.0, 0.015).repeat('z', 2.1, 8).at(x, f2 - 0.09, 0))), { h: 0.9, last: 3 });
   const bench = join([box(2.3, 0.05, 0.42, 0.015).at(0, 0.43, 0), box(2.3, 0.4, 0.04, 0.012).turn('x', -8).at(0, 0.72, -0.23), box(0.06, 0.43, 0.38, 0.01).at(1.05, 0.21, 0).mirror(), box(0.05, 0.5, 0.05, 0.01).at(1.05, 0.66, -0.2).mirror()]);
-  const rows = Array.from({ length: 13 }, (_, i) => (i - 6) * 1.22);
-  c.solid('wood', bench, { h: 0.55, last: 2, copies: [f1, f2 + 0.09].flatMap((y) => rows.flatMap((z) => [[-1.9, y, z], [1.9, y, z]])), tone: () => 0.38 });
-  const seated = Array.from({ length: 34 }, (_, i) => {
-    const k = (i * 37) % 104;
-    const [deck, row, seat] = [k % 2, (k >> 1) % 13, (k * 5) % 8];
-    return [(seat < 4 ? -2.75 : 1.05) + (seat % 4) * 0.56, (deck ? f2 + 0.09 : f1) + 0.52, rows[row] + 0.02];
-  });
-  people(c, seated, { last: 2 });
-  people(c, [[-3.15, f2 + 0.09, 3.3, -90], [3.15, f2 + 0.09, -1.2, 90], [3.15, f2 + 0.09, 6.2, 80], [0.4, f1 + 0.02, 9.9, 10], [-0.9, f1 + 0.02, -10.2, 170], [0.2, f2 + 0.09, 8.6, 0], [-1.4, f2 + 0.09, 8.8, -15]], { stand: true, hand: [0.2, 0.05, 0.25], last: 2 });
-  c.room([-3.5, f1, -10.1], [3.5, f3, 10.1]);
-  for (const z of [-5, 0, 5]) c.lamp('cabin', [0, f1 + 2.2, z], [0, -1, 0], { r: 1.2 });
-  for (const z of [-5, 0, 5]) c.lamp('cabin', [0, f2 + 2.2, z], [0, -1, 0], { r: 1.2 });
-  c.solid('cream', join([box(2.4, 2.4, 3.2, 0.06).at(0, f1 + 1.25, 0), box(1.4, 2.4, 2.4, 0.06).at(0, f2 + 1.25, 0)]), { h: 1.4, last: 2, tone: () => 0.4 });
+  c.solid('wood', bench, { h: 0.55, last: 2, copies: [-6, -5, -4, 4, 5, 6].flatMap((i) => [[-1.9, f1, i * 1.22], [1.9, f1, i * 1.22]]), tone: () => 0.38 });
+  c.room([-3.3, f1, -7.8], [3.3, f2, 7.8]);
+  for (const y of [f1 + 2.2, f2 + 2.2]) for (const z of [-5, 0, 5]) c.lamp('cabin', [0, y, z], [0, -1, 0], { r: 1.2 });
 
-  // On the roof: a wheelhouse at each end, funnel, rafts, cowls, tank.
-  const house = prism('y', [[-1.35, -1.2], [1.35, -1.2], [1.35, 0.7], [0.85, 1.25], [-0.85, 1.25], [-1.35, 0.7]], 0.05).and(above(f3)).and(below(f3 + 2.25), 0.04).at(0, 0, 7.6);
-  const eyes = join([
-    ...[-0.4, 0.4].map((dz) => prism('x', [[7.3 + dz - 0.33, f3 + 1.1], [7.3 + dz - 0.33, f3 + 1.95], [7.3 + dz + 0.33, f3 + 1.95], [7.3 + dz + 0.33, f3 + 1.1]], 0.06).cut(within(1))),
-    prism('z', [[-0.74, f3 + 1.1], [-0.06, f3 + 1.1], [-0.06, f3 + 1.95], [-0.74, f3 + 1.95]], 0.05).mirror().and(ahead(8.3)),
-    prism('x', [[8.42, f3 + 1.12], [8.42, f3 + 1.93], [8.73, f3 + 1.93], [8.73, f3 + 1.12]], 0.05).cut(within(0.9)),
-  ]);
-  c.solid('cream', house.score([plane(0, 1, 0, f3 + 0.95)], 0.008, 0.016).cut(house.grow(-0.07).and(above(f3 + 0.2))).cut(eyes, 0.01).double(), { h: 0.8, last: 3 });
-  c.solid('glass', house.grow(-0.025).shell(0.055).and(eyes.grow(0.02)).double(), { h: 1, last: 3 });
-  c.solid('wood', sheet(eyes, 0.028).and(house.grow(0.014).shell(0.06)).double(), { h: 0.7, last: 1, tone: () => 0.3 });
-  c.solid('iron', box(3.1, 0.09, 2.9, 0.04).at(0, f3 + 2.28, 7.62).double(), { last: 3 });
-  c.solid('cabin', box(0.4, 0.04, 0.4, 0.01).at(0, f3 + 2.16, 7.4).double(), { h: 0.8, last: 2 });
-  c.solid('cloth', box(2.1, 0.75, 0.4, 0.05).at(0, f3 + 0.62, 8.35).double(), { last: 1 });
+  // On the roof: a wheelhouse at each end, dark so that the helmsman sees out; funnel, rafts, cowls, tank.
+  const house = [[-0.85, 8.85], [0.85, 8.85], [1.35, 8.3], [1.35, 6.4], [-1.35, 6.4], [-1.35, 8.3]];
+  const glazing = [[[-0.41, 0.35], [0.41, 0.35]], [[0, 0.24]], [[-0.4, 0.36], [0.4, 0.36]], [], [[-0.4, 0.36], [0.4, 0.36]], [[0, 0.24]]];
+  const turned = (m) => [m, spin(m, 'y', 180)];
+  sidesOf(house).forEach((side, k) => {
+    const holes = glazing[k].map(([at, half]) => [lengthOf(side) / 2 + at - half, f3 + 1.1, lengthOf(side) / 2 + at + half, f3 + 1.94]);
+    flat('cream', turned(wall(side, f3 + 0.12, f3 + 2.24, holes, { thick: 0.06 })), 0.5);
+    for (const h of holes) {
+      flat('wood', turned(frame(side, h, { wide: 0.045, deep: 0.05 })), 0.3);
+      flat('glass', turned(pane(side, h, 0.03)));
+    }
+  });
+  flat('wood', batten(house, f3 + 0.95, 0.05, 0.025).flatMap(turned), 0.25);
+  c.solids.push(solid(house).shell(0.06).and(above(f3 + 0.1)).and(below(f3 + 2.25)).double());
+  const cap = outset(house, 0.2);
+  flat('iron', [...sidesOf(cap).map((s) => wall(s, f3 + 2.2, f3 + 2.32)), ledge(cap, house, f3 + 2.2, false), lid(cap, (x) => f3 + 2.4 - 0.03 * x * x)].flatMap(turned));
+  c.solid('cloth', box(1.5, 0.75, 0.4, 0.05).at(0, f3 + 0.62, 8.35).double(), { last: 1 });
   people(c, [[0.35, f3 + 0.24, 7.7]], { stand: true, capped: true, hand: [0.2, 0.2, 0.36], last: 2 });
-  c.lamp('cabin', [0, f3 + 1.9, 7.6], [0, -1, 0], { r: 0.4 });
   const funnel = prism('y', [[-0.7, -1.4], [0.7, -1.4], [0.9, -0.3], [0.9, 0.3], [0.7, 1.4], [-0.7, 1.4], [-0.9, 0.3], [-0.9, -0.3]], 0.35).and(above(f3)).and(below(f3 + 2.9), 0.1);
-  c.solid('paint', funnel.score([plane(0, 1, 0, f3 + 0.9), plane(0, 1, 0, f3 + 1.9)], 0.008, 0.016).cut(rod('y', 0.34, 1).at(0, f3 + 3, 0.6).double(), 0.02), { last: 3 });
+  c.solid('paint', funnel.cut(rod('y', 0.34, 1).at(0, f3 + 3, 0.6).double(), 0.02), { last: 3 });
   c.solid('paint2', funnel.grow(0.016).and(box(9, 0.62, 9).at(0, f3 + 2.36, 0)), { last: 3 });
   c.solid('cream', join([rod('z', 0.34, 1.3, 0.1).at(2.5, f3 + 0.62, 3.4), rod('z', 0.34, 1.3, 0.1).at(2.5, f3 + 0.62, -3.4), rod('z', 0.34, 1.3, 0.1).at(-2.5, f3 + 0.62, 3.4), rod('z', 0.34, 1.3, 0.1).at(-2.5, f3 + 0.62, -3.4)]), { h: 0.8, last: 2, tone: () => 0.9 });
   c.solid('iron', join([box(0.8, 0.12, 0.1, 0.02).at(2.5, f3 + 0.26, 3).mirror().double(), box(0.8, 0.12, 0.1, 0.02).at(2.5, f3 + 0.26, 3.8).mirror().double(), box(1.5, 0.7, 2.0, 0.08).at(0, f3 + 0.5, 3.4), box(1.2, 0.9, 1.3, 0.05).at(0, f3 + 0.6, -3.6)]), { last: 2 });
@@ -82,14 +193,25 @@ export function ferry(quick = 1) {
   c.solid('cream', cowls.cut(join([rod('z', 0.2, 0.3).at(1.9, f3 + 1.25, 1.5), rod('z', 0.2, 0.3).at(1.9, f3 + 1.25, -1.5)]).mirror()), { h: 0.8, last: 2, tone: () => 0.5 });
 
   // Rails, buoys, fenders, masts, stays.
-  c.form('iron', merge([rail([[3.1, deckY + 0.1, 9.3], [2.2, deckY + 0.2, 11.2], [0.9, deckY + 0.45, 12.5], [-0.9, deckY + 0.45, 12.5], [-2.2, deckY + 0.2, 11.2], [-3.1, deckY + 0.1, 9.3]], 1.0, { gap: 0.9 }), spin(rail([[3.1, deckY + 0.1, 9.3], [2.2, deckY + 0.2, 11.2], [0.9, deckY + 0.45, 12.5], [-0.9, deckY + 0.45, 12.5], [-2.2, deckY + 0.2, 11.2], [-3.1, deckY + 0.1, 9.3]], 1.0, { gap: 0.9 }), 'y', 180), rail([[3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, 5.6]], 0.8, { rows: 2, gap: 1.6 })]), { last: 1 });
-  for (const z of [-6.6, -2.6, 1.3, 5.3]) for (const s of [-1, 1]) c.form('amber', move(lifebuoy(0.38), s * 3.68, f2 + 0.52, z + 0.66), { last: 2, tone: () => 0 });
-  for (const z of [-9, -7, -5, -3, -1, 1, 3, 5, 7, 9]) for (const s of [-1, 1]) {
+  const bow = rail([[3.1, f1 + 0.1, 9.3], [2.2, f1 + 0.2, 11.2], [0.9, f1 + 0.45, 12.5], [-0.9, f1 + 0.45, 12.5], [-2.2, f1 + 0.2, 11.2], [-3.1, f1 + 0.1, 9.3]], 1.0, { gap: 0.9, r: 0.018 });
+  c.form('iron', merge([...turned(bow), rail([[3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, -5.6], [-3.7, f3 + 0.12, 5.6], [3.7, f3 + 0.12, 5.6]], 0.8, { rows: 2, gap: 1.6 })]), { last: 2 });
+  for (const z of [-6.6, -2.6, 1.3, 5.3]) for (const s of [-1, 1]) c.form('amber', move(lifebuoy(0.36), s * 3.66, f2 + 0.47, z + 0.66), { last: 2, tone: () => 0 });
+  for (const z of [-7, -5, -3, -1, 1, 3, 5, 7]) for (const s of [-1, 1]) {
     const x = s * (lines.plan(Math.abs(z)) + 0.24);
     const slant = (Math.atan2(lines.plan(Math.abs(z + 0.3)) - lines.plan(Math.abs(z - 0.3)), 0.6) * 180) / Math.PI;
     c.form('rubber', move(spin(fender(0.46, 0.26), 'y', slant * s), x, 0.7, z), { last: 3 });
     c.form('rope', tube([[x, 1.12, z], [x - s * 0.2, 1.6, z]], 0.014, 4), { last: 0 });
   }
+  // Mooring bitts with a line, on either foredeck, and the lamp that hangs over it.
+  const bitts = merge([-1, 1].map((e) => move(spin(lathe([[0.09, 0], [0.09, 0.34], [0.13, 0.36], [0.13, 0.42], [0, 0.43]], 14), 'x', -90), 0.17 * e, 0, 0)));
+  const coil = tube(Array.from({ length: 50 }, (_, i) => [Math.cos(i * 0.6) * (0.3 - (i % 13) * 0.004), 0.02 + i * 0.0022, Math.sin(i * 0.6) * (0.3 - (i % 13) * 0.004)]), 0.02, 5);
+  for (const s of [-1, 1]) {
+    c.form('iron', merge(turned(move(bitts, 1.5 * s, f1 + 0.28, 11.3))), { last: 2 });
+    c.form('iron', merge(turned(merge([tube([[1.35 * s, f3 - 0.02, 11.05], [1.35 * s, f3 - 0.3, 11.05]], 0.014, 6), move(spin(lathe([[0.03, 0.12], [0.06, 0.1], [0.2, -0.02], [0.205, -0.035], [0.19, -0.03], [0.05, 0.08], [0, 0.08]], 22), 'x', -90), 1.35 * s, f3 - 0.38, 11.05)]))), { last: 2 });
+    c.form('head', merge(turned(move(spin(lathe([[0, -0.03], [0.05, -0.02], [0.065, 0.02], [0.04, 0.07]], 14), 'x', -90), 1.35 * s, f3 - 0.38, 11.05))), { last: 3 });
+  }
+  for (const s of [-1, 1]) c.lamp('deck', [0, f3 - 0.42, 11.05 * s], [0, -1, 0], { r: 0.2, colour: [1.8, 1.32, 0.78] });
+  c.form('rope', merge(turned(move(coil, -0.9, f1 + 0.34, 11.75))), { last: 1 });
   const masts = [];
   for (const s of [-1, 1]) {
     masts.push(tube([[0, f3 + 2.3, 6.9 * s], [0, f3 + 4.6, 6.6 * s]], [0.05, 0.03], 7), tube([[-0.8, f3 + 3.7, 6.72 * s], [0.8, f3 + 3.7, 6.72 * s]], 0.02, 5), tube([[0, f3 + 4.5, 6.6 * s], [0, f3 + 2.9, 1.2 * s]], 0.009, 4), tube([[1.0, f3 + 2.3, 7.4 * s], [1.02, f3 + 4.2, 7.2 * s]], [0.01, 0.003], 5));
@@ -100,12 +222,14 @@ export function ferry(quick = 1) {
   c.form('iron', merge(masts), { last: 2 });
   for (const s of [-1, 1]) {
     const way = (m) => (s > 0 ? m : spin(m, 'y', 180));
-    c.solid('trim', box(2.3, 0.34, 0.1, 0.02).at(0, f3 - 0.36, 10.22 * s), { h: 0.8, last: 2 });
-    c.picture(ART.ferryLit, 'sign', (m) => way(move(m, 0, f3 - 0.36, 10.275)), 2.2, 0.29, { last: 3 });
-    c.picture(ART.ferryName, 'decal', (m) => move(spin(m, 'y', 90 * s), 3.74 * s, f2 + 0.42, -0.02), 3.2, 0.5, { last: 3 });
+    c.form('trim', way(move(bar(2.3, 0.34, 0.1, 0.015), 0, f3 - 0.36, 10.18)), WHOLE);
+    c.picture(ART.ferryLit, 'sign', (m) => way(move(m, 0, f3 - 0.36, 10.235)), 2.2, 0.29, { last: 3 });
+    // Her name on a board between the buoys.
+    c.form('paint', way(spin(move(bar(3.1, 0.5, 0.04, 0.01), -0.02 * s, f2 + 0.47, 3.6), 'y', 90)), { ...WHOLE, tone: () => 0.55 });
+    c.picture(ART.ferryName, 'decal', (m) => move(spin(m, 'y', 90 * s), 3.624 * s, f2 + 0.47, 0.02), 2.7, 0.42, { last: 3 });
   }
-  c.decal(ART.ferryLine, [5, f1 + 0.42, 0], [-1, 0, 0], 6.4, 0.62, { both: true, last: 2, on: low });
-  c.decal(ART.ferryName, [5, 0.98, 9.0], [-1, 0, 0], 2.0, 0.31, { both: true, last: 1, on: body });
+  c.decal(ART.ferryLine, [5, f1 + 0.48, 0], [-1, 0, 0], 6.4, 0.62, { both: true, last: 2, on: solid(low, 0) });
+  c.decal(ART.ferryName, [5, 1.11, 9.0], [-1, 0, 0], 2.0, 0.31, { both: true, last: 1, on: body });
   c.decal(ART.draught, [4, 0.45, 11.3], [-1, 0, 0], 0.15, 1.05, { both: true, last: 1, on: body });
   return c;
 }

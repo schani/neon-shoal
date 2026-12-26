@@ -317,10 +317,11 @@ export class Frame {
     };
   }
 
-  /** This moment's rain alone. */
+  /** This moment's rain alone, over the finished picture without it. */
   private drops({ layers }: PerspectiveCamera): () => void {
     const { renderer } = this.ctx;
     const { mask } = layers;
+    behind.picture.value = this.fogged.texture;
     layers.set(LAYER_FLEETING);
     renderer.setRenderTarget(this.fleeting);
     renderer.opaque = false;

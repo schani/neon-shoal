@@ -1,10 +1,9 @@
 import { type PerspectiveCamera, type Scene, Vector3 } from 'three/webgpu';
 import { cameraPosition, float, Fn, If, instanceIndex, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
-import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import type { N } from '../nodes';
 import { hash22 } from '../sky/noise';
-import { caught, crownCorner, crownShape, crownVaryings, FAINT, first, HIDDEN, inPicture, LAMPS, LASTS, lightMaterial, perDrop, ribbon, seedOf, shine, smear, soaked, swarm, tent } from './drops';
+import { crownCorner, crownShape, crownVaryings, FAINT, first, gleam, HIDDEN, inPicture, LASTS, lightMaterial, perDrop, ribbon, seedOf, shine, SIGHT, smear, soaked, swarm, tent } from './drops';
 import { HIGH, type Roofs } from './roofs';
 
 const F = Fn as N;
@@ -33,7 +32,6 @@ export class Splashes {
 
   constructor(
     scene: Scene,
-    private readonly gi: RadianceVolume,
     private readonly roofs: Roofs,
   ) {
     this.landings = swarm(this.landing(), LANDINGS);
@@ -57,7 +55,7 @@ export class Splashes {
       const shown: N = p.y.greaterThan(SEA).and(p.y.lessThan(cameraPosition.y.add(1))).and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {
-        lit.assign(caught(this.gi, p.add(vec3(0, 0.05, 0))).mul(this.strength).mul(smoothstep(LAMPS, LAMPS * 0.6, dist)).mul(r.z.mul(r.z).mul(0.8).add(0.2)));
+        lit.assign(gleam(p).mul(this.strength).mul(smoothstep(SIGHT, SIGHT * 0.6, dist)).mul(r.z.mul(r.z).mul(0.8).add(0.2)));
       });
       tone.assign(lit);
       const which: N = vec3(j, j.x.mul(37).add(j.y.mul(91)).fract()).toVar();
@@ -110,13 +108,13 @@ export class Splashes {
       landed.assign(t.greaterThan(lasts).select(float(1), float(0)));
       const p: N = vec3(place.x, landed.greaterThan(0.5).select(ground, y), place.y).toVar();
       const { long, left } = smear(t.mul(9.8));
-      const line = ribbon(p, p.add(vec3(0, long, 0)), float(0.005), uv().y, uv().x.sub(0.5));
+      const line = ribbon(p, p.add(vec3(0, long, 0)), float(0.004), uv().y, uv().x.sub(0.5));
       const dist: N = p.distance(cameraPosition);
       const shown: N = out.dot(out).greaterThan(0).and(ground.greaterThan(SEA)).and(t.lessThan(lasts.add(LASTS))).and(inPicture(p)).toVar();
       const lit: N = vec3(0).toVar();
       If(shown.and(first), () => {
-        lit.assign(caught(this.gi, p.add(vec3(0, 0.05, 0))).mul(this.strength).mul(smoothstep(LAMPS, LAMPS * 0.6, dist)));
-        lit.mulAssign(landed.greaterThan(0.5).select(float(1), line.thin.min(1).mul(left).mul(1.7)));
+        lit.assign(gleam(p).mul(this.strength).mul(smoothstep(SIGHT, SIGHT * 0.6, dist)).mul(smoothstep(1, 3, dist)));
+        lit.mulAssign(landed.greaterThan(0.5).select(float(1), line.thin.min(1).mul(left)));
       });
       tone.assign(lit);
       const burst: N = crownCorner(crown, p, t.sub(lasts), s.z.mul(0.5).add(1.3), vec3(r.z, s.z, clock.floor().mul(0.37).fract()));

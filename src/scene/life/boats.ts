@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { type Anchor as StreetAnchor, type Engine, G, HELM, type Light, linear, type Model, type Vehicle, type Waterline } from '../../engine';
+import { type Anchor as StreetAnchor, type Engine, G, HELM, linear, type Model, type Vehicle, type Waterline } from '../../engine';
 import { hash, Rng, type Town } from '../../model';
 import type { Anchor } from '../formations/anchors';
 import type { Doing } from './acting';
@@ -50,6 +50,22 @@ interface Boat {
   helm: Helm | null;
 }
 
+/** What the shore offers to boats, and where they had better not lie. */
+interface Quays {
+  places: readonly Anchor[];
+  berths: readonly StreetAnchor[];
+  rocks: readonly StreetAnchor[];
+}
+
+/** Where a boat is tied up. */
+interface Spot {
+  x: number;
+  z: number;
+  yaw: number;
+  id: number;
+  hull: Hull;
+}
+
 /** A boat that brings somebody. */
 interface Caller {
   boat: Boat;
@@ -71,10 +87,11 @@ const HULLS: Record<Hull, { half: number; beam: number; cruise: number; room: nu
 };
 /** Hull paint and second colour: ship's red, harbour green, company blue, bitumen. */
 const PAINTS: readonly (readonly [number, number])[] = [[0x5a1f18, 0x8c8676], [0x1f3a30, 0x9a9078], [0x1c2f40, 0x8a8a80], [0x1b1d1e, 0x6d3a22], [0x4a4438, 0x2f4a48]];
-const CANVAS = [0x3a4436, 0x5a5648, 0x2c3a44, 0x6a5540];
+/** What a sampan can be, and the colours of its cloth. */
+const SAMPANS: readonly (readonly [Model, readonly number[]])[] = [
+  ['sampan', [0x3a4436, 0x5a5648, 0x2c3a44, 0x6a5540]], ['tourSampan', [0xa8301c, 0x1f5f86, 0x2f6b3c]], ['freightSampan', [0x2a4a78, 0x7a4a24, 0x3d5a3a]], ['kitchenSampan', [0x2a7a72, 0x9a5a1c, 0x7a2c28]],
+];
 const MOORED = 20;
-/** Where the lamp over a ferry's foredeck hangs. */
-const LAMP = [0, 4.1, 10.6] as const;
 
 /** Everything that floats: river boats, tugs, the ferry, and what is tied up at the quays. */
 export class Boats {
@@ -82,7 +99,6 @@ export class Boats {
   private readonly boats: Boat[] = [];
   private readonly callers: Caller[] = [];
   private packet: (Packet & { hull: Boat }) | null = null;
-  private readonly lamp: Light = { kind: 'point', x: 0, y: 0, z: 0, dir: [0, -1, 0], along: [1, 0, 0], r: 74, g: 50, b: 27, range: 9, angle: 1, w: 0.3, h: 0.3, mode: 1, shadow: 0, part: 0 };
   private readonly rng = new Rng(31);
   private planning: Generator<void, void> | null = null;
   private readonly p: Point = { x: 0, y: 0, z: 0 };
@@ -97,11 +113,15 @@ export class Boats {
     private readonly chart: Chart,
   ) {}
 
-  private make(hull: Hull, seed: number, route: Route | null): Boat | null {
+  private make(hull: Hull, seed: number, route: Route | null, near: { x: number; z: number }): Boat | null {
     const r = new Rng(Math.floor(seed * 1e9) + 3);
     const [paint, paint2] = r.pick(PAINTS);
-    const craft = this.engine.fleet.add(hull, {
-      paint: linear(hull === 'ferry' ? 0x1f3a30 : hull === 'waterTaxi' ? 0x5a1f18 : paint), paint2: linear(hull === 'sampan' ? r.pick(CANVAS) : paint2), glow: [0.03, 3, 1.3], seed: r.next(), dirt: r.range(0.55, 1), thrust: 1,
+    // Of the sampans, the kind whose next is furthest away.
+    const apart = (model: Model) => this.boats.reduce((d, b) => (b.craft.model === model ? Math.min(d, Math.hypot(b.x - near.x, b.z - near.z)) : d), Infinity);
+    const turn = Math.floor(seed * SAMPANS.length);
+    const [kind, cloth] = SAMPANS.map((_, i) => SAMPANS[(i + turn) % SAMPANS.length]!).reduce((a, b) => (apart(b[0]) > apart(a[0]) ? b : a));
+    const craft = this.engine.fleet.add(hull === 'sampan' ? kind : hull, {
+      paint: linear(hull === 'ferry' ? 0x1f3a30 : hull === 'waterTaxi' ? 0x5a1f18 : paint), paint2: linear(hull === 'sampan' ? r.pick(cloth) : paint2), glow: [0.03, 3, 1.3], seed: r.next() * (hull === 'ferry' ? 0.5 : 1), dirt: r.range(0.55, 1), thrust: 1,
       cabin: hull === 'ferry' ? 1 : hull === 'sampan' ? 0 : 0.7,
     });
     const manned = hull === 'sampan' && (route !== null || hash(Math.floor(seed * 1e6), 21) < 0.3);
@@ -124,13 +144,11 @@ export class Boats {
     this.packet?.dismiss();
     if (this.packet) this.scrap(this.packet.hull);
     this.packet = null;
-    this.engine.lights.floating.delete(this.lamp);
-    const boat = yaw === null ? null : this.make('ferry', 0.37, null);
+    const boat = yaw === null ? null : this.make('ferry', 0.37, null, { x: 0, z: 0 });
     if (!boat) return;
     const { centers } = this.town.grid;
     const mark = this.town.grid.cellAt(0, 0);
     boat.craft.presence = 1;
-    this.engine.lights.floating.add(this.lamp);
     this.packet = new Packet(boat, mark, { x: centers[mark * 2]!, z: centers[mark * 2 + 1]! }, yaw!) as Packet & { hull: Boat };
   }
 
@@ -148,7 +166,7 @@ export class Boats {
     for (const steps of near.slice(0, 3)) {
       if (this.callers.some((c) => Math.hypot(c.ashore[1]!.x - steps.x, c.ashore[1]!.z - steps.z) < 9)) continue;
       const plan = call(this.town, steps, (x, z) => this.taken(x, z, 1.5));
-      const boat = plan && this.make('sampan', this.rng.next(), null);
+      const boat = plan && this.make('sampan', this.rng.next(), null, steps);
       if (!boat) continue;
       const { x, z, yaw } = plan.arrive.sample(0);
       boat.helm ??= { x: 0, y: -9, z: 0, yaw: 0, seat: HELM.seat };
@@ -159,8 +177,8 @@ export class Boats {
     return null;
   }
 
-  replan(tier: number, places: readonly Anchor[], berths: readonly StreetAnchor[]): void {
-    this.moor(tier, places, berths);
+  replan(tier: number, quays: Quays): void {
+    this.moor(tier, quays);
     this.planning = this.plan(tier);
   }
 
@@ -182,7 +200,7 @@ export class Boats {
       if (!route || route.length < 30) continue;
       const k = old.findIndex((b) => b.hull === w.hull);
       const fresh = k < 0;
-      const b = fresh ? this.make(w.hull, hash(i, 71), route) : old.splice(k, 1)[0]!;
+      const b = fresh ? this.make(w.hull, hash(i, 71), route, { x: chart.cx, z: chart.cz }) : old.splice(k, 1)[0]!;
       if (!b) continue;
       b.route = route;
       b.s = fresh ? rng.next() * route.length : route.nearest(b.x, b.z);
@@ -196,14 +214,39 @@ export class Boats {
     for (const b of old) this.scrap(b);
   }
 
+  /** Where a hull can lie near `s`, a little way along if need be: water under all of it, clear of the others and of the rocks. */
+  private slip(s: Spot, others: readonly Spot[], rocks: readonly StreetAnchor[]): Spot | null {
+    const { grid } = this.town;
+    const { half, beam } = HULLS[s.hull];
+    const [dx, dz] = [Math.sin(s.yaw), Math.cos(s.yaw)];
+    const along = [-1, -0.5, 0, 0.5, 1];
+    const wet = (x: number, z: number) => {
+      const c = grid.cellAt(x, z);
+      return c < 0 || this.town.top(c) < 0;
+    };
+    for (const shift of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]) {
+      const [x, z] = [s.x + dx * shift, s.z + dz * shift];
+      const keel = along.map((k) => [x + dx * half * k, z + dz * half * k] as const);
+      if (!keel.every(([a, b]) => [-1, 0, 1].every((i) => wet(a + dz * beam * i, b - dx * beam * i)))) continue;
+      if (rocks.some((r) => keel.some(([a, b]) => Math.hypot(r.x - a, r.z - b) < 2.9))) continue;
+      if (others.some((o) => along.some((k) => keel.some(([a, b]) => Math.hypot(o.x + Math.sin(o.yaw) * HULLS[o.hull].half * k - a, o.z + Math.cos(o.yaw) * HULLS[o.hull].half * k - b) < 2.5)))) continue;
+      return { ...s, x, z };
+    }
+    return null;
+  }
+
   /** Tie boats up along piers, then along quays with room; low ones at the first quays. Same spot, same boat. */
-  private moor(tier: number, places: readonly Anchor[], berths: readonly StreetAnchor[]): void {
+  private moor(tier: number, { places, berths, rocks }: Quays): void {
     const { town } = this;
     const { quads, verts, neighbors, cellCount } = town.grid;
-    const spots: { x: number; z: number; yaw: number; id: number; low?: boolean }[] = [];
+    const spots: Spot[] = [];
     const at = (a: { x: number; z: number }) => Math.round(a.x * 7) * 1000 + Math.round(a.z * 7);
-    for (const a of places) if (a.kind === 'berth') spots.push({ x: a.x, z: a.z, yaw: a.yaw + Math.PI, id: at(a) });
-    for (const a of berths.slice(0, 8)) if (!this.taken(a.x, a.z, 4)) spots.push({ x: a.x, z: a.z, yaw: Math.atan2(a.dz, -a.dx), id: at(a), low: true });
+    const tie = (x: number, z: number, yaw: number, id: number, low = false) => {
+      const spot = this.slip({ x, z, yaw, id, hull: low || hash(id, 8) < 0.72 ? 'sampan' : 'waterTaxi' }, spots, rocks);
+      if (spot) spots.push(spot);
+    };
+    for (const a of places) if (a.kind === 'berth') tie(a.x, a.z, a.yaw + Math.PI, at(a));
+    for (const a of berths.slice(0, 8)) if (!this.taken(a.x, a.z, 4)) tie(a.x, a.z, Math.atan2(a.dz, -a.dx), at(a), true);
     const share = [0.02, 0.04, 0.05, 0.06, 0.07][tier]!;
     for (let c = 0; c < cellCount && spots.length < MOORED; c++) {
       if (!town.has(c, 0) || town.has(c, 1)) continue;
@@ -218,16 +261,16 @@ export class Boats {
         const x = (verts[a]! + verts[b]!) / 2 + (ez / l) * 1.7;
         const z = (verts[a + 1]! + verts[b + 1]!) / 2 - (ex / l) * 1.7;
         if (this.taken(x, z, 4) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 10)) continue;
-        spots.push({ x, z, yaw: Math.atan2(ex, ez) + (hash(c, 3) < 0.5 ? 0 : Math.PI), id: c * 4 + k });
+        tie(x, z, Math.atan2(ex, ez) + (hash(c, 3) < 0.5 ? 0 : Math.PI), c * 4 + k);
       }
     }
     const old = this.boats.filter((b) => b.berth !== null);
     for (const s of spots.slice(0, MOORED)) {
       const k = old.findIndex((b) => b.berth === s.id);
-      const b = k < 0 ? this.make(s.low || hash(s.id, 8) < 0.72 ? 'sampan' : 'waterTaxi', hash(s.id, 4), null) : old.splice(k, 1)[0]!;
+      const b = k < 0 ? this.make(s.hull, hash(s.id, 4), null, s) : old.splice(k, 1)[0]!;
       if (!b) break;
-      // Somebody left a lamp burning on every other one.
-      b.craft.lamps = berths.length || hash(s.id, 6) < 0.55 ? 0.8 : 0;
+      // Somebody left a lamp burning on every other one, and kitchens are open.
+      b.craft.lamps = berths.length || b.craft.model === 'kitchenSampan' || hash(s.id, 6) < 0.55 ? 0.8 : 0;
       b.craft.cabin = b.hull === 'waterTaxi' && b.craft.lamps ? 0.5 : 0;
       Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, berth: s.id });
     }
@@ -265,8 +308,6 @@ export class Boats {
       const { hull } = this.packet;
       this.packet.carry((x, y, z) => this.spot.set(x, y, z).applyMatrix4(hull.craft.matrix), hull.yaw);
       this.crew.push(...this.packet.seats);
-      const { x, y, z } = this.spot.set(...LAMP).applyMatrix4(hull.craft.matrix);
-      Object.assign(this.lamp, { x, y, z });
       if (hull.gone && !hull.craft.presence) this.expect(null);
     }
     for (const { boat, passage } of this.callers) {

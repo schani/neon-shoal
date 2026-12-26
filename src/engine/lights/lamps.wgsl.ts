@@ -1,5 +1,5 @@
 import { wgsl, wgslFn } from 'three/tsl';
-import { DUSK } from '../globals';
+import { DROWNED, DUSK } from '../globals';
 import { VOX_MIN, VOX_X, VOX_Y, VOX_Z, VOXEL } from '../gi/grid';
 import { LIFT } from './light';
 
@@ -77,7 +77,7 @@ fn lampAt(cells: ptr<storage, array<u32>, read>, list: ptr<function, vec4u>, i: 
 
 /** Switched by the hour, or faulty. */
 fn lampPower(mode: f32, seed: f32, night: f32, time: f32) -> f32 {
-  let dusk = smoothstep(${DUSK.map((v) => v.toFixed(2)).join(', ')}, night); let on = select(mix(0.25, 1.0, dusk), night * dusk, mode > 0.5);
+  let dusk = smoothstep(${DUSK.map((v) => v.toFixed(2)).join(', ')}, night); let on = mix(${DROWNED}, select(1.0, night, mode > 0.5), dusk);
   if (mode < 1.5 || (mode > 2.5 && mode < 3.5)) { return on; }
   let dip = clamp(sin(time * 1.9 + seed) * sin(time * 3.7 + seed * 1.7) * 2.5 - 0.4, 0.0, 1.0);
   return on * (1.0 - dip * (0.7 + 0.3 * sin(time * 50.0 + seed)));

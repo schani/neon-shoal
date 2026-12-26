@@ -5,6 +5,11 @@ import { noiseAt } from './noise';
 import { linearDepth, octDecode, V, viewAt } from './view';
 import { acos, cos, cross, dot, float, If, int, ivec2, Loop, max, min, mix, normalize, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './tsl';
 
+/** Metres around a point that shade it: from above, and in a street, where by day eaves and counters keep the sky off what is below. */
+const RADIUS = 3.2;
+const DAY_RADIUS = 2.6;
+const NIGHT_RADIUS = 1.3;
+
 /**
  * Half-resolution ground-truth ambient occlusion and contact shadows, denoised with depth weights.
  * Output: r = ambient occlusion, g = contact shadow, b = view depth.
@@ -45,7 +50,7 @@ export class OcclusionPass {
     const scene = (at: N): N => viewAt(at, depth.load(texel(at)).r);
 
     If(d.lessThan(1), () => {
-      const radius: N = mix(float(3.2), float(1.3), G.street).toVar();
+      const radius: N = mix(float(RADIUS), mix(float(DAY_RADIUS), float(NIGHT_RADIUS), G.night), G.street).toVar();
       const reach: N = min(radius.mul(V.proj.element(1).element(1)).mul(0.5).div(z), 0.12).toVar();
       const aspect: N = vec2(V.size.y.div(V.size.x), -1);
       const sum: N = float(0).toVar();
