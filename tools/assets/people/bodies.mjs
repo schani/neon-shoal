@@ -15,6 +15,8 @@ export const Region = { skin: 0, upper: 1, lower: 2, shoe: 3, scalp: 4, eye: 5, 
 const LINED = /Construction|Security|Police|Delivery|Medical_(Male_0[135]|Female_02)|Female_Adult_(06|10)|Male_Adult_07/;
 /** Trousers under a long dress of the same region. */
 const GOWN = 'Female_Adult_06';
+/** An apron and a shirt that are folded, and swing apart. */
+const SLIT = ['Medical_Male_05', 'Male_Adult_15'];
 /** Light that reaches the inside of clothes. */
 const INSIDE = 0.5;
 /** Marks a lining where hair has the number of its shell. */
@@ -187,12 +189,18 @@ export async function bakeBody(dir, name) {
   let top = 0;
   for (let i = 0; i < count; i++) top = Math.max(top, pos[i * 3 + 1]);
   tuck({ name, mesh, bvh, bind, tris: tris[0], region: region.of, lods });
-  line({ name, mesh, bind, lods });
+  line({ name, mesh, bvh, bind, tris: tris[0], region: region.of, lods });
   return { name, mesh: { ...mesh, count: mesh.part.length }, count, pos, nrm, uv, bone: V.bone, weight: V.weight, part: V.part, region: region.of, hair: region.hair, tones: region.tones, skinTone: region.skin, ao, lods, bind, height: top, bvh, tris: tris[0], cards: tris[1], tex, hatted: tex.capped || region.hair.hats.length > 0, bald: name === RINGED };
 }
 
+const normal = (pos, corners) => {
+  const [a, b, c] = Array.from(corners, (v) => new THREE.Vector3().fromArray(pos, v * 3));
+  return b.sub(a).cross(c.sub(a)).normalize();
+};
+const facing = (bvh, tris, t, way) => normal(bvh.pos, [0, 1, 2].map((k) => tris[t * 3 + k])).dot(new THREE.Vector3(...way)) > 0;
+
 /** Lines clothes round the hips: they lift and part as one moves, and one would look through to the street. */
-export function line({ name, mesh, bind, lods }) {
+export function line({ name, mesh, bvh, bind, tris, region, lods }) {
   const hip = bind[INDEX.get('Pelvis')][1];
   const all = LINED.test(name);
   const arm = all ? /Hand|Finger/ : /arm|Clav|Hand|Finger/i;
@@ -201,6 +209,14 @@ export function line({ name, mesh, bind, lods }) {
   const height = (v) => mesh.pos[v * 3 + 1];
   let hem = hip;
   for (let v = 0; v < mesh.part.length; v++) if (worn(v) && mesh.region[v] === Region.upper) hem = Math.min(hem, height(v));
+  // Some jackets come with a lining: it faces the body, and the jacket lies close behind all of it.
+  const lining = (t) => {
+    const way = normal(mesh.pos, t).negate().toArray();
+    // From a little before it: a simpler one may already reach through the jacket.
+    const at = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8]].map((w) => way.map((c, k) => w.reduce((sum, share, j) => sum + (share * mesh.pos[t[j] * 3 + k]) / (w[0] + w[1] + w[2]), c * -0.01)));
+    if (SLIT.includes(name) || /arm|Clav/i.test(BONES[mesh.bone[t[0] * 4]][0]) || at[0][0] * way[0] + (at[0][2] - bind[INDEX.get('Pelvis')][2]) * way[2] < 0) return false;
+    return at.every((from) => bvh.cast(from, way, 0.04).some(([, o]) => region[tris[o * 3]] === Region.upper && facing(bvh, tris, o, way)));
+  };
   const inside = new Map();
   const turned = (v) => {
     if (!inside.has(v)) {
@@ -215,7 +231,7 @@ export function line({ name, mesh, bind, lods }) {
     const backs = [];
     for (let i = 0; i < level[0].length; i += 3) {
       const t = level[0].slice(i, i + 3);
-      if (t.every(worn) && t.some((v) => height(v) > hem - 0.15) && ((all && l < 3) || t.some((v) => height(v) < hip + 0.25))) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
+      if (t.every(worn) && t.some((v) => height(v) > hem - 0.15) && ((all && l < 3) || t.some((v) => height(v) < hip + 0.25)) && !lining(t)) backs.push(turned(t[0]), turned(t[2]), turned(t[1]));
     }
     level[0] = Uint32Array.from([...level[0], ...backs]);
   }
@@ -224,10 +240,6 @@ export function line({ name, mesh, bind, lods }) {
 /** Draws legs in where a jacket or skirt hangs over them, or they would come through it as they swing. Trousers that nobody can see are left out. */
 export function tuck({ name, mesh, bvh, bind, tris, region, lods }) {
   const joint = (n) => bind[INDEX.get(n)];
-  const outside = (t, way) => {
-    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromArray(bvh.pos, tris[t * 3 + k] * 3));
-    return b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...way)) > 0;
-  };
   const corners = new Map();
   const hidden = new Set();
   for (let v = 0; v < mesh.part.length; v++) {
@@ -250,7 +262,7 @@ export function tuck({ name, mesh, bvh, bind, tris, region, lods }) {
     const ways = [[x, 0, z], [x, 0.7, z], [x, -0.7, z], [x - z * 0.7, 0, z + x * 0.7], [x + z * 0.7, 0, z - x * 0.7]];
     const cast = (from, way) => {
       const l = Math.hypot(...way);
-      return bvh.cast(from, way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper || (name === GOWN && far > 0.025 && outside(t, way))]);
+      return bvh.cast(from, way.map((v) => v / l), 0.2).sort((p, q) => p[0] - q[0]).map(([far, t]) => [far, region[tris[t * 3]] === Region.upper || (name === GOWN && far > 0.025 && facing(bvh, tris, t, way))]);
     };
     // Linings have the jacket behind them.
     if (cast(at, [-x, 0, -z]).some(([far, jacket]) => jacket && far < 0.03) && cast(at, [x, 0, z]).find(([far]) => far > 5e-3)?.[1] === false) continue;
