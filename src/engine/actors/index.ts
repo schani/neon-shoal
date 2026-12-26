@@ -9,3 +9,4 @@ export * from './view';
 export { Fur, Plume } from './pelt';
 export { pawStrideOf } from './animalPoses';
 export * from './critters';
+export { BONES as ANIMAL_BONES, type Joints, Posture, Rig, ROOM } from './animals/rig';
