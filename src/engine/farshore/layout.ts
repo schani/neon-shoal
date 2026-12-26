@@ -1,5 +1,6 @@
-import { type Block, COLD, flats, house, lamp, lamps, mast, pick, plain, quayCrane, RED, ship, type Ship, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
+import { type Block, COLD, flats, house, lamp, lamps, mast, pick, plain, quayCrane, RED, sign, SODIUM, span, stacks, tower, towerCrane } from './buildings';
 import { Kit, type Paint, type Random, random, Skin } from './kit';
+import { type Ship, ship } from './ships';
 
 /** Level of the quays, and how far inland the city goes. */
 const QUAY = 3;
@@ -70,10 +71,10 @@ const port: District = (s) => {
     quayCrane(k, a, 6, QUAY, tints[i % 5]!, i === 2 || i === 4);
     a += pick(rnd, [30, 34, 48, 66]);
   }
-  ship(k, rnd, 'boxes', -half * 0.36, -19, 168, 0.7);
-  ship(k, rnd, 'boxes', half * 0.62, -15, 96, 0.6);
+  ship(k, rnd, 'boxes', -half * 0.4, -21, 196, 0.7);
+  ship(k, rnd, 'boxes', half * 0.62, -15, 108, 0.6);
   for (let row = 0; row < 5; row++) for (let i = -2; i <= 2; i++) stacks(k, rnd, i * 62 + (row % 2) * 8, 48 + row * 22, 4, 6, QUAY, 5 - (row % 2));
-  for (let i = 0; i < 9; i++) mast(k, -half + 18 + (i * (half * 2 - 30)) / 8, i % 2 ? 36 : 96, QUAY, 33);
+  for (let i = 0; i < 9; i++) mast(k, -half + 18 + (i * (half * 2 - 30)) / 8, i % 2 ? 36 : 96, QUAY, 33, i % 3 ? SODIUM : COLD);
   // Yard cranes straddle the stacks.
   for (const [p, q] of [[-70, 48], [34, 70], [96, 114]] as const) {
     const tint = plain(0xc08a2c);
@@ -235,7 +236,7 @@ const hill: District = (s) => {
   const steps = [0, 34, 74, 118, 166, 218];
   steps.forEach((b0, i) => {
     const y = QUAY + i * 7.5;
-    if (i) k.box(0, b0 + 200, half * 2.9, 400, y - 8, y, plain(0x7b7466, 0.7), { skin: Skin.ground, tint: 0x57584f });
+    if (i) k.box(0, b0 + 150, half * 2.9, 300, y - 8, y, plain(0x7b7466, 0.7), { skin: Skin.ground, tint: 0x57584f });
     rows({ ...s, fits: (a, b, w, d) => Math.abs(a) < half * 1.42 && s.fits(a, b, w, d) }, b0 + 6, (steps[i + 1] ?? 262) - 14, i < 3 ? [17, 13] : [24, 20], 7, (a, b, w, d) => {
       const h = i < 3 ? span(rnd, 8, 24) : span(rnd, 26, 62);
       const o: Block = { a, b, w, d, y, h, paint: paint(Skin.flats, pick(rnd, i % 2 ? PASTEL : CONCRETE), rnd) };
@@ -262,30 +263,30 @@ const village: District = (s) => {
 
 /** Clockwise from the south as cameras count: what lies opposite `yaw` is seen from `yaw + π`. Gaps between are water. */
 const SLOTS: readonly Slot[] = [
-  { from: 3.1, to: 3.78, far: 346, build: port },
-  { from: 3.94, to: 4.62, far: 362, build: centre },
-  { from: 4.62, to: 5.22, far: 374, build: estates },
-  { from: 5.22, to: 5.9, far: 352, build: oldTown },
-  { from: 6.07, to: 6.83, far: 350, build: yard },
-  { from: 6.83, to: 7.42, far: 368, build: godowns },
-  { from: 7.42, to: 8.06, far: 356, build: power },
-  { from: 8.24, to: 8.96, far: 349, build: hill },
-  { from: 8.96, to: 9.383, far: 381, build: village },
+  { from: 3.1, to: 3.78, far: 455, build: port },
+  { from: 3.94, to: 4.62, far: 474, build: centre },
+  { from: 4.62, to: 5.22, far: 488, build: estates },
+  { from: 5.22, to: 5.9, far: 462, build: oldTown },
+  { from: 6.07, to: 6.83, far: 452, build: yard },
+  { from: 6.83, to: 7.42, far: 478, build: godowns },
+  { from: 7.42, to: 8.06, far: 464, build: power },
+  { from: 8.24, to: 8.96, far: 456, build: hill },
+  { from: 8.96, to: 9.383, far: 492, build: village },
 ];
 
 /** Moles, with a light at the end: from where, to where. Yaw and metres. */
-const MOLES: readonly (readonly [number, number, number, number])[] = [[5.93, 366, 5.8, 262], [8.09, 372, 8.0, 268], [3.08, 376, 3.2, 286]];
+const MOLES: readonly (readonly [number, number, number, number])[] = [[5.93, 476, 5.82, 366], [8.09, 480, 8.01, 372], [3.08, 484, 3.18, 390]];
 /** Ships at anchor, all swung round by the same tide. */
 const ANCHORED: readonly { kind: Ship; yaw: number; far: number; length: number }[] = [
-  { kind: 'bulk', yaw: 3.62, far: 258, length: 104 },
-  { kind: 'tanker', yaw: 4.42, far: 292, length: 126 },
-  { kind: 'barge', yaw: 4.13, far: 236, length: 44 },
-  { kind: 'boxes', yaw: 5.42, far: 268, length: 118 },
-  { kind: 'barge', yaw: 6.2, far: 244, length: 38 },
-  { kind: 'bulk', yaw: 7.1, far: 266, length: 92 },
-  { kind: 'liner', yaw: 7.86, far: 282, length: 96 },
-  { kind: 'barge', yaw: 8.5, far: 239, length: 46 },
-  { kind: 'boxes', yaw: 9.05, far: 300, length: 88 },
+  { kind: 'bulk', yaw: 3.58, far: 372, length: 132 },
+  { kind: 'tanker', yaw: 4.4, far: 392, length: 148 },
+  { kind: 'barge', yaw: 4.08, far: 348, length: 42 },
+  { kind: 'boxes', yaw: 5.42, far: 376, length: 156 },
+  { kind: 'barge', yaw: 6.2, far: 352, length: 38 },
+  { kind: 'bulk', yaw: 7.1, far: 380, length: 118 },
+  { kind: 'liner', yaw: 7.86, far: 386, length: 96 },
+  { kind: 'barge', yaw: 8.5, far: 344, length: 46 },
+  { kind: 'boxes', yaw: 9.05, far: 398, length: 124 },
 ];
 const TIDE = 0.62;
 
@@ -349,6 +350,7 @@ function ground(k: Kit, { from, to, far }: Slot): void {
   bands.slice(1).forEach((b1, i) => {
     const b0 = bands[i]!;
     const [l0, r0, l1, r1] = [edge(b0, -1), edge(b0, 1), edge(b1, -1), edge(b1, 1)];
+    k.raise(0, (b0 + b1) / 2, r0 - l0, b1 - b0, QUAY);
     k.quad([[l1, QUAY, b1], [r1, QUAY, b1], [r0, QUAY, b0], [l0, QUAY, b0]], [l1, b1, r1, b1, r0, b0, l0, b0], 4000, 4000, paint);
     for (const [p, q] of [[[l0, b0], [l1, b1]], [[r1, b1], [r0, b0]]] as const) k.quad([[p[0], -2, p[1]], [q[0], -2, q[1]], [q[0], QUAY, q[1]], [p[0], QUAY, p[1]]], [0, 0, b1 - b0, 0, b1 - b0, 5, 0, 5], b1 - b0, 5, plain(0x6d695f, 0.9));
   });
@@ -383,14 +385,14 @@ export function farShore(): Kit {
     for (let b = 24; b < long - 20; b += 34) k.lamp(-3, b, 7, 0.7, lamp(SODIUM, 0.4));
   }
   // The channels, spanned where the shores come close.
-  for (const [yaw, far, length, masts, high] of [[3.86, 418, 74, 2, 86], [5.985, 408, 74, 1, 104]] as const) {
+  for (const [yaw, far, length, masts, high] of [[3.86, 536, 94, 2, 108], [5.985, 526, 94, 1, 128]] as const) {
     k.frame(...spot(yaw, far), yaw);
     bridge(k, length * 2, masts, high);
   }
   ANCHORED.forEach(({ kind, yaw, far, length }, i) => {
     const rnd = random(5231 + i * 17);
     k.frame(...spot(yaw, far), TIDE + (rnd() - 0.5) * 0.3);
-    ship(k, rnd, kind, 0, 0, length);
+    ship(k, rnd, kind, 0, 0, length, 0, true);
   });
   return k;
 }

@@ -11,8 +11,9 @@ import type { Shore } from './shore';
 /** Lamps that hang lower than this, and no further from the water than that, in metres, draw a streak on it. */
 const HIGH = 9;
 const NEAR = 6;
-/** How far the eye may move, as a share of its height, before the streaks of the lamps on land are laid out again. */
+/** How far the eye may move, as a share of its height, before the streaks of the lamps on land are laid out again; in the plane this share of a cell at least. */
 const STEP = 0.05;
+const AMBLE = 1 / 8;
 /** Places in a cell kept for boats. */
 const SPARE = 2;
 
@@ -53,7 +54,9 @@ export class Streaks {
     if (G.night.value < 0.1) {
       slots.fill(0);
     } else {
-      if (fresh || this.eye.distanceTo(this.camera.position) > this.eye.y * STEP) {
+      const { x, y, z } = this.camera.position;
+      const step = this.eye.y * STEP;
+      if (fresh || Math.abs(y - this.eye.y) > step || Math.hypot(x - this.eye.x, z - this.eye.z) > Math.max(step, STREAK_CELL * AMBLE)) {
         this.eye.copy(this.camera.position);
         slots.fill(0);
         for (const l of this.still) this.draw(l, STREAK_LAMPS - SPARE);

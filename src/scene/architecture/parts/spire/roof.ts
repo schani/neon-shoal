@@ -2,6 +2,7 @@ import { Mat, type MeshWriter } from '../../../../engine';
 import { hash } from '../../../../model';
 import type { RoofCtx, UnderCtx } from '../../context';
 import { centreFrame, doorLight, edgeOut } from '../common';
+import { flood } from '../foundry/steelwork';
 import { designOf } from './design';
 import { isSpire, tower } from './form';
 import { beacon, body, COOL, dark, lit, type Look, lookFor, metal, plane } from './look';
@@ -200,6 +201,14 @@ function plant(w: MeshWriter, c: RoofCtx, x: number, z: number): void {
   }
   const k = [0, 1, 2, 3].find((i) => c.edges[i] === 'open' && c.town.top(c.town.neighbor(c.cell, i)) < c.level);
   if (k !== undefined && r(30) < 0.4) davit(w, c, k);
+  // A flood on a mast for whoever mends all this at night, switched on by dusk like the street.
+  if (r(31) < (leads(c) ? 0.9 : 0.3)) {
+    const high = 2.9 + 0.7 * r(32);
+    w.push().translate(x * (r(33) < 0.5 ? -0.85 : 0.85), 0, z * 0.8).rotate('y', Math.PI).anchor('block', 0, 0, 0, 0.16);
+    w.surface(Mat.galvanised, 0x7d8183, { wear: 0.8 }).box(-0.16, 0, -0.16, 0.16, 0.03, 0.16, 'b').cylinder(0, 0.03, 0, high + 0.12, 0.045, 0.035, 8, 'top');
+    flood(w, 0, high, 0, 900, r(34) < 0.45 ? COOL : 0xffd9a8, 0.4, 0.6);
+    w.pop();
+  }
   w.stream('core');
 }
 

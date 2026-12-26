@@ -7,8 +7,8 @@
 const FLOOR = 0.2;
 /** Highest likeness that passes. `twins` is the share of pieces with a near double. */
 export const LIMITS = { storeys: 0.4, bays: 0.4, beside: 0.45, others: 0.4, twins: 0.1 };
-/** Square metres that have to agree in two of many façades before it counts in full: small pieces are alike by chance. */
-const FAIR = 80;
+/** Square metres that have to agree in two façades before it counts in full: small pieces are alike by chance. Next door it is about all that the narrowest house shows. */
+const FAIR = { others: 80, beside: 45 };
 /** Storey height, metres. */
 export const STOREY = 3.4;
 
@@ -141,6 +141,62 @@ export function each(a, b, fair = 0) {
   return { score: top.score, dx: Math.round(top.dx * k), dy: Math.round(top.dy * k) };
 }
 
+const strip = (s, width, height, at) => {
+  const data = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data[y * width + x] = at(x, y);
+  return { ...s, width, height, data };
+};
+const mirrored = (s) => strip(s, s.width, s.height, (x, y) => s.data[y * s.width + s.width - 1 - x]);
+
+/** Likeness of two prepared houses next to each other, either way round. */
+const beside = (a, b) => Math.max(...[b, mirrored(b)].map((q) => each(a, q, FAIR.beside).score));
+
+/** A strip `up` rows from its foot, over and over from left to right. */
+const level = (o, x, up) => o.data[Math.max(0, o.height - up) * o.width + (x % o.width)];
+/** Metres above the street between which another shop is seen, or no more than its sign. */
+const SHOP = [0, STOREY];
+const SIGN = [2.3, STOREY];
+/** `s` with its walls half as bright, and that part of `o` in place of its own. */
+const altered = (s, o, [from, to]) => {
+  const wall = Float32Array.from(s.data).sort()[s.data.length >> 1] * 0.6;
+  return strip(s, s.width, s.height, (x, y) => {
+    const up = (s.height - y) / s.scale;
+    const v = s.data[y * s.width + x];
+    return up > from && up <= to ? level(o, x, s.height - y) : v > wall ? v / 2 : v;
+  });
+};
+
+/** Sorts of copies. `o` is another house, for what is not copied. The first four must be noticed, hardly ever with an exception. */
+const COPIES = {
+  'as it is': (s) => s,
+  'repainted, another sign': (s, o) => altered(s, o, SIGN),
+  mirrored,
+  'a storey higher': (s, o) => {
+    const more = Math.round(STOREY * s.scale);
+    return strip(s, s.width, s.height + more, (x, y) => (y < more ? o.data[y * o.width + (x % o.width)] : s.data[(y - more) * s.width + x]));
+  },
+  'repainted, another shop': (s, o) => altered(s, o, SHOP),
+  'half of it': (s, o) => strip(s, s.width, s.height, (x, y) => (x < s.width >> 1 ? s.data[y * s.width + x + (s.width >> 1)] : level(o, x, s.height - y))),
+};
+
+const houses = (strips) => strips.filter((s) => s.kind === 'street');
+/** For every sort of copy, how many of a district's houses would be noticed next to theirs, and whether that is enough. */
+export function noticed(strips) {
+  const all = houses(strips);
+  return Object.entries(COPIES).map(([sort, copy], i) => {
+    const seen = all.filter((s, k) => beside(prepare(s), prepare(copy(s, all[(k + 5) % all.length]))) > LIMITS.beside).length;
+    return { sort, all: all.length, seen, pass: i > 3 || seen >= all.length * 0.9 };
+  });
+}
+
+/** How many pairs of houses from two districts, which share nothing, would be taken for copies, and whether that is few enough. */
+export function mistaken(a, b) {
+  const [p, q] = [a, b].map((strips) => houses(strips).map((s) => prepare(s)));
+  const all = p.length * q.length;
+  const taken = p.flatMap((v) => q.filter((w) => beside(v, w) > LIMITS.beside)).length;
+  return { all, taken, pass: taken <= all / 72 };
+}
+
 /**
  * Pieces a storey tall and a room wide that turn up again elsewhere: the share of them with a near double, and the two that are
  * most alike. This is what somebody spots who looks for five seconds.
@@ -188,7 +244,7 @@ export function judge(strips, leeway = 1) {
   for (let i = 0; i < p.length; i++)
     for (let j = i + 1; j < p.length; j++) {
       const next = j === i + 1 && street(i) && street(j);
-      const { score } = each(p[i], p[j], next ? 0 : FAIR);
+      const score = next ? beside(p[i], p[j]) : each(p[i], p[j], FAIR.others).score;
       const key = next ? 'beside' : 'others';
       for (const k of [i, j]) top[k][key] = Math.max(top[k][key], score);
     }

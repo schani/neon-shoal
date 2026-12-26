@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
 
 /** What a face is, for the shader in `facade.ts`. */
-export const Skin = { plain: 0, flats: 1, offices: 2, glass: 3, piers: 4, shed: 5, boxes: 6, road: 7, sign: 8, lamp: 9, ground: 10 } as const;
+export const Skin = { plain: 0, flats: 1, offices: 2, glass: 3, piers: 4, shed: 5, boxes: 6, road: 7, sign: 8, lamp: 9, ground: 10, hull: 11, cabin: 12 } as const;
 export type Skin = (typeof Skin)[keyof typeof Skin];
 
 export interface Paint {
@@ -10,7 +10,7 @@ export interface Paint {
   tint: number;
   /** 0..1: what is lit, how it is laid out. A lamp's strength. */
   seed?: number;
-  /** A lamp's pace of blinking; 0 burns steadily. On a wall with windows: how much smaller than usual they are. On a sign: which name. */
+  /** A lamp's pace of blinking; 0 burns steadily. On a wall with windows: how much smaller than usual they are. On a sign: which name, on a hull the one after it. On a cabin: 1 for a wheelhouse. On plain steel and containers: 1 when afloat. */
   beat?: number;
   /** 0..1: how much floodlight falls here at night. */
   flood?: number;
@@ -23,8 +23,15 @@ export const REACH = 1000;
 export const TEXELS = 1024;
 /** Metres that stand for a full byte of it. */
 export const TALLEST = 255;
+/** Texels a side of the map of lamplight, and the height that stands for a full byte of its last channel. */
+export const POOLS = 512;
+export const HIGHEST = 128;
 /** Slices of the circle, each drawn or left out as one. */
 const SECTORS = 18;
+
+/** Where a hull is measured: along it, and up its side. */
+const SHIP = { frames: [-0.5, -0.46, -0.38, -0.24, 0, 0.16, 0.26, 0.33, 0.38, 0.42, 0.45, 0.475, 0.49, 0.5], strakes: [0, 0.3, 0.62, 1] };
+const BOAT = { frames: [-0.5, -0.36, 0.1, 0.28, 0.42, 0.5], strakes: [0, 1] };
 
 /** Corners, faces and looks of one slice, four corners a face. */
 class Slice {
@@ -70,6 +77,8 @@ export const random = (seed: number): Random => {
 export class Kit {
   /** Height of whatever stands there, one byte a texel. */
   readonly heights = new Uint8Array(TEXELS * TEXELS);
+  /** Light that lamps throw on what is below them, and how high they hang. */
+  readonly pools = new Uint8Array(POOLS * POOLS * 4);
   private readonly slices = Array.from({ length: SECTORS }, () => new Slice());
   private x = 0;
   private z = 0;
@@ -157,28 +166,46 @@ export class Kit {
     });
   }
 
-  /** Ship's hull with its bow towards +a, afloat round (a, b), red below its load line. */
-  hull(a: number, b: number, length: number, beam: number, deck: number, paint: Paint, over: Paint): void {
-    const outline = (sheer: number): [number, number][] => [[-0.5, -0.36 * sheer], [-0.44, -0.5], [0.3, -0.5], [0.42, -0.34 * sheer], [0.5 * (0.96 + 0.04 * sheer), 0], [0.42, 0.34 * sheer], [0.3, 0.5], [-0.44, 0.5], [-0.5, 0.36 * sheer]];
-    const [low, high] = [outline(0.75), outline(1)];
-    let run = 0;
-    const put = ([p, q]: [number, number], y: number): Point => [a + p * length, y, b + q * beam];
-    low.forEach((p, i) => {
-      const j = (i + 1) % low.length;
-      const step = Math.hypot((low[j]![0] - p[0]) * length, (low[j]![1] - p[1]) * beam);
-      const line = deck * 0.2;
-      const swell = ([a0, b0]: [number, number], [a1, b1]: [number, number], y: number): Point => {
-        const t = (y + 1) / (deck + 1);
-        return put([a0 + (a1 - a0) * t, b0 + (b1 - b0) * t], y);
-      };
-      const top = (k: number): Point => put(high[k]!, deck + (k === 4 ? 2.4 : 0));
-      const [l0, l1, m0, m1] = [put(p, -1), put(low[j]!, -1), swell(p, high[i]!, line), swell(low[j]!, high[j]!, line)];
-      this.quad([l1, l0, m0, m1], [run + step, -1, run, -1, run, line, run + step, line], length * 2, deck, { ...paint, tint: 0x6a2018 });
-      this.quad([m1, m0, top(i), top(j)], [run + step, line, run, line, run, deck, run + step, deck], length * 2, deck, paint);
-      run += step;
-      this.quad([[a, deck, b], put(high[j]!, deck), put(high[i]!, deck), [a, deck, b]], [9, 9, 2, 2, 2, 2, 9, 9], length, beam, over);
-    });
+  /** Ship's hull with its bow towards +a, afloat round (a, b). `full`: 0 a fast ship with flare over a sharp bow, 1 a blunt one. Returns the height of its deck at a place along it, -0.5..0.5. */
+  hull(a: number, b: number, length: number, beam: number, deck: number, paint: Paint, over: Paint, full = 0.5): (t: number) => number {
+    const shoulder = 0.24 + full * 0.14;
+    const sheer = (t: number): number => deck + deck * 0.16 * Math.max(0, (t - 0.12) / 0.38) ** 2 + deck * 0.05 * Math.max(0, (-0.3 - t) / 0.2) ** 2;
+    /** Half the width at `t` along the ship and `v` up its side. */
+    const half = (t: number, v: number): number => {
+      const start = shoulder - (1 - v) * (0.13 - full * 0.05);
+      const bow = 1 - Math.max(0, (t - start) / (0.5 - start)) ** (1.7 + v * 0.9 + full * 0.7);
+      const stern = 1 - (0.42 - v * 0.26) * Math.max(0, (-0.3 - t) / 0.2) ** 2;
+      return (beam / 2) * bow * stern;
+    };
+    const point = (t: number, v: number, side: number): Point => [a + t * length * (0.95 + 0.05 * v), -1 + (sheer(t) + 1) * v, b + side * half(t, v)];
+    const facing = (t: number, v: number, side: number): Point => {
+      const e = 0.006;
+      const [p, q, r, s] = [point(Math.min(0.499, t + e), v, side), point(t - e, v, side), point(Math.min(t, 0.496), Math.min(1, v + 0.1), side), point(Math.min(t, 0.496), Math.max(0, v - 0.1), side)];
+      const [u, w] = [p.map((x, i) => x - q[i]!), r.map((x, i) => x - s[i]!)] as [number[], number[]];
+      return [side * (u[1]! * w[2]! - u[2]! * w[1]!), side * (u[2]! * w[0]! - u[0]! * w[2]!), side * (u[0]! * w[1]! - u[1]! * w[0]!)] as const;
+    };
+    const steel: Paint = { ...paint, skin: Skin.hull };
+    const { frames, strakes } = length < 30 ? BOAT : SHIP;
+    for (let i = 1; i < frames.length; i++) {
+      const [t0, t1] = [frames[i - 1]!, frames[i]!];
+      for (const side of [-1, 1]) {
+        // Left to right as seen from outside.
+        const [l, r] = side > 0 ? [t0, t1] : [t1, t0];
+        for (let j = 1; j < strakes.length; j++) {
+          const [v0, v1] = [strakes[j - 1]!, strakes[j]!];
+          const corners = [[l, v0], [r, v0], [r, v1], [l, v1]] as const;
+          const p = corners.map(([t, v]) => point(t, v, side)) as [Point, Point, Point, Point];
+          this.quad(p, corners.flatMap(([t], k) => [(t + 0.5) * length * side, p[k]![1]]), length, deck, steel, corners.map(([t, v]) => facing(t, v, side)));
+        }
+      }
+      this.quad([point(t0, 1, 1), point(t1, 1, 1), point(t1, 1, -1), point(t0, 1, -1)], [t0 * length, beam, t1 * length, beam, t1 * length, 0, t0 * length, 0], length, beam, over);
+    }
+    for (let j = 1; j < strakes.length; j++) {
+      const p = [point(-0.5, strakes[j - 1]!, -1), point(-0.5, strakes[j - 1]!, 1), point(-0.5, strakes[j]!, 1), point(-0.5, strakes[j]!, -1)] as const;
+      this.quad(p, p.flatMap(([, y, q]) => [length / 2 + q - b, y]), length, deck, { ...steel, beat: 0 });
+    }
     this.raise(a, b, length * 0.86, beam, deck);
+    return sheer;
   }
 
   /** Upright panel facing the bay. */
@@ -186,14 +213,17 @@ export class Kit {
     this.wall([a + w / 2, y, b], [a - w / 2, y, b], h, paint);
   }
 
-  /** Something that glows. Its normals lead from its middle to its corners, so the shader can keep it as large as a pixel. */
-  lamp(a: number, b: number, y: number, size: number, paint: Paint): void {
-    const s = size / 2;
-    const corner = (i: number): Point => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
-    for (const face of [[1, 0, 2, 3], [0, 4, 6, 2], [4, 5, 7, 6], [5, 1, 3, 7], [6, 7, 3, 2], [0, 1, 5, 4]] as const) {
-      const c = face.map(corner) as [Point, Point, Point, Point];
-      this.quad(c.map(([p, q, r]) => [a + p * s, y + q * s, b + r * s] as const) as never, [0, 0, 1, 0, 1, 1, 0, 1], size, size, paint, c);
+  /** Something round that glows. All corners lie in its middle; the shader spreads them, at least as wide as a pixel. `pool`: metres round it that it lights. */
+  lamp(a: number, b: number, y: number, size: number, paint: Paint, pool = paint.beat ? 0 : Math.min(y, 34) * 0.75 + 4): void {
+    const rim = (i: number): Point => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4), 0];
+    const { cos, sin } = this;
+    // Directions on the screen, which no frame may turn.
+    const flat = (i: number): Point => [rim(i)[0] * cos, rim(i)[1], rim(i)[0] * sin];
+    for (const i of [0, 3, 6]) {
+      const corners = i < 6 ? [i, i + 1, i + 2, i + 3] : [0, 3, 6, 7];
+      this.quad([[a, y, b], [a, y, b], [a, y, b], [a, y, b]], corners.flatMap((k) => [rim(k)[0], rim(k)[1]]), size, size, paint, corners.map(flat));
     }
+    if (pool) this.pour(a, b, y, pool, paint.tint, paint.seed ?? 0.5);
   }
 
   /** Any flat piece. Corners run anticlockwise as seen, `place` holds their metres on it. */
@@ -234,6 +264,29 @@ export class Kit {
     }
   }
 
+  /** Metres to the nearest ship or quay, `side` texels a side over the same ground as the heights. */
+  shores(side: number): Float32Array {
+    const { heights } = this;
+    const step = TEXELS / side;
+    const texel = (REACH * 2) / side;
+    const far = new Float32Array(side * side).fill(REACH);
+    for (let j = 0; j < TEXELS; j++) for (let i = 0; i < TEXELS; i++) if (heights[j * TEXELS + i]) far[Math.floor(j / step) * side + Math.floor(i / step)] = 0;
+    const from = (at: number, i: number, j: number, metres: number): void => {
+      if (i >= 0 && j >= 0 && i < side && j < side) far[at] = Math.min(far[at]!, far[j * side + i]! + metres * texel);
+    };
+    // Two sweeps that hand distances on to their neighbours.
+    for (const s of [1, -1])
+      for (let n = 0; n < side * side; n++) {
+        const at = s > 0 ? n : side * side - 1 - n;
+        const [i, j] = [at % side, Math.floor(at / side)];
+        from(at, i - s, j, 1);
+        from(at, i, j - s, 1);
+        from(at, i - s, j - s, Math.SQRT2);
+        from(at, i + s, j - s, Math.SQRT2);
+      }
+    return far;
+  }
+
   /** One mesh a slice. */
   geometries(): BufferGeometry[] {
     return this.slices.map(({ count, position, normal, face, look, tint }) => {
@@ -254,8 +307,25 @@ export class Kit {
     this.quad([p, q, [q[0], q[1] + h, q[2]], [p[0], p[1] + h, p[2]]], [0, 0, w, 0, w, h, 0, h], w, h, paint);
   }
 
+  /** Add a lamp's pool to the map of light. */
+  private pour(a: number, b: number, y: number, radius: number, tint: number, strength: number): void {
+    const { pools } = this;
+    const [x, z] = this.world(a, b).map((v) => ((v + REACH) / (REACH * 2)) * POOLS - 0.5) as [number, number];
+    const wide = radius * (POOLS / (REACH * 2));
+    const force = (strength * 0.5) / (1 + (y / 45) ** 4);
+    for (let j = Math.max(0, Math.ceil(z - wide * 2)); j <= Math.min(POOLS - 1, z + wide * 2); j++)
+      for (let i = Math.max(0, Math.ceil(x - wide * 2)); i <= Math.min(POOLS - 1, x + wide * 2); i++) {
+        const light = force / (1 + ((i - x) ** 2 + (j - z) ** 2) / wide ** 2) ** 2;
+        const at = (j * POOLS + i) * 4;
+        const old = pools[at]! + pools[at + 1]! + pools[at + 2]!;
+        for (const c of [0, 1, 2]) pools[at + c] = Math.min(255, pools[at + c]! + light * ((tint >> (16 - c * 8)) & 255));
+        const fresh = pools[at]! + pools[at + 1]! + pools[at + 2]! - old;
+        pools[at + 3] = (pools[at + 3]! * old + (Math.min(y, HIGHEST) / HIGHEST) * 255 * fresh) / Math.max(1, old + fresh);
+      }
+  }
+
   /** Note a footprint on the map of heights. */
-  private raise(a: number, b: number, w: number, d: number, top: number): void {
+  raise(a: number, b: number, w: number, d: number, top: number): void {
     if (Math.min(w, d) < 3) return;
     const scale = TEXELS / (REACH * 2);
     const { cos, sin, heights } = this;
