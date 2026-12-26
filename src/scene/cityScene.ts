@@ -16,7 +16,8 @@ import {
   type Town,
 } from '../model';
 import { Architecture, MANY } from './architecture/architecture';
-import { landingStage, leadOf } from './architecture/parts/common';
+import { landingStage } from './architecture/parts/common';
+import { billing } from './formations/billboard';
 import { FormationView } from './formations/formationView';
 import { Ghost, type GhostState, Pings } from './ghost';
 import { Life } from './life/life';
@@ -32,8 +33,10 @@ import { Voxelizer } from './voxelize';
 
 type CameraMode = 'orbit' | 'walk' | 'free';
 
-/** Seconds from floor to floor when a house strikes its lights. */
+/** Seconds from floor to floor when houses strike their lights and from metre to metre, and how far from the first the last one stands. */
 const BEAT = 0.16;
+const SPREAD = 0.05;
+const STRUCK = 11;
 
 /** Lens settings of the photo camera. */
 interface LensSettings {
@@ -175,10 +178,12 @@ export class CityScene {
       if (edits.length <= MANY) this.architecture.invalidateCells(moved);
       this.reservedKey = key;
     }
+    const bills = billing(this.town, this.formations);
+    this.architecture.heed([...bills.values()].flat());
     this.engine.env.homely = homely(this.town.roomCount());
     const later = edits.length <= MANY || this.flourish || !this.warm;
     const changed = this.architecture.flush(later ? 0 : undefined);
-    this.formationView.rebuild(this.formations);
+    this.formationView.rebuild(this.formations, bills);
     if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
     this.ghost.refresh();
@@ -239,15 +244,15 @@ export class CityScene {
     if (edits.length <= MANY) this.site.work(edits, delay);
   }
 
-  /** The lights of a house go out and strike again, floor by floor. */
+  /** The lights of a house and its neighbours go out and strike again, floor by floor and from the middle outwards. */
   strike(cell: number): void {
     const { town } = this;
-    const lead = leadOf(town.grid, cell);
-    for (let c = 0; c < town.grid.cellCount; c++) {
-      if (leadOf(town.grid, c) !== lead || town.get(c, 1) !== town.get(cell, 1)) continue;
-      for (let level = 1; level <= town.top(c); level++) if (town.has(c, level)) this.engine.raise(c * LEVELS + level, levelBase(level), 0, (level - 1) * BEAT);
+    const { centers, cellCount } = town.grid;
+    for (let c = 0; c < cellCount; c++) {
+      const far = Math.hypot(centers[c * 2]! - centers[cell * 2]!, centers[c * 2 + 1]! - centers[cell * 2 + 1]!);
+      if (far < STRUCK) for (let level = 1; level <= town.top(c); level++) if (town.has(c, level)) this.engine.raise(c * LEVELS + level, levelBase(level), 0, (level - 1) * BEAT + far * SPREAD);
     }
-    this.sound.strike(town.top(cell), BEAT);
+    this.sound.strike(town.top(cell) + 2, BEAT);
   }
 
   /** All of the town can be seen, in its own light. */

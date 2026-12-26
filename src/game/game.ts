@@ -545,15 +545,13 @@ export class Game implements GameApi {
     this.builder.room = packRoom(this.view.style, this.view.hue);
   }
 
-  /** The highest house near the middle of the picture strikes its signs. */
+  /** The house nearest to the middle of the picture strikes its signs, and its neighbours with it. */
   private strike(): void {
     const { centers, cellCount } = this.town.grid;
-    let [best, most] = [-1, -Infinity];
+    let [best, least] = [-1, 0.7];
     for (let c = 0; c < cellCount; c++) {
-      const top = this.town.top(c);
-      const p = top > 0 ? this.scene.project(centers[c * 2]!, levelTop(top) / 2, centers[c * 2 + 1]!) : null;
-      if (!p || Math.abs(p.x) > 0.9 || Math.abs(p.y) > 0.9) continue;
-      if (top - 4 * Math.abs(p.x) > most) [best, most] = [c, top - 4 * Math.abs(p.x)];
+      const p = this.town.top(c) > 0 ? this.scene.project(centers[c * 2]!, levelTop(1), centers[c * 2 + 1]!) : null;
+      if (p && Math.hypot(p.x, p.y) < least) [best, least] = [c, Math.hypot(p.x, p.y)];
     }
     if (best >= 0) this.scene.strike(best);
   }

@@ -27,7 +27,7 @@ it.each([
 
 it('leaves no wall of LEDs dark', () => {
   const crowd = Array.from({ length: 90 }, (_, i) => ({ site: i * 104, x: i, z: 0 }));
-  const films = new Uniques(FILMS, true);
+  const films = new Uniques(FILMS, 100, true);
   for (const s of crowd) films.ask(s.site / 4, 0, { ...s, suits: () => 0 });
   films.settle();
   const seen = crowd.map((s) => films.ask(s.site / 4, 0, { ...s, suits: () => 0 }));

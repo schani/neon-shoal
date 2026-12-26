@@ -9,8 +9,8 @@ interface Solid {
   r: number;
 }
 
-/** What somebody who stands does there; the last ones indoors. */
-export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, sill: 8, hall: 9, chat: 10 } as const;
+/** What somebody who stands does there: `host` and `guest` are looked at (see tableau.ts), the last ones are indoors. */
+export const Pose = { wait: 0, phone: 1, talk: 2, queue: 3, watch: 4, lean: 5, eat: 6, work: 7, host: 8, guest: 9, sill: 10, hall: 11, chat: 12 } as const;
 export const indoors = (pose: number): boolean => pose >= Pose.sill;
 
 /** Places to walk to that people know. */

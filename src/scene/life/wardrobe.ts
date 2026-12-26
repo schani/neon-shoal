@@ -1,4 +1,4 @@
-import { cadenceOf, CAST, type Crowd, G, Hold, paceOf } from '../../engine';
+import { cadenceOf, CAST, type Crowd, G, Hold, paceOf, type Piece } from '../../engine';
 import { Rng } from '../../model';
 import { type Act, clipFor, strolling } from './acting';
 import { carriesBrolly, castFor, caught, type Colours, coloursOf, dress, exchanged, gearOf, homesOf, keysOf, lightened, type Look, misplaced, outfit } from './cast';
@@ -23,6 +23,8 @@ const HABITS = 48;
 const EACH = 96;
 /** What takes both arms. */
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
+/** What hides or shades a face. */
+const HIDES: ReadonlySet<Piece> = new Set<Piece>(['mask', 'cap', 'crate', 'guitar', 'phones']);
 /** Share of people who push a cart. */
 const CARTS = 0.012;
 /** Metres from whoever pushes a trolley to its middle. */
@@ -130,6 +132,20 @@ export class Wardrobe implements Tailor {
   toes(i: number): number {
     const { avatar, size } = this.people[i]!.look;
     return TOES[this.crowd.avatars[avatar]!.sex] * size;
+  }
+
+  plays(i: number, part: 'host' | 'guest', dresses: boolean): boolean {
+    const p = this.people[i]!;
+    const { look, stroll, rainy } = p;
+    const { role } = this.crowd.avatars[look.avatar]!;
+    const { wears, rain, burden, stoop } = look;
+    if (role === 'veiled' || role === 'hooded' || stoop > 0.2 || LADEN.has(stroll.right) || wears.some((w) => HIDES.has(w)) || (rainy && (rain.includes('raincoat') || rain.includes('cover')))) return false;
+    if (part === 'host' && (burden.hanging || (rainy && !carriesBrolly(look)))) return false;
+    if (dresses && rainy) {
+      p.look = { ...look, rain: part === 'host' ? ['umbrella', 'clearCanopy'] : [] };
+      this.clothe(i, p);
+    }
+    return true;
   }
 
   couple(a: number, b: number, right: boolean): boolean {

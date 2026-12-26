@@ -14,6 +14,7 @@ import {
   type Pool,
   portions,
   type PropRef,
+  SCREEN_PROGRAMMES,
   SPARE_PARTS,
   SUNK,
   type Vent,
@@ -21,6 +22,7 @@ import {
 import { DECK_Y, type Formation, type FormationKind, LEVELS, type Town } from '../../model';
 import { type Disc, discs, trace } from '../architecture/floor';
 import type { Anchor } from './anchors';
+import type { Hung } from './billboard';
 import { BUILDERS } from './builders';
 import { createLive, KoiPond, type Live } from './live';
 import { type Sight, sightOf } from './sight';
@@ -120,7 +122,7 @@ export class FormationView {
   }
 
   /** Bring the set-pieces in line with what was found. Only what changed is touched, and follows over the next frames unless a city was loaded. */
-  rebuild(formations: readonly Formation[]): void {
+  rebuild(formations: readonly Formation[], bills: ReadonlyMap<string, readonly Hung[]>): void {
     const sharing = new Map<number, Formation[]>();
     for (const f of formations)
       for (const c of f.cells) {
@@ -137,7 +139,8 @@ export class FormationView {
 
     for (const f of formations) {
       const old = this.pieces.get(f.id);
-      const key = this.keyOf(f, sharing);
+      const adverts = bills.get(f.id) ?? [];
+      const key = this.keyOf(f, sharing, adverts);
       const holds = (p?: { key: number; sight: Sight }) => p?.key === key && !p.sight.changed();
       if (holds(this.drafts.get(f.id))) continue;
       this.drafts.delete(f.id);
@@ -145,10 +148,10 @@ export class FormationView {
       const parent = old ?? gone.find((p) => p.formation.kind === f.kind && p.formation.cells.some((c) => f.cells.includes(c)));
       const sight = sightOf(this.town);
       if (!quiet) {
-        this.drafts.set(f.id, { formation: f, key, sight, parent, steps: this.draw(f, sight.town, sharing, this.board) });
+        this.drafts.set(f.id, { formation: f, key, sight, parent, steps: this.draw(f, sight.town, sharing, adverts, this.board) });
         continue;
       }
-      const steps = this.draw(f, sight.town, sharing, this.writer);
+      const steps = this.draw(f, sight.town, sharing, adverts, this.writer);
       let step = steps.next();
       while (!step.done) step = steps.next();
       this.stand(this.build(f, key, sight, step.value, parent, quiet), touched);
@@ -295,18 +298,19 @@ export class FormationView {
     if (p.lawn) this.engine.scene.add(p.lawn.mesh);
   }
 
-  /** Hash of the other formations a set-piece looks at: those it shares cells with and, for crowns, all of their kind. */
-  private keyOf(f: Formation, sharing: ReadonlyMap<number, readonly Formation[]>): number {
+  /** Hash of its adverts and of the other formations a set-piece looks at: those it shares cells with and, for crowns, all of their kind. */
+  private keyOf(f: Formation, sharing: ReadonlyMap<number, readonly Formation[]>, adverts: readonly Hung[]): number {
     let a = 0x811c9dc5;
     for (const c of f.cells) for (const o of sharing.get(c)!) a = Math.imul(a ^ o.kind.length ^ (o.kind.charCodeAt(1) << 5), 0x01000193);
     if (f.kind === 'crown') for (const list of sharing.values()) for (const o of list) if (o.kind === f.kind) a = Math.imul(a ^ o.cells[0]! ^ (o.level << 16), 0x01000193);
+    for (const { what } of adverts) a = Math.imul(a ^ SCREEN_PROGRAMMES.indexOf(what), 0x01000193);
     return a >>> 0;
   }
 
-  private *draw(f: Formation, town: Town, sharing: ReadonlyMap<number, readonly Formation[]>, w: MeshWriter): Generator<void, Drawn> {
+  private *draw(f: Formation, town: Town, sharing: ReadonlyMap<number, readonly Formation[]>, adverts: readonly Hung[], w: MeshWriter): Generator<void, Drawn> {
     // Whatever an abandoned draft left.
     w.finish();
-    const stage = new Stage(town, w, f, sharing);
+    const stage = new Stage(town, w, f, sharing, adverts);
     stage.beat(0, f.x, f.y, f.z);
     w.stream('core').frame(0, 0, 0);
     const steps = BUILDERS[f.kind](stage);
