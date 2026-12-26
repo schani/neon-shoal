@@ -17,6 +17,10 @@ import { damp, dist, type World } from './world';
 /** On their way, on their way to a place, at it, on their way out through a door, and at the end of a street with no way on. */
 const State = { gone: 0, walk: 1, seek: 2, stand: 3, leave: 4, pause: 5 } as const;
 
+/** Steps of whoever walks slowly: how soon they are as short as they get, how much shorter that is, and see Walkers.short. */
+const SHORTER = 1.6;
+const SHORT = 0.38;
+const HALFWAY = 0.42;
 /** Nobody comes closer than this. */
 export const BODY = 0.64;
 /** Hands meet when a couple is no further than this from walking side by side, and reach out from twice as far. */
@@ -142,8 +146,9 @@ export interface Tailor {
 
 /** The crowd in the streets: how many are out, who is where, where they go and stand, and with whom. How they get there is up to Ways and Strides. */
 export class Throng implements Troupe {
-  /** Comfortable speed. Filled by the tailor. */
+  /** Comfortable speed, and step cycles per metre. Filled by the tailor. */
   readonly pace: Float32Array;
+  readonly cadence: Float32Array;
   /** Metres to the middle of what they push before them, or 0. Filled by the tailor. */
   readonly load: Float32Array;
   /** What everybody looks like: walkers, then the cast. */
@@ -243,12 +248,12 @@ export class Throng implements Troupe {
     this.staging = new Staging(this, sight, this.rng, lamp);
     this.pace = this.strides.pace.subarray(0, n);
     this.lead = this.strides.lead;
-    [this.load, this.lane, this.timer, this.steady, this.ground, this.feltX, this.feltZ] = [floats(), floats(), floats(), floats(), floats(), floats(), floats()];
+    [this.cadence, this.load, this.lane, this.timer, this.steady, this.ground, this.feltX, this.feltZ] = [floats(), floats(), floats(), floats(), floats(), floats(), floats(), floats()];
     [this.cell, this.into, this.came, this.then, this.post] = [rows(), rows(), rows(), rows(), rows()];
     [this.state, this.goal, this.coupled, this.guides, this.fine, this.homes, this.owed] = [bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes()];
     this.aside = new Uint8Array(this.others);
     this.alike = new Lookalikes(n + others);
-    walkers.ground = (i, x, z) => this.world!.ground.surface(x, walkers.y[i]!, z);
+    walkers.ground = (i, x, z) => DECK_Y + this.world!.rise(this.street!.nodes[this.cell[i]!]!, x, z);
   }
 
   /** How far it is from the last tick to the next one. */
@@ -462,7 +467,7 @@ export class Throng implements Troupe {
     strides.put(i, x, z, rng.range(-3.14, 3.14));
     [w.x[i], w.y[i], w.z[i], w.yaw[i]] = [x, DECK_Y, z, strides.yaw[i]!];
     w.step[i] = rng.next();
-    for (const a of [w.speed, w.vx, w.vz, w.glance, w.nod, w.talk, w.seen, w.clasp, this.timer, this.guides, this.coupled, this.owed, this.aside, this.steady]) a[i] = 0;
+    for (const a of [w.speed, w.vx, w.vz, w.glance, w.nod, w.talk, w.seen, w.still, w.short, w.clasp, this.timer, this.guides, this.coupled, this.owed, this.aside, this.steady]) a[i] = 0;
     this.feltX[i] = Infinity;
     this.came[i] = this.then[i] = this.post[i] = -1;
     // Left, mostly, as in any harbour city that drives there.
@@ -534,6 +539,7 @@ export class Throng implements Troupe {
     this.claim(i, p);
     if (this.post[i]! < 0) return false;
     this.arrive(i);
+    w.still[i] = 1;
     w.yaw[i] = yaw;
     return true;
   }
@@ -789,6 +795,12 @@ export class Throng implements Troupe {
     const going = mode === Step.turn ? Going.turn : v < 0.05 ? Going.stand : w.left[i]! >= 0 ? (strides.sidles[i] && mode === Step.reach ? Going.aside : Going.stop) : Going.walk;
     steady[i] = steady[i]! + dt;
     if (going !== w.going[i] && (steady[i]! > STEADY || cut)) [w.going[i], steady[i]] = [going, 0];
+    // Slow walkers take shorter steps, but not as few as if they were long.
+    const slow = Math.max(0, Math.min(1, (1 - v / this.pace[i]!) * SHORTER));
+    const settles = damp(dt, 6);
+    w.step[i] = (w.step[i]! + (v * this.cadence[i]! * dt) / (1 - slow * SHORT)) % 1;
+    w.short[i] = w.short[i]! + (slow * HALFWAY - w.short[i]!) * settles;
+    w.still[i] = w.still[i]! + ((v < 0.22 ? 1 : 0) - w.still[i]!) * settles;
     // Kerbs and camber, where one can tell.
     if (away < 60) {
       if (dist(spot.x - this.feltX[i]!, spot.z - this.feltZ[i]!) > Math.min(PACE, away * STEP)) [this.ground[i], this.feltX[i], this.feltZ[i]] = [w.ground(i, spot.x, spot.z), spot.x, spot.z];

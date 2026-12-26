@@ -55,7 +55,8 @@ export class Roamer implements Body {
 
   /** Sets out for a place. False if there is no way. */
   head(x: number, z: number, near?: number): boolean {
-    const way = this.footing.way(this.x, this.z, x, z, this.girth, near);
+    // With room for nose and tail where it bends.
+    const way = this.footing.way(this.x, this.z, x, z, this.girth * 1.4, near);
     this.way = way ?? [];
     this.waited = 0;
     return !!way?.length;
@@ -98,10 +99,14 @@ export class Roamer implements Body {
     this.pace += (want - this.pace) * damp(dt, want > this.pace ? 3 : 7);
     if (this.pace < 0.02 && !want) this.pace = 0;
     if (this.pace) {
-      // Never into what stands there, whatever the bend.
+      // Neither body nor forepaws go where nothing can stand, whatever the bend.
       const step = Math.max(0.05, this.pace * dt);
-      const [x, z] = [p.x + Math.sin(p.yaw) * step, p.z + Math.cos(p.yaw) * step];
-      if (!footing.passable(x, z, girth * 0.8) && footing.passable(p.x, p.z, girth * 0.8)) this.pace = 0;
+      const free = (o: number): boolean => footing.passable(p.x + Math.sin(p.yaw) * o, p.z + Math.cos(p.yaw) * o, girth * 0.8);
+      const front = this.rig.homes[0]![1] * this.size;
+      if (!free(front + step) || (free(0) && !free(step))) {
+        this.pace = 0;
+        if (Math.abs(off) < 0.4 && (this.waited += dt * 2) > WAITS) this.halt();
+      }
     }
     stride.speed = this.pace;
     const most = 1.6 + this.pace * 1.2;

@@ -14,7 +14,6 @@ export interface Body {
 const [STEP, TOP, BOTTOM, EVEN] = [0.18, 0.24, -0.14, 0.03];
 /** Metres a paw keeps from an edge, and how high one is. */
 const [EDGE, SILL] = [0.07, 0.016];
-const STAY = [0, 0] as const;
 /** Squares of the net a way is looked for in: metres of each, and how many along a side. */
 const [GRAIN, SIDE] = [0.2, 112];
 /** Squares looked at before it is given up. */
@@ -41,18 +40,16 @@ export class Footing implements Surface {
     return this.world.ground.surface(x, y, z);
   }
 
-  beside(x: number, z: number): readonly [number, number] {
-    const even = (u: number, v: number): boolean => {
-      const [low, high] = this.world.ground.span(x + u, z + v, EDGE);
-      return high - low < SILL;
-    };
-    if (even(0, 0)) return STAY;
-    for (const r of [0.06, 0.11])
-      for (let k = 0; k < 8; k++) {
-        const [u, v] = [Math.sin(k * 0.785) * r, Math.cos(k * 0.785) * r];
-        if (even(u, v)) return [u, v];
+  foothold(x: number, z: number): readonly [number, number] | null {
+    let [best, least]: [readonly [number, number] | null, number] = [null, Infinity];
+    for (const r of [0, 0.06, 0.11, 0.18])
+      for (let k = 0; k < (r ? 8 : 1); k++) {
+        const at = [x + Math.sin(k * 0.785) * r, z + Math.cos(k * 0.785) * r] as const;
+        const [low, high] = this.world.ground.span(...at, EDGE);
+        if (high - low < SILL) return at;
+        if (high - low < least) [best, least] = [at, high - low];
       }
-    return STAY;
+    return best;
   }
 
   /** Whether something so wide can walk here, as far as things go that never move. */

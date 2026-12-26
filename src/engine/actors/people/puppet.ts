@@ -133,6 +133,5 @@ export class Puppet {
       this.stoop, this.breadth, this.hunch, reach(left),
     ])
       m[k++] = v;
-    m.fill(0, k, (i + 1) * CHANNELS * 4);
   }
 }

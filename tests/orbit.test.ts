@@ -2,6 +2,7 @@ import { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { framing } from '../src/game/framing';
 import { createGrid, demoTown, levelTop, Town } from '../src/model';
+import { FreeRig } from '../src/scene/rig/freeRig';
 import { OrbitRig } from '../src/scene/rig/orbitRig';
 
 const grid = createGrid();
@@ -123,6 +124,20 @@ describe('orbit camera', () => {
     run(rig, 2);
     expect(rig.pitch).toBeCloseTo(high);
   });
+});
+
+it('the photo camera begins with the picture that stood, and shows what is close once it has flown there', () => {
+  const orbit = arrive(load('metropolis'));
+  orbit.distance = 140;
+  orbit.snap();
+  expect(orbit.pose.near).toBeGreaterThan(3);
+  const free = new FreeRig();
+  free.start(orbit.pose);
+  free.update(1 / 60, 0, 0, 0, false);
+  expect(free.pose.near).toBeCloseTo(orbit.pose.near, 2);
+  const from = free.pose.position.clone();
+  while (free.pose.position.distanceTo(from) < 25) free.update(1 / 60, 0, 0, 1, false);
+  expect(free.pose.near).toBeCloseTo(0.1, 5);
 });
 
 /** Roofs and decks in the picture whose middle the pointer can touch. */

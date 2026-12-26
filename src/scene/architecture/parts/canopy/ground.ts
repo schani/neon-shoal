@@ -21,7 +21,7 @@ export function deck(w: MeshWriter, c: DeckCtx): void {
     w.frame(x, DECK_Y, z, gz / l, -gx / l);
     const s = c.rnd(70 + i);
     const free = () => p.floor.put(area(-PIT, -PIT, PIT, PIT), { x, z, dx: gz / l, dz: -gx / l });
-    if (l > 3.1 && !c.covered && c.headroom > 6 && s < 0.72 && free()) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
+    if (l > 3.1 && !c.covered && c.headroom > 6 && s < 0.12 + 0.6 * c.lived && free()) treePit(w, c, s, Math.min(8.5, c.headroom * 0.75));
     else {
       fern(w, 0, 0, 0, s, 1.3);
       fern(w, 0.6, 0, 0.3, s + 0.2, 0.9);

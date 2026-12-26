@@ -5,6 +5,8 @@ import { attr, h, icon, ja, roving } from '../core/dom';
 interface Tab {
   id: string;
   label: string;
+  /** Filled when it is first looked at. */
+  late?: true;
   fill(page: HTMLElement, badge: HTMLElement): void;
 }
 
@@ -33,17 +35,22 @@ export function drawer(ui: Ui, spec: Spec): void {
         pick(t.id);
       } }, t.label, badge);
       bar.append(tab);
-      return { t, tab, page, badge };
+      return { t, tab, page, badge, empty: true };
     });
+    const fill = (p: (typeof pages)[number]) => {
+      if (p.empty) p.t.fill(p.page, p.badge);
+      p.empty = false;
+    };
     const pick = (id: string) => {
       for (const p of pages) {
         const on = p.t.id === id;
         attr(p.tab, 'aria-selected', String(on));
         attr(p.tab, 'aria-checked', String(on));
         p.page.hidden = !on;
+        if (on) fill(p);
       }
     };
-    for (const p of pages) p.t.fill(p.page, p.badge);
+    for (const p of pages) if (!p.t.late) fill(p);
     el.append(bar, ...pages.map((p) => p.page));
     pick(spec.tabs[0]!.id);
     roving(bar);

@@ -27,8 +27,11 @@ type Use = 'rocks' | 'steps' | 'ladder' | 'mooring' | 'tyres' | 'piles' | 'outfa
 /** What one side of the quay is used for. The deck above keeps its railing clear of it. */
 export function quayUse(c: RoomCtx, k: number): Use {
   if (c.homely < 1 && stretchAt(c.cx, c.cz, 24, 8) < 0.14) return 'rocks';
-  return useOf(c.cell, k, c.homely === 1);
+  const use = useOf(c.cell, k, c.homely === 1);
+  return c.lived || hash(c.cell, k, 11, 34) < QUIET ? use : 'plain';
 }
+/** Share of what a quay is used for among houses that is left where nobody lives. */
+const QUIET = 0.4;
 
 const USES = ['steps', 'ladder', 'mooring', 'tyres', 'piles', 'outfall', 'pipe'] as const;
 /** A hamlet lives off the water. */
@@ -94,7 +97,7 @@ export function standardQuay(w: MeshWriter, c: WallCtx, custom: Partial<QuayLook
     w.run('pipe_flange', [[at, h - 0.6, face], [at, h - 0.6, face + 0.25], [at, SEA - 0.8, face + 0.25]], { tint: 0x9a9a94, wear: 0.9, seed: c.frnd(k, 13) });
     w.decal('rust', at - 0.25, SEA, at + 0.25, h - 0.7, face);
   }
-  if (use !== 'rocks' && c.frnd(k, 9) < 0.14) {
+  if (use !== 'rocks' && c.frnd(k, 9) < 0.04 + 0.1 * c.lived) {
     const x = l * (c.frnd(k, 10) < 0.5 ? 0.12 : 0.88);
     const z = depth(x);
     const color = c.frnd(k, 14) < 0.5 ? SODIUM : TUNGSTEN;

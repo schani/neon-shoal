@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../src/game';
-import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, packRoom, Town } from '../src/model';
+import { computeFields, createGrid, encodeTown, type Formation, findFormations, LEVELS, levelTop, packRoom, Town, WORLD_RADIUS } from '../src/model';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -36,6 +36,7 @@ afterAll(() => void vi.unstubAllGlobals());
 
 const { Game } = await import('../src/game/game');
 const { Store } = await import('../src/game/store');
+const { habitable } = await import('../src/scene');
 
 const grid = createGrid();
 const middle = grid.cellAt(0, 0);
@@ -83,7 +84,7 @@ const stubScene = (town: Town, settleAfter: number) => {
     get settled() {
       return left <= 0;
     },
-    life: { setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
+    life: { atHome: [] as { id: string }[], setActors: (cast: { id: string; cell: number; level: number }[]) => void scene.casts.push(cast), setTier: nothing, expect: nothing, berthed: () => false, holdSeat: nothing, nearestActor: () => null },
     sound: { cue: nothing, setTier: nothing },
     update: () => void left--,
     stage: (cell: number) => [cell],
@@ -92,7 +93,10 @@ const stubScene = (town: Town, settleAfter: number) => {
     stalls: () => [],
     nearest: () => null,
     capture: async (): Promise<Blob | null> => null,
-    ...Object.fromEntries(['setVolumes', 'setQuality', 'setHour', 'setWeather', 'setRestless', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
+    /** Windows and door of a room. */
+    home: (_cell: number, _level: number): { windows: { x: number; y: number; z: number; dx: number; dz: number }[]; door: null } | null => null,
+    seen: null as { x: number; y: number; z: number } | null,
+    ...Object.fromEntries(['look', 'nearRim', 'setVolumes', 'setQuality', 'setHour', 'setWeather', 'ping', 'shake', 'nudge', 'hitStop', 'trace', 'suggest', 'setGhost', 'denyGhost', 'setPhotoLens', 'startAudio', 'go', 'setLens', 'weigh'].map((k) => [k, nothing])),
   };
   town.onChange((edits) => {
     scene.formations = findFormations(town);
@@ -435,7 +439,11 @@ describe('coming back', () => {
     first.run(20);
     expect(first.scene.casts.at(-1)!.map((a) => a.id)).toContain('ottoline');
     first.leave();
+    const homes = first.scene.casts.at(-1)!.map((a) => a.cell * LEVELS + a.level);
+    expect([...first.town.homes]).toEqual(homes);
     const second = open(first.disk);
+    // Known before the houses are drawn, which must stay homes.
+    second.town.onChange(() => expect([...second.town.homes]).toEqual(homes));
     second.game.begin();
     second.run(1);
     expect(second.scene.casts.at(-1)).toEqual(first.scene.casts.at(-1));
@@ -514,6 +522,18 @@ it('does not speak of roofs while there is only sea', () => {
   expect(game.view.lesson).toBe('street');
 });
 
+it('lets nobody move into a machine', () => {
+  const { town, scene, run } = playing();
+  const works = [middle, ...[0, 1, 2, 3].map((k) => grid.neighbors[middle * 4 + k]!)];
+  town.apply(works.flatMap((cell, i) => Array.from({ length: 4 + (i % 3) }, (_, level) => ({ cell, level, to: packRoom(3, 0) }))));
+  const machines = town.rooms.reduce((n, room, i) => n + Number(room > 0 && i % LEVELS > 0 && !habitable(town, Math.floor(i / LEVELS), i % LEVELS)), 0);
+  expect(machines).toBeGreaterThan(0);
+  run(40);
+  const cast = scene.casts.at(-1)!;
+  expect(cast.length).toBeGreaterThan(1);
+  expect(cast.filter((a) => !habitable(town, a.cell, a.level))).toEqual([]);
+});
+
 it('teaches nobody to put a house on a platform where a city stands', () => {
   const { game, run } = playing();
   game.importCode(code([middle, 1]));
@@ -582,6 +602,66 @@ it('draws nothing over the town while the interface is hidden or a room is new',
   game.toggleUi();
   mouse('pointermove', 30);
   expect(drawn(0.2)).toBe(false);
+});
+
+it('builds where the ghost stands, and says before the click why nothing can be built', () => {
+  const { town, scene, canvas, run, game } = playing();
+  let ghost: { cell: number; level: number } | null = null;
+  Object.assign(scene, { setGhost: (g: typeof ghost) => (ghost = g) });
+  tower(town, middle, 2);
+  run(3);
+  const { centers } = grid;
+  const at = (type: string, x: number) => fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300, target: canvas, preventDefault: () => {} });
+  let x = 400;
+  const point = (ox: number, oz: number) => {
+    scene.ray = () => ({ ox, oy: 200, oz, dx: 0, dy: -1, dz: 0 });
+    at('pointermove', (x += 40));
+    run(0.1);
+  };
+  for (const cell of [middle, beside, grid.neighbors[beside * 4 + 1]!]) {
+    point(centers[cell * 2]!, centers[cell * 2 + 1]!);
+    const { cell: c, level } = ghost!;
+    expect(c).toBe(cell);
+    expect(town.has(c, level)).toBe(false);
+    at('pointerdown', x);
+    at('pointerup', x);
+    expect(town.has(c, level)).toBe(true);
+  }
+  // At rest the frame stays, as a reminder.
+  run(6);
+  expect(ghost).toMatchObject({ faint: true });
+  point(WORLD_RADIUS + 5, 0);
+  expect(ghost).toBeNull();
+  expect(game.view.hint).toMatchObject({ refused: true, text: 'The sea ends here' });
+  expect(canvas.style.cursor).toBe('not-allowed');
+  at('pointerdown', x);
+  at('pointerup', x);
+  expect(game.report()).toMatch(/^NS1\S+\n[^]+clicks that built nothing: 1\nbuild rim: no cell at \S+ 0 0, eye /);
+  tower(town, middle, LEVELS - 1);
+  run(3);
+  point(centers[middle * 2]!, centers[middle * 2 + 1]!);
+  expect(game.view.hint).toMatchObject({ refused: true, text: 'That is as high as it goes' });
+  const built = [...town.rooms];
+  game.importCode(game.report());
+  expect([...town.rooms]).toEqual(built);
+});
+
+it('builds on the roof under a tank that hides the sea behind it', () => {
+  const { town, scene, canvas, run } = playing();
+  tower(town, middle, 2);
+  run(3);
+  const ox = grid.centers[middle * 2]! - 100;
+  const oz = grid.centers[middle * 2 + 1]!;
+  const y = levelTop(2) + 3;
+  const [dx, dy] = [100 / Math.hypot(100, 60), -60 / Math.hypot(100, 60)];
+  scene.ray = () => ({ ox, oy: y + 60, oz, dx, dy, dz: 0 });
+  scene.seen = { x: ox + 100, y, z: oz };
+  const at = (type: string, x: number) => fire(type, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300, target: canvas, preventDefault: () => {} });
+  at('pointermove', 500);
+  run(0.1);
+  at('pointerdown', 500);
+  at('pointerup', 500);
+  expect(town.has(middle, 3)).toBe(true);
 });
 
 it('drops a photo that is ready after its mode has ended', async () => {

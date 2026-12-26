@@ -54,15 +54,15 @@ export function holdsOf(rig: Rig, lithe: number): Record<Pose, Hold> {
 export interface Surface {
   /** At a point near a height. */
   height(x: number, y: number, z: number): number;
-  /** How far beside a point a paw had better come down. */
-  beside(x: number, z: number): readonly [number, number];
+  /** Where a paw had better come down for a point, or null if there is no ground near it. */
+  foothold(x: number, z: number): readonly [number, number] | null;
 }
 
 interface Paw {
   /** Where it left the ground, where it comes down as far as one sees, and where it ought to. */
   from: [number, number, number];
   to: [number, number, number];
-  goal: [number, number];
+  goal: readonly [number, number];
   /** Of the way between, 1 on the ground. */
   t: number;
   /** Seconds in the air. */
@@ -106,8 +106,8 @@ export class Stride {
     for (let i = 0; i < 4; i++) {
       const paw = this.paws[i]!;
       const [hx, hz] = this.home(i, x, z, yaw);
-      const [u, v] = this.surface.beside(hx, hz);
-      paw.to = [hx + u, this.surface.height(hx + u, y, hz + v), hz + v];
+      const [px, pz] = this.surface.foothold(hx, hz) ?? [hx, hz];
+      paw.to = [px, this.surface.height(px, y, pz), pz];
       paw.t = 1;
     }
     p.fore = (this.paws[0]!.to[1] + this.paws[1]!.to[1]) / 2;
@@ -193,7 +193,7 @@ export class Stride {
         this.lift(paw, period * (1 - duty) * mix(0.55, 1, this.swayed));
       } else {
         const off = this.off(i);
-        if (off > most) [worst, most] = [i, off];
+        if (off > most && this.surface.foothold(...this.home(i, p.x, p.z, p.yaw))) [worst, most] = [i, off];
       }
     }
     if (worst >= 0 && !inAir) this.lift(paws[worst]!, 0.2 + 0.28 * p.size * high);
@@ -208,8 +208,7 @@ export class Stride {
         const ahead = left + (going ? (period * duty) / 2 : 0);
         const yaw = p.yaw + w * ahead * 0.5;
         const [x, z] = this.home(i, p.x + sin(yaw) * v * ahead, p.z + cos(yaw) * v * ahead, p.yaw + w * ahead);
-        const [aside, on] = this.surface.beside(x, z);
-        paw.goal = [x + aside, z + on];
+        paw.goal = this.surface.foothold(x, z) ?? [paw.from[0], paw.from[2]];
       }
       const nearer = paw.t < 0.15 || left < dt ? 1 : min(1, (4 * dt) / left);
       const [x, z] = [mix(paw.to[0], paw.goal[0], nearer), mix(paw.to[2], paw.goal[1], nearer)];

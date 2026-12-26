@@ -131,6 +131,15 @@
   text-wrap: pretty;
 }
 
+.word .go {
+  justify-self: start;
+  margin-top: 0.125rem;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .word .word-art svg {
   display: block;
   width: 4rem;

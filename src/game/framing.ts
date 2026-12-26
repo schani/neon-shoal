@@ -159,19 +159,43 @@ function front(town: Town): number {
 
 /** The lowest view of a room that no other building stands in, with as little turning as possible; over the roofs at one walled in on all sides. */
 export function glimpse(town: Town, cell: number, level: number, yaw: number, reach: number): { yaw: number; pitch: number; clear: boolean } {
-  const { grid } = town;
-  const [x, z, y] = [grid.centers[cell * 2]!, grid.centers[cell * 2 + 1]!, Math.max(2, levelTop(level) - 1.5)];
-  const free = (heading: number, pitch: number): boolean => {
-    for (let t = 1; t < reach; t += 1.5) {
-      const h = y + Math.sin(pitch) * t;
-      const c = grid.cellAt(x + Math.sin(heading) * Math.cos(pitch) * t, z + Math.cos(heading) * Math.cos(pitch) * t);
-      if (c < 0 || c === cell) continue;
-      if (h < levelTop(town.top(c))) for (let l = town.top(c); l >= 0; l--) if (levelTop(l) > h && levelBase(l) <= h && town.has(c, l)) return false;
-    }
-    // Where the camera would have to rise out of the way of a house, it sees something else.
-    const [far, high] = [Math.cos(pitch) * reach, y + Math.sin(pitch) * reach];
-    return lowest(town, x + Math.sin(heading) * far, z + Math.cos(heading) * far) <= high + 1;
-  };
-  for (const pitch of PITCHES) for (const turn of TURNS) if (free(yaw + turn, pitch)) return { yaw: yaw + turn, pitch, clear: true };
+  const { centers } = town.grid;
+  const at = { x: centers[cell * 2]!, y: Math.max(2, levelTop(level) - 1.5), z: centers[cell * 2 + 1]! };
+  for (const pitch of PITCHES) for (const turn of TURNS) if (free(town, cell, at, yaw + turn, pitch, reach)) return { yaw: yaw + turn, pitch, clear: true };
   return { yaw, pitch: 0.65, clear: false };
+}
+
+/** Nothing stands between a point of a room and an eye `reach` metres away. */
+function free(town: Town, cell: number, { x, y, z }: Spot, heading: number, pitch: number, reach: number): boolean {
+  const { grid } = town;
+  for (let t = 1; t < reach; t += 1.5) {
+    const h = y + Math.sin(pitch) * t;
+    const c = grid.cellAt(x + Math.sin(heading) * Math.cos(pitch) * t, z + Math.cos(heading) * Math.cos(pitch) * t);
+    if (c < 0 || c === cell) continue;
+    if (h < levelTop(town.top(c))) for (let l = town.top(c); l >= 0; l--) if (levelTop(l) > h && levelBase(l) <= h && town.has(c, l)) return false;
+  }
+  // Where the camera would have to rise out of the way of a house, it sees something else.
+  const [far, high] = [Math.cos(pitch) * reach, y + Math.sin(pitch) * reach];
+  return lowest(town, x + Math.sin(heading) * far, z + Math.cos(heading) * far) <= high + 1;
+}
+
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Slopes and turns away from straight ahead at which a window is looked at, the best first. */
+const SLOPES = [0.16, 0.3, 0.45];
+const ASKEW = [0.25, -0.25, 0.6, -0.6, 0.95, -0.95];
+
+/** In front of a window of a room, the best one that nothing hides from `reach` metres away. Null when all are hidden. */
+export function facing<W extends Spot & { dx: number; dz: number }>(town: Town, cell: number, windows: readonly W[], reach: number): { window: W; yaw: number; pitch: number } | null {
+  for (const pitch of SLOPES)
+    for (const window of windows) {
+      const ahead = Math.atan2(window.dx, window.dz);
+      const turn = ASKEW.find((by) => free(town, cell, window, ahead + by, pitch, reach));
+      if (turn !== undefined) return { window, yaw: ahead + turn, pitch };
+    }
+  return null;
 }

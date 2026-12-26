@@ -46,7 +46,8 @@ export function encodeTown(rooms: Uint8Array): string {
 
 /** Null when the text is not a valid city code. */
 export function decodeTown(text: string, cellCount: number): Uint8Array | null {
-  const body = text.trim();
+  // Remarks may follow the code.
+  const body = text.trim().split(/\s/, 1)[0]!;
   if (!body.startsWith(PREFIX)) return null;
   const bytes: number[] = [];
   for (let i = PREFIX.length; i < body.length; i += 4) {

@@ -1,4 +1,4 @@
-import { CELL, levelTop, LEVELS, pick, placement, type Ray, type Town } from '../model';
+import { CELL, type Hit, levelTop, LEVELS, placement, type Ray, touch, type Town, WORLD_RADIUS } from '../model';
 import type { Tool } from './api';
 
 export interface Target {
@@ -31,12 +31,24 @@ interface Stroke {
 }
 
 const REACH = 700;
+/** Metres past the last cells where a click still means to build. */
+const VERGE = 30;
+
+/** Where the ray meets the sea, no further than just past the last cells. */
+function offing({ ox, oy, oz, dx, dy, dz }: Ray): Point | null {
+  const [x, z] = [ox - (dx * oy) / dy, oz - (dz * oy) / dy];
+  return dy < 0 && Math.hypot(x, z) < WORLD_RADIUS + VERGE ? { x, y: 0, z } : null;
+}
 
 /** Turns pointer rays into edits. One stroke is one undo step. */
 export class Builder {
   tool: Tool = 'build';
   room = 1;
   private stroke: Stroke | null = null;
+  /** The room or the cell of sea that the last ray met. */
+  hit: Hit | null = null;
+  /** Where it met something that stands, or the sea. */
+  touched: Point | null = null;
 
   /** Where the first house should go: in the middle of the first platform. */
   plot = -1;
@@ -58,8 +70,9 @@ export class Builder {
 
   /** What a primary click along this ray would do. */
   aim(ray: Ray, tool: Tool = this.tool): Target | Refusal {
-    const hit = pick(this.town, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz);
-    if (!hit) return 'none';
+    const hit = (this.hit = touch(this.town, ray));
+    this.touched = hit ?? offing(ray);
+    if (!hit) return this.touched ? 'rim' : 'none';
     if (tool !== 'build') {
       if (hit.level < 0) return 'none';
       return { cell: hit.cell, level: hit.level, mode: tool === 'erase' ? 'remove' : 'paint' };
@@ -71,8 +84,8 @@ export class Builder {
 
   /** Acts at once and starts a stroke. Returns why not when nothing happened. */
   press(ray: Ray): Refusal | null {
-    const hit = pick(this.town, ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz);
     const at = this.aim(ray);
+    const { hit } = this;
     if (typeof at === 'string' || !hit) return typeof at === 'string' ? at : 'none';
     const side = typeof hit.face === 'number' || hit.face === 'bottom';
     this.stroke = {
