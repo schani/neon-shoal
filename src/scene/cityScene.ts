@@ -17,6 +17,7 @@ import {
 } from '../model';
 import { Architecture, MANY } from './architecture/architecture';
 import { landingStage } from './architecture/parts/common';
+import { billing } from './formations/billboard';
 import { FormationView } from './formations/formationView';
 import { Ghost, type GhostState, Pings } from './ghost';
 import { Life } from './life/life';
@@ -172,10 +173,12 @@ export class CityScene {
       if (edits.length <= MANY) this.architecture.invalidateCells(moved);
       this.reservedKey = key;
     }
+    const bills = billing(this.town, this.formations);
+    this.architecture.heed([...bills.values()].flat());
     this.engine.env.homely = homely(this.town.roomCount());
     const later = edits.length <= MANY || this.flourish || !this.warm;
     const changed = this.architecture.flush(later ? 0 : undefined);
-    this.formationView.rebuild(this.formations);
+    this.formationView.rebuild(this.formations, bills);
     if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
     this.ghost.refresh();
