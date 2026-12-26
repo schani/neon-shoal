@@ -130,7 +130,7 @@ export function throwLight(v: Vehicle, lamps: readonly { lamp: Lamp; count: numb
     const screen = lamp.kind === 'screen';
     const k = (screen ? SCREEN : t.candela * count) * power;
     lights.push({
-      kind: screen ? 'rect' : t.angle ? 'spot' : 'point', x: x + dir[0] * 0.12, y: y + dir[1] * 0.12, z: z + dir[2] * 0.12, dir, along: place(v.matrix, screen ? [0, 0, 1] : [1, 0, 0], 0), r: r * k, g: g * k, b: b * k, range: t.range, angle: t.angle ?? Math.PI, core: t.core ?? 1,
+      kind: screen ? 'rect' : t.angle ? 'spot' : 'point', x: x + dir[0] * 0.12, y: y + dir[1] * 0.12, z: z + dir[2] * 0.12, dir, along: place(v.matrix, screen ? [0, 0, 1] : [1, 0, 0], 0), r: r * k, g: g * k, b: b * k, range: t.range, angle: lamp.angle ?? t.angle ?? Math.PI, core: lamp.core ?? t.core ?? 1,
       w: screen ? lamp.wide! : lamp.r * 2, h: lamp.r * 2, mode: 0, shadow: 0, part: 0,
     });
     if (!t.bounce) continue;
