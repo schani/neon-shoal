@@ -910,8 +910,10 @@ export class People implements Streets {
         p.z += (oz + ox * 0.4) * k;
       }
       const [ax, az] = this.world.ground.aside(p.x, p.y, p.z);
-      p.x += ax * damp(dt, 5);
-      p.z += az * damp(dt, 5);
+      // Whoever comes straight at it goes round on the right.
+      const on = ax * Math.sin(p.yaw) + az * Math.cos(p.yaw) < -0.3 * Math.hypot(ax, az) ? 1 : 0;
+      p.x += (ax + az * on) * damp(dt, 5);
+      p.z += (az - ax * on) * damp(dt, 5);
     }
 
     // Jetties lie a little off deck height.
