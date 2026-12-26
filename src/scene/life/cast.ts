@@ -101,26 +101,32 @@ const PARTS: Readonly<Record<Exclude<Part, 'walker'>, Readonly<Record<string, nu
   guard: { ...COMMON, guard: 1e6 },
 };
 
-/** How often each body of a sex is met in a district. `coated`: among those who have something against the rain, or among the others; null for anybody. */
-const weightsOf = (avatars: readonly Avatar[], share: Readonly<Record<string, number>>, from: StyleId, sex: Avatar['sex'], rainy: boolean, coated: boolean | null): number[] =>
-  avatars.map((a) => {
+const drawn = new Map<string, number[]>();
+/** Up to which number each body of a sex is drawn in a district. `coated`: among those who have something against the rain, or among the others; null for anybody. */
+function weightsOf(avatars: readonly Avatar[], part: Part, from: StyleId, sex: Avatar['sex'], rainy: boolean, coated: boolean | null): number[] {
+  const key = [avatars.length, part, from, sex, rainy, coated].join();
+  let up = drawn.get(key);
+  if (up) return up;
+  const share = part === 'walker' ? COMMON : PARTS[part];
+  let sum = 0;
+  up = avatars.map((a) => {
     const has = coatable(a) || THEIR_OWN.has(a.role);
     const out = !rainy || (coated === null ? !BARE.has(a.name) : has === coated && (coated || !BARE.has(a.name)));
-    return out && a.sex === sex && !GONE.has(a.name) ? (share[a.role] ?? 1) * (FASHIONS[from].who[a.role] ?? 1) * (DATED.has(a.name) ? SELDOM : 1) : 0;
+    return (sum += out && a.sex === sex && !GONE.has(a.name) ? (share[a.role] ?? 1) * (FASHIONS[from].who[a.role] ?? 1) * (DATED.has(a.name) ? SELDOM : 1) : 0);
   });
+  drawn.set(key, up);
+  return up;
+}
 
 /** `habit`: picks the hat, the sex, and who has a coat, so that whoever is taken for not looking like others is not taken for these; and the colour of the coat. `from`: the district whose fashion they follow. `body`: the name of the one body somebody has. */
 export function castFor(avatars: readonly Avatar[], part: Part, seed: number, rainy: boolean, habit: number, from: StyleId, body?: string): Look {
   const r = new Rng(Math.floor(seed * 1e9) + 11);
-  const share = part === 'walker' ? COMMON : PARTS[part];
   const free = part === 'walker' || part === 'resident';
   const fashion = FASHIONS[from];
   const theirs = (habit * 7) % 1 < 0.5 ? 'f' : 'm';
-  const weights = weightsOf(avatars, share, from, theirs, rainy, part === 'walker' ? (habit * 31) % 1 < COATED[theirs] : null);
-  let left = r.next() * weights.reduce((a, b) => a + b, 0);
-  const drawn = Math.max(0, weights.findIndex((w) => (left -= w) < 0));
-  const named = avatars.findIndex((a) => a.name === body);
-  const avatar = named < 0 ? drawn : named;
+  const weights = weightsOf(avatars, part, from, theirs, rainy, part === 'walker' ? (habit * 31) % 1 < COATED[theirs] : null);
+  const at = r.next() * weights.at(-1)!;
+  const avatar = Math.max(0, body ? avatars.findIndex((a) => a.name === body) : weights.findIndex((w) => at < w));
   const { name, role, hat, sex, skirt, hem, bald, cards, hood } = avatars[avatar]!;
   const [coats, bare] = [coatable(avatars[avatar]!), BARE.has(name)];
   const old = role === 'elder';
@@ -138,17 +144,17 @@ export function castFor(avatars: readonly Avatar[], part: Part, seed: number, ra
     if (courier) wears.push('crate', 'straps');
     else if (role === 'suit') {
       const bag = r.next();
-      if (bag < 0.3) wears.push(sex === 'f' ? 'purse' : 'box');
-      else if (bag < 0.4) wears.push('box');
-      else if (bag < 0.46 && !day) wears.push('sling');
-      else if (bag < 0.56 && !day) wears.push('slab', 'straps');
+      if (bag < 0.18) wears.push(sex === 'f' ? 'purse' : 'box');
+      else if (bag < 0.28) wears.push('box');
+      else if (bag < 0.34 && !day) wears.push('sling');
+      else if (bag < 0.44 && !day) wears.push('slab', 'straps');
     } else {
       // Few put a coat on over straps.
       const back = !straps || day || (rainy && coats && (bare || r.chance(0.85))) ? 1 : r.next();
       if (back < 0.18) wears.push(r.pick(role === 'teen' ? SCHOOL : PACKS), 'straps');
       else if (back < 0.23) wears.push('sling');
       else if (back < 0.245) wears.push('guitar', 'straps');
-      if (!wears.includes('guitar') && !wears.includes('rucksack') && r.chance(0.24)) wears.push(r.pick(sex === 'f' ? HERS : HIS));
+      if (!wears.includes('guitar') && !wears.includes('rucksack') && r.chance(0.18)) wears.push(r.pick(sex === 'f' ? HERS : HIS));
     }
     hanging = wears.some((w) => HANGING.has(w));
   }
@@ -192,7 +198,7 @@ const HIS: readonly Piece[] = ['bag', 'tote', 'sack', 'box', 'holdall', 'net'];
 const HERS: readonly Piece[] = ['bag', 'tote', 'sack', 'purse', 'purse', 'holdall', 'net'];
 const ANYBODYS: readonly Piece[] = ['bag', 'tote', 'sack', 'holdall', 'net'];
 const LIGHT: readonly Piece[] = ['pack', 'daypack', 'slab', 'slab'];
-const PACKS: readonly Piece[] = ['pack', 'daypack', 'gymsack', 'slab', 'slab', 'slab', 'rucksack', 'plans'];
+const PACKS: readonly Piece[] = ['pack', 'daypack', 'gymsack', 'slab', 'slab', 'rucksack', 'plans'];
 const SCHOOL: readonly Piece[] = ['daypack', 'pack', 'slab', 'slab'];
 
 const light = (c: RGB): number => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
@@ -212,10 +218,10 @@ type Extra = 'finish' | 'marks' | 'tips' | 'chrome';
 export type Colours = Record<Exclude<keyof typeof Paint, Extra | 'worn'>, Tone> & Partial<Record<Extra, Tone>>;
 
 /** Colour of a bag, or else of an umbrella, which is plain, has a band or two colours. `loud`: it is what stands out on them. */
-export function gearOf({ wears, rain, from }: Look, r: Rng, loud = r.chance(0.12)): Colours['gear'] {
+export function gearOf({ wears, rain, from }: Look, r: Rng, loud = r.chance(0.2)): Colours['gear'] {
   const has = (p: Piece): boolean => wears.includes(p);
   const { cloth, strong } = FASHIONS[from];
-  const of = has('net') ? FRUIT : loud ? strong : has('box') || has('purse') || (has('sling') && r.chance(0.35)) ? LEATHER : has('straps') || has('holdall') || has('guitar') ? cloth : rain.includes('canopy') ? BROLLY : has('mask') ? MASK : cloth;
+  const of = has('net') ? FRUIT : loud ? strong : r.chance(0.15) ? PALE : has('box') || has('purse') || (has('sling') && r.chance(0.35)) ? LEATHER : has('straps') || has('holdall') || has('guitar') ? cloth : rain.includes('canopy') ? BROLLY : has('mask') ? MASK : cloth;
   return { rgb: linear(r.pick(of)), w: r.chance(0.8) ? 0 : r.pick([1, 1, 2]) };
 }
 
@@ -244,7 +250,7 @@ export function coloursOf(avatar: Avatar, look: Look, seed: number, mark: number
     lower: trade && !suit ? { rgb: same(1), w: 1 } : dye(lifted(lower), avatar.tones[1]!),
     hair: { rgb: locks.map((v) => v / tress) as unknown as RGB, w: avatar.tress && (tinted || old || r.chance(0.7)) ? tress : 0 },
     coat: !sheer ? { rgb: linear(r.pick(look.coat)), w: 1 } : r.chance(0.6) ? { rgb: linear(0xaeb1b4), w: r.range(0.1, 0.16) } : { rgb: linear(r.pick(PLASTIC)), w: r.range(0.26, 0.42) },
-    gear: gearOf(look, r, stands >= 0.5 && stands < 1),
+    gear: gearOf(look, r, stands < 0.5 ? false : stands < 1 || r.chance(0.1)),
     accent: { rgb: linear(mark ?? r.pick(lights)), w: 0.015 },
     skin: { rgb: [tan, tan * r.range(0.96, 1.02), tan * r.range(0.93, 1.02)], w: look.length },
   };
@@ -280,7 +286,7 @@ export function keysOf(avatar: Avatar, look: Look, c: Colours, rainy: boolean): 
   const back = 1 + BACKS.findIndex((p) => on.includes(p));
   const head = 1 + HEADS.findIndex((p) => on.includes(p));
   const hatted = head === 1 || head === 2;
-  const garment = coated ? 2000 + Math.floor(look.length * 4) * 16 + top : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
+  const garment = coated ? 2000 + (Math.floor(look.length * 4) * 2 + (avatar.hood ? 1 : 0)) * 16 + top : avatar.role === 'suit' ? (avatar.sex === 'm' ? 50 : 54) + (top % 4) : 100 + look.avatar * 16 + (top % 4 < 2 ? top % 4 : top);
   // Something seldom seen, a uniform, a sweatshirt with its hood up, or a raincoat in a loud colour.
   const rare = 1 + RARE.findIndex((p) => on.includes(p));
   const garish = (rgb: RGB): boolean => Math.max(...rgb) > Math.max(0.1, 2.5 * Math.min(...rgb));

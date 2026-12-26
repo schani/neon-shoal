@@ -18,10 +18,12 @@ const PRIVACY = 22;
 const QUICK = 3;
 /** How fast umbrellas open and close, a second. */
 const CLICK = 2.5;
-/** Strangers there are in each district: by whether they wear a hat (see castFor), and of each of these. One in so many whom one meets is from another district. */
+/** Strangers there are in each district: by whether they wear a hat (see castFor), so many streets full of these, and of each. One in so many whom one meets is from another district. So many are remembered. */
 const HABITS = 48;
+const FULL = 5;
 const EACH = 48;
 const VISITS = 5;
+const KNOWN = 9000;
 /** What takes both arms. */
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** What hides or shades a face. */
@@ -65,7 +67,7 @@ export class Wardrobe implements Tailor {
   throng!: Throng;
   private readonly people: (Person | null)[] = [];
   /** Those who are out in dry weather and in rain, made when first met, and who was met last. */
-  private readonly strangers: [Stranger[], Stranger[]] = [[], []];
+  private readonly strangers = [new Map<number, Stranger>(), new Map<number, Stranger>()] as const;
   private guest!: Stranger;
   private turn = 0;
   /** Bodies the strangers were made of; once there are more, everybody out of sight below `stale` makes way for somebody new. */
@@ -82,8 +84,11 @@ export class Wardrobe implements Tailor {
 
   meet(i: number, who: number, quarter: number): number {
     const from = who % VISITS ? quarter : Math.floor(who / VISITS) % STYLE_COUNT;
-    const k = ((i % HABITS) * EACH + (who % EACH)) * STYLE_COUNT + from;
-    this.guest = this.strangers[raining() ? 1 : 0][k] ??= this.create(k);
+    const k = ((i % (HABITS * FULL)) * EACH + (who % EACH)) * STYLE_COUNT + from;
+    const strangers = this.strangers[raining() ? 1 : 0];
+    if (strangers.size > KNOWN) strangers.clear();
+    this.guest = strangers.get(k) ?? this.create(k);
+    strangers.set(k, this.guest);
     this.throng.alike.know(i, this.guest.keys);
     return 1 << from;
   }
@@ -186,7 +191,7 @@ export class Wardrobe implements Tailor {
     if (this.known !== this.crowd.known) {
       this.stale = this.known && w.high;
       this.known = this.crowd.known;
-      for (const s of this.strangers) s.length = 0;
+      for (const s of this.strangers) s.clear();
     }
     while (this.stale && this.clock() < until) if (this.throng.present(--this.stale) && w.seen[this.stale]! < 2) this.throng.replace(this.stale);
     for (let k = 0; k < PER_FRAME && w.rows && this.clock() < until; k++) {
@@ -220,7 +225,7 @@ export class Wardrobe implements Tailor {
   private create(k: number): Stranger {
     const { avatars } = this.crowd;
     const r = new Rng(k * 2654435 + 17);
-    const [seed, look] = [r.next(), castFor(avatars.slice(0, this.crowd.known), 'walker', r.next(), raining(), (Math.floor(k / EACH / STYLE_COUNT) + 0.5) / HABITS, (k % STYLE_COUNT) as StyleId)];
+    const [seed, look] = [r.next(), castFor(avatars.slice(0, this.crowd.known), 'walker', r.next(), raining(), ((Math.floor(k / EACH / STYLE_COUNT) % HABITS) + 0.5) / HABITS, (k % STYLE_COUNT) as StyleId)];
     const pushes = !look.wears.length && look.stoop < 0.5 && r.chance(CARTS * 3);
     const colours = coloursOf(avatars[look.avatar]!, look, seed, null);
     const stroll = pushes ? PUSHING : strolling(look, seed);
