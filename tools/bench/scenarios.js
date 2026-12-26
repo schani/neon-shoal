@@ -86,6 +86,10 @@
       game.setHour((4 + t * 48) % 24);
       game.setWeather(t < 0.5 ? 'clear' : 'storm');
     },
+    hours: (t) => {
+      if (!t) place(VIEWS.street);
+      game.setHour((4 + t * 24) % 24);
+    },
   };
 
   /** `moving`: without a cut, as the player moves. */
@@ -321,6 +325,20 @@
         }
       }
       return { apply: spread(apply), frame: spread(frames), bytes: spread(bytes), into: [...into].sort((a, b) => b[1] - a[1]).slice(0, 12), pipelines, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, at(v, 0.5)])) };
+    },
+    /** Every weather by day and night, houses that rise and a giant that comes and goes. Returns what was compiled since the first picture. */
+    async play(frames) {
+      for (const weather of ['clear', 'mist', 'drizzle', 'downpour', 'smog', 'storm']) {
+        game.setWeather(weather);
+        await this.path('hours', frames / 6);
+      }
+      await this.edits(60);
+      const { cells } = scene.formations.find((f) => f.kind === 'crown');
+      town.apply(cells.map((cell) => ({ cell, level: town.top(cell) + 1, to: town.get(cell, town.top(cell)) })));
+      await settle(300);
+      town.undo();
+      await settle(300);
+      return probe.late;
     },
     async heap(frames) {
       const used = () => performance.memory?.usedJSHeapSize ?? 0;

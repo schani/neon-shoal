@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type ExternalTexture, Frustum, InstancedBufferAttribute, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
+import { BufferAttribute, type ExternalTexture, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, type NodeMaterial, type PerspectiveCamera, type Scene, Sphere, StorageBufferAttribute } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { Emitter } from '../geometry/meshWriter';
@@ -64,7 +64,7 @@ interface Kind {
 
 /** Body and windows of a level, and who is drawn with them. */
 interface Drawn {
-  meshes: Mesh[];
+  meshes: Mesh<InstancedBufferGeometry>[];
   who: Uint32Array;
   slots: InstancedBufferAttribute;
 }
@@ -239,7 +239,10 @@ export class Fleet {
     for (const { levels } of this.kinds.values())
       for (const drawn of levels.flatMap((l) => [l.firm, l.fading, l.echo])) {
         const n = counts.get(drawn) ?? 0;
-        for (const mesh of drawn.meshes) Object.assign(mesh, { count: n, visible: n > 0 });
+        for (const mesh of drawn.meshes) {
+          mesh.geometry.instanceCount = n;
+          mesh.visible = n > 0;
+        }
         if (n) drawn.slots.needsUpdate = true;
       }
   }
@@ -260,13 +263,14 @@ export class Fleet {
     worker.terminate();
   }
 
-  private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh {
-    const g = new BufferGeometry();
+  private mesh(attributes: Record<string, BufferAttribute>, index: BufferAttribute, [first, count]: readonly [number, number], material: NodeMaterial, name: string): Mesh<InstancedBufferGeometry> {
+    // Not `mesh.count`: above one, three.js writes the shader anew for every mesh.
+    const g = Object.assign(new InstancedBufferGeometry(), { instanceCount: 0 });
     for (const [k, a] of Object.entries(attributes)) g.setAttribute(k, a);
     g.setIndex(index);
     g.setDrawRange(first, count);
     g.boundingSphere = new Sphere();
-    const out = Object.assign(new Mesh(g, material), { count: 0 });
+    const out = new Mesh(g, material);
     out.name = name;
     out.frustumCulled = out.matrixAutoUpdate = false;
     out.visible = false;
@@ -281,7 +285,8 @@ export class Fleet {
       who: new InstancedBufferAttribute(new Uint32Array(1), 1),
     };
     for (const m of [this.body, this.firm, this.glass]) {
-      const speck = Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { count: 1, castShadow: m === this.body, userData: { dynamic: true } });
+      const speck = Object.assign(this.mesh(attributes, new BufferAttribute(new Uint32Array([0, 1, 2]), 1), [0, 3], m, 'vehicle speck'), { castShadow: m === this.body, userData: { dynamic: true } });
+      speck.geometry.instanceCount = 1;
       if (m !== this.firm) speck.layers.enable(LAYER_REFLECT);
     }
   }

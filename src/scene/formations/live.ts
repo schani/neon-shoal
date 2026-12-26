@@ -58,12 +58,11 @@ class Performance implements Live {
   constructor(
     private readonly spec: LiveSpec & { kind: 'figure' },
     private readonly engine: Engine,
-    kit: HoloKit,
+    private readonly kit: HoloKit,
   ) {
     const figure = (this.figure = kit.figure(spec));
     figure.root.position.set(spec.x, spec.y, spec.z);
     figure.root.rotation.y = spec.yaw;
-    engine.scene.add(figure.root, figure.air);
     this.lamps = [0.3, 0.45].map((w) => ({ kind: 'point', x: spec.x, y: spec.y, z: spec.z, dir: [0, -1, 0], along: [1, 0, 0], r: 0, g: 0, b: 0, range: spec.height * 1.5, angle: 1, w: spec.height * w, h: 1, mode: 1, shadow: 0, part: 0 }));
     for (const l of this.lamps) engine.lights.floating.add(l);
   }
@@ -82,9 +81,7 @@ class Performance implements Live {
 
   dispose(): void {
     for (const l of this.lamps) this.engine.lights.floating.delete(l);
-    this.figure.root.removeFromParent();
-    this.figure.air.removeFromParent();
-    this.figure.dispose();
+    this.kit.retire(this.figure);
   }
 }
 
