@@ -105,6 +105,7 @@ function skinOf({ k, s, c }: Job, f?: Tall): readonly [MatId, number] {
   if (f?.what === 'recess') return [k.other, shade(k.otherColor, -0.12)];
   if (f) return f.r(122) < 0.42 ? [k.cladding, k.claddingColor] : f.r(122) < 0.7 ? [k.frame, k.frameColor] : [k.other, k.otherColor];
   if (later) return [k.cladding, k.claddingColor];
+  if (c.level === 1 && b.to > 1) return [k.foot, k.footColor];
   return s.zone.kind === 'middle' && s.zone.index % 2 === 0 && b.rnd(131) < 0.55 ? [k.other, k.otherColor] : [k.infill, k.infillColor];
 }
 

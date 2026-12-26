@@ -74,6 +74,6 @@ export const film: Family = {
     }
     if (c.level === to) w.box(x0 - 0.07, y1, 0, x1 + 0.07, y1 + 0.08, OUT + 0.2, 'k');
     if (!f.up) sweep(plane(w, k), p, [[h - 0.3, 0], [h - 0.3, 0.12], [h, 0.12], [h, 0]], { left: f.endL, right: f.endR });
-    face(w, x0, a0, x1, a1, OUT + 0.02, screenLight(programme), glow, 0.25, { shadow: 0.5 });
+    face(w, x0, a0, x1, a1, OUT + 0.02, screenLight(programme, x1 - x0), glow, 0.25, { shadow: 0.5 });
   },
 };
