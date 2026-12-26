@@ -1,7 +1,8 @@
 import { CATALOG, Mat, type MeshWriter, type PropName, screenSeed } from '../../../../engine';
-import type { StyleId } from '../../../../model';
+import { type Grid, hash, type StyleId } from '../../../../model';
 import { type Character, CHARACTERS, characterAt } from './character';
 import { LACQUERS } from './colors';
+import { buoys, container, crabPots, crane, hauled, hawsers, hut, landed, nets, tetrapods, timber } from './dockside';
 import { granite, guardPost, kiosk, sculpture, taxiStand } from './downtown';
 import { AQUA_TUBE, downlight, HALOGEN, nits, ROSE_TUBE, TUNGSTEN } from './lamps';
 import { at } from './frames';
@@ -764,7 +765,7 @@ const ashtray: Cluster = {
   },
 };
 
-const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic, ashtray, granite, sculpture, guardPost, taxiStand, kiosk } as const satisfies Record<string, Cluster>;
+const CLUSTERS = { machines, rubbish, delivery, kitchen, bikes, cabinets, pots, supper, drums, pallets, generator, shut, planterBench, shrubs, cart, terrace, bar, basin, trough, booth, shelter, notices, movedOut, repair, altar, decorators, collector, game, rack, trolley, barrels, greens, clothes, lockers, cableDrum, welder, wok, scooters, picnic, ashtray, granite, sculpture, guardPost, taxiStand, kiosk, crane, nets, landed, hut, hauled, container, buoys, tetrapods, crabPots, timber, hawsers } as const satisfies Record<string, Cluster>;
 type Kind = keyof typeof CLUSTERS;
 const NAMES = Object.keys(CLUSTERS) as Kind[];
 /** Groups further apart than this may be alike, metres. */
@@ -846,7 +847,37 @@ const PLACES: Pools = {
   },
 };
 
-/** What stands in the corner or along the quay that starts at each grid corner; like groups keep their distance. */
+/** What a dock is for where nobody lives: what can be seen from afar, and what lies between that. */
+const DOCKS: Record<StyleId, readonly [large: readonly Kind[], small: readonly Kind[]]> = {
+  0: [['crane', 'hut', 'nets', 'container', 'hauled'], ['landed', 'buoys', 'tetrapods', 'crabPots', 'hawsers']],
+  1: [['hut', 'nets', 'hauled', 'crane', 'timber'], ['crabPots', 'landed', 'hawsers']],
+  2: [['crane', 'container', 'buoys', 'timber'], ['tetrapods', 'hawsers', 'cableDrum', 'landed']],
+  3: [['crane', 'container', 'hut', 'timber'], ['drums', 'cableDrum', 'tetrapods', 'hawsers', 'pallets']],
+  4: [['hauled', 'nets', 'hut', 'timber'], ['crabPots', 'buoys', 'hawsers', 'landed']],
+  5: [['buoys', 'hut', 'hauled', 'crane', 'nets'], ['landed', 'crabPots', 'tetrapods']],
+};
+/** Share of the first. */
+const LARGE = 0.6;
+/** Metres between two cells with something to do for their dock, at least. */
+const DOCK = 11;
+const docks = new WeakMap<Grid, readonly number[]>();
+/** The cells that have. */
+function docksOn(grid: Grid): readonly number[] {
+  let at = docks.get(grid);
+  if (!at) {
+    const { centers, cellCount } = grid;
+    const far = (a: number, b: number): boolean => Math.hypot(centers[a * 2]! - centers[b * 2]!, centers[a * 2 + 1]! - centers[b * 2 + 1]!) > DOCK;
+    const cells = Array.from({ length: cellCount }, (_, c) => c).sort((a, b) => hash(a, 7, 832) - hash(b, 7, 832));
+    at = cells.reduce<number[]>((all, c) => (all.every((n) => far(n, c)) ? [...all, c] : all), []);
+    docks.set(grid, at);
+  }
+  return at;
+}
+
+/**
+ * What stands in the corner or along the quay that starts at each grid corner, and on the cells of a dock where nobody lives; like groups
+ * keep their distance.
+ */
 export const clustersOf = perDistrict((grid, style) => {
   const { verts } = grid;
   const pool = (pools: Pools) => {
@@ -857,5 +888,14 @@ export const clustersOf = perDistrict((grid, style) => {
   const corner = spread(verts, corners, 830, REACH);
   const place = spread(verts, (v) => places(v).filter((k) => k !== corner[v]), 831, REACH);
   const get = (kinds: Int16Array) => (v: number): Cluster | null => (kinds[v]! < 0 ? null : CLUSTERS[NAMES[kinds[v]!]!]);
-  return { corner: get(corner), place: get(place) };
+  const sites = docksOn(grid);
+  const pools = sites.map((c) => (hash(c, 7, 834) < LARGE ? DOCKS[style] : DOCKS[style].toReversed()));
+  const first = spread(sites.flatMap((c) => [grid.centers[c * 2]!, grid.centers[c * 2 + 1]!]), (i) => pools[i]![0]!.map((k) => NAMES.indexOf(k)), 833, 90);
+  /** What a dock is for, then what else it might be where there is no room for that. */
+  const sets = new Map(sites.map((c, i) => {
+    const [own, others] = pools[i]! as [readonly Kind[], readonly Kind[]];
+    const from = own.indexOf(NAMES[first[i]!]!);
+    return [c, [...own.slice(from), ...own.slice(0, from), ...others].map((k): Cluster => CLUSTERS[k])];
+  }));
+  return { corner: get(corner), place: get(place), dock: (cell: number): readonly Cluster[] => sets.get(cell) ?? [] };
 });

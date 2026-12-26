@@ -959,7 +959,7 @@ export class Game implements GameApi {
 
   private tellStory(dt: number): void {
     const { book, scene } = this;
-    const events = book.update(dt);
+    const events = book.update(dt, scene.pressing ? 0 : undefined);
     for (const e of events) {
       if (e.type === 'tier') {
         this.adoptTier();

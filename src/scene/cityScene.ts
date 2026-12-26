@@ -66,8 +66,9 @@ const RAMPS: Record<FieldKind, LensRamp> = {
 /** How well a room meets one condition: dark, warm, pale gold. */
 const WEIGHT: LensRamp = [0x12121a, 0x7a4526, 0xffe9b0];
 
-/** Milliseconds per frame for drawing rooms while a whole city is on its way. */
+/** Milliseconds per frame for drawing rooms while a whole city is on its way, and for those next to an edit. */
 const LOADING = 24;
+const PRESSING = 2;
 /** Frames after a change until everybody hears of it, and at most while set-pieces are still being drawn. */
 const SETTLE = 3;
 const PATIENCE = 12;
@@ -189,7 +190,7 @@ export class CityScene {
     this.engine.env.homely = homely(this.town.roomCount());
     this.engine.env.hamlet = hamlet(this.town.roomCount());
     const later = edits.length <= MANY || this.flourish || !this.warm;
-    const changed = this.architecture.flush(later ? 0 : undefined);
+    const changed = this.architecture.flush(later ? PRESSING : undefined);
     this.formationView.rebuild(this.formations, bills);
     if (changed) this.redrawn(changed);
     if (this.lensField) this.setLens(this.lensField);
@@ -267,6 +268,11 @@ export class CityScene {
   /** All of the town can be seen, in its own light. What is edited behind the loading screen is taken back again. */
   get settled(): boolean {
     return !this.architecture.behind && !this.arriving.length && (this.closed || !this.unsettled) && this.engine.lights.rush < 1;
+  }
+
+  /** Rooms next to an edit are still being drawn. */
+  get pressing(): boolean {
+    return this.architecture.pressing;
   }
 
   /** The loading screen opens. */
@@ -362,7 +368,7 @@ export class CityScene {
     let best: Place | null = null;
     let least = reach;
     for (const p of this.places[kind]) {
-      const d = Math.hypot(p.x - x, p.z - z);
+      const d = Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2);
       if (d < least && Math.abs(p.y - y) < 1.2 && (kind !== 'seat' || this.life.seatFree(p.x, p.z))) [least, best] = [d, p];
     }
     return best;
@@ -532,17 +538,12 @@ export class CityScene {
     this.engine.hidden = this.closed || this.fade === 1;
     // The frame that draws a new house has enough to do.
     if (this.edited) this.edited = false;
+    else if (this.pressing) this.catchUp(PRESSING);
     else if (this.unsettled && --this.unsettled === 0) {
       spare.run(() => this.resettle(), Infinity);
       if (this.news) this.unsettled = 2;
     } else if (this.unsettled === 1) spare.run(() => this.report(), Infinity);
-    else if (this.architecture.behind)
-      spare.run((ms) => {
-        const changed = this.architecture.flush(ms);
-        if (!changed) return;
-        this.redrawn(changed);
-        this.stagger(this.arriving.splice(0), true);
-      }, this.arriving.length || this.engine.hidden ? LOADING : 0);
+    else if (this.architecture.behind) this.catchUp(this.arriving.length || this.engine.hidden ? LOADING : 0);
     else if (this.architecture.searching) spare.run((ms) => this.architecture.search(Math.min(ms, SEARCH)) && this.life.overlook(this.architecture.outlooks));
     const { walk } = this;
     const visitor = this.cameraMode === 'walk' ? { x: walk.position.x, y: walk.position.y, z: walk.position.z, yaw: walk.yaw, sitting: walk.sitting } : null;
@@ -556,6 +557,16 @@ export class CityScene {
     this.site.update(world);
     this.sound.update(dt, life.flyers(), life.folk, life.stalls);
     this.engine.frame(world);
+  }
+
+  /** Draw what still shows how things were before the last edits, for at least `least` milliseconds. */
+  private catchUp(least: number): void {
+    this.engine.spare.run((ms) => {
+      const changed = this.architecture.flush(ms);
+      if (!changed) return;
+      this.redrawn(changed);
+      this.stagger(this.arriving.splice(0), true);
+    }, least);
   }
 
   /** A light stays on where people live. It stutters where they are restless. */

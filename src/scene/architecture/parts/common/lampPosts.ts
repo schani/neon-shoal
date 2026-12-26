@@ -390,6 +390,16 @@ export const LAMPS_IN: Record<StyleId, Record<Character, readonly number[]>> = {
   5: { living: of('halo', 'disc', 'globe', 'globes', 'lightColumn'), market: of('halo', 'globes', 'disc', 'globe'), service: of('disc', 'highway', 'lightColumn', 'bells'), wide: of('halo', 'twin', 'globes', 'boom', 'disc') },
 };
 
+/** Those of a dock where nobody lives. */
+export const DOCK_LAMPS: Record<StyleId, readonly number[]> = {
+  0: of('timber', 'highway', 'bells', 'boom'),
+  1: of('timber', 'lantern', 'bells', 'highway'),
+  2: of('column', 'boom', 'disc', 'highway'),
+  3: of('flood', 'highway', 'bells', 'boom'),
+  4: of('timber', 'disc', 'bells', 'globe'),
+  5: of('disc', 'globe', 'twin', 'highway'),
+};
+
 const BANDS = [0xb9a03a, 0xa8a59a, 0x8a3a30] as const;
 
 /** What the years have hung on a post, or left at its foot if `put` finds room for it. */

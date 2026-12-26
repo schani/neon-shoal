@@ -247,7 +247,7 @@ export class Life {
       lights.length = Life.LIGHTS;
     }
     engine.gi.setDynamicEmitters(lights);
-    const far = (l: Light) => Math.hypot(l.x - eye.x, l.y - eye.y, l.z - eye.z) - l.range;
+    const far = (l: Light) => Math.sqrt((l.x - eye.x) ** 2 + (l.y - eye.y) ** 2 + (l.z - eye.z) ** 2) - l.range;
     engine.lights.dynamic = beams.sort((a, b) => far(a) - far(b));
   }
 }

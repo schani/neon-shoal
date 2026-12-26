@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Matrix4, PerspectiveCamera } from 'three/webgpu';
+import { PerspectiveCamera } from 'three/webgpu';
 import { vi } from 'vitest';
 import type { Drawing, Engine, PropRef } from '../src/engine';
 import { Walkers } from '../src/engine/actors/people/walkers';
@@ -7,6 +7,7 @@ import { MeshWriter, STREAMS } from '../src/engine/geometry/meshWriter';
 import { matsOf } from '../src/engine/scene-gpu/cityGeometry';
 import { computeFields, createGrid, DECK_Y, demoTown, type Edit, findFormations, type Formation, LEVELS, packRoom, Town } from '../src/model';
 import type { Disc } from '../src/scene/architecture/floor';
+import { Fleet } from './fleet';
 
 const read = (name: string) => JSON.parse(readFileSync(`public/assets/people/${name}`, 'utf8'));
 /** Takes every call and answers with itself. */
@@ -52,24 +53,6 @@ export const quarter = (): Uint8Array => demoTown(grid, 'title').map((v, k) => (
 /** Set-pieces are drawn under numbers from here on. */
 const PIECES = grid.cellCount * LEVELS;
 
-/** Vehicles without a picture, as many as there may be. */
-class Fleet {
-  readonly slots: (object | null)[] = Array(72).fill(null);
-  readonly shine = () => {};
-  add(model: string, look: object = {}): object | null {
-    const k = this.slots.indexOf(null);
-    return k < 0 ? null : (this.slots[k] = { model, matrix: new Matrix4(), presence: 0, lamps: 1, brake: 0, signal: 0, thrust: 0, cabin: 0, spin: 0, gear: 0, alarm: 0, seed: 0.5, ...look });
-  }
-  remove(v: object): void {
-    const k = this.slots.indexOf(v);
-    if (k < 0) throw new Error('removed twice');
-    this.slots[k] = null;
-  }
-  get used(): number {
-    return this.slots.filter(Boolean).length;
-  }
-}
-
 /** A town and those who live in it, without a picture: architecture and set-pieces say where they can be. */
 export class Sim {
   readonly fleet = new Fleet();
@@ -102,7 +85,7 @@ export class Sim {
     const nothing = () => {};
     const engine = {
       renderer: mute, scene: mute, gi: mute, fog: mute, feature: nothing, lights: { set: nothing, floating: new Set(), brightest: () => null }, tally: nothing,
-      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
+      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing, board: () => ({ heave: 0, pitch: 0, roll: 0 }), carry: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);

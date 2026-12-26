@@ -84,7 +84,8 @@ export class Instances {
       const model = words[o + 8]! & 1023;
       if (model === EMPTY) continue;
       const scale = floats[o + 3]!;
-      near[model] = Math.max(near[model]!, sight.scale(floats[o]!, floats[o + 1]!, floats[o + 2]!, reach[model]! * scale) * scale);
+      const most = near[model]!;
+      near[model] = Math.max(most, sight.scale(floats[o]!, floats[o + 1]!, floats[o + 2]!, reach[model]! * scale, most / scale) * scale);
     }
   }
 

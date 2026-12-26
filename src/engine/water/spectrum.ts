@@ -18,7 +18,7 @@ export interface Band {
 }
 
 /** One travelling wave: complex amplitude in metres, wave vector and angular speed. */
-interface Wave {
+export interface Wave {
   re: number;
   im: number;
   kx: number;
