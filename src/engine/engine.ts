@@ -380,7 +380,8 @@ export class Engine {
     this.jumped = false;
     this.scene.updateMatrixWorld();
     this.pipeline.render(dt);
-    this.pipeline.endTiming(dt, performance.now() - this.began, !this.hidden);
+    this.pipeline.endTiming(dt, performance.now() - (this.began || t0), !this.hidden);
+    this.began = 0;
     this.spare.refill();
     const s = this.stats;
     s.cpuMs += (performance.now() - t0 - s.cpuMs) * 0.1;

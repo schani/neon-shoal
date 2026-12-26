@@ -282,6 +282,7 @@
       let last = start;
       while (last - start < seconds * 1000) {
         const now = await new Promise(requestAnimationFrame);
+        if (!engine.due(now)) continue;
         PATHS[name](Math.min(1, Math.max(0, now - start) / 1000 / seconds), seconds);
         step();
         gaps.push(now - last);

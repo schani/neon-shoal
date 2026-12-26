@@ -56,8 +56,8 @@ const RELIEVED = 1.15;
 const FIXED = 0.35;
 /** Shares of the time between two pictures that the script may take, and below which it may be asked for more of them. */
 const SCRIPT = [0.85, 0.65] as const;
-/** Share of late pictures from which on a rate is too high. */
-const LATE = 0.12;
+/** Share of late pictures from which on a rate is too high: one above the level's, and that one or less, which a busy machine disturbs without being unable to hold it. */
+const LATE = [0.12, 0.25] as const;
 /** Pictures per second below which nothing is given up any more. */
 const LEAST = 28;
 /** Recent frames whose middle tells how long a frame takes. */
@@ -164,7 +164,7 @@ export class Governor {
   /** The script, or something nobody here knows of, takes too long for this rate. */
   private get behind(): boolean {
     const { beat, every, late } = this.pace;
-    return this.script > beat * every * SCRIPT[0] || late > LATE;
+    return this.script > beat * every * SCRIPT[0] || late > LATE[every < this.usual ? 0 : 1];
   }
 
   /** GPU milliseconds a frame may take when a picture stays for so many beats. */
@@ -212,9 +212,9 @@ export class Governor {
     if (slow || (pace.every > 1 && !this.onShow && !this.relief)) {
       const every = pace.every - 1;
       const room = this.room(every) * margin;
-      const from = slow ? this.rung : Math.min(this.rung, this.least);
+      const from = slow ? 0 : Math.min(this.rung, this.least);
       if (faster.pass(dt, this.at(from) < room && this.script < pace.beat * every * SCRIPT[1])) {
-        const rung = slow ? from : Math.min(this.rung, this.fitting(room, from));
+        const rung = Math.min(this.rung, this.fitting(room, from));
         const changed = rung !== this.rung;
         this.rung = rung;
         pace.every = every;

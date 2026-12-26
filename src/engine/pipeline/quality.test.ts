@@ -8,6 +8,8 @@ interface Chip {
   /** Milliseconds of a frame on the GPU whatever the resolution, and those that full resolution adds, as time goes by. */
   cost: (seconds: number) => readonly [fixed: number, full: number];
   script?: number;
+  /** Share of frames that other programs hold up for 15 ms. */
+  held?: number;
 }
 
 /** A game on a screen: every beat asks for a picture unless two are under way, and each picture shows on the first beat after it is done. */
@@ -20,7 +22,7 @@ class Play {
   private last = 0;
   /** When the script is through with its frame. */
   private idle = 0;
-  private readonly under: { done: number; ms: number; dt: number }[] = [];
+  private readonly under: { done: number; ms: number; dt: number; script: number }[] = [];
 
   constructor(private readonly chip: Chip) {
     this.governor = new Governor(FEATURES[chip.quality ?? 'high'], this.pace);
@@ -39,19 +41,19 @@ class Play {
     for (const end = this.beats + (seconds * 1000) / beat; this.beats < end; this.beats++) {
       const now = this.beats * beat;
       while (under[0] && under[0].done <= now) {
-        const { ms, dt } = under.shift()!;
+        const { ms, dt, script } = under.shift()!;
         const { every } = pace;
-        if (g.update(ms, dt, chip.script ?? 3)) changes++;
+        if (g.update(ms, dt, script)) changes++;
         if (pace.every !== every) rates++;
       }
       if (under.length > 1 || now < this.idle || !pace.due(now)) continue;
       const [fixed, full] = chip.cost(now / 1000);
       ms = (fixed + full * g.scale ** 2) * [1, 0.8, 0.6][g.relief]!;
       const seen = ms * (0.92 + 0.16 * this.random()) + (this.random() < 0.002 ? 12 : 0);
-      const script = chip.script ?? 3;
+      const script = (chip.script ?? 3) + (this.random() < (chip.held ?? 0) ? 15 : 0);
       this.free = Math.max(this.free + seen, now + 1 + seen, now + script);
       this.idle = now + script;
-      under.push({ done: this.free, ms: seen, dt: (now - this.last) / 1000 });
+      under.push({ done: this.free, ms: seen, dt: (now - this.last) / 1000, script });
       this.last = now;
       shown.push(Math.max((shown.at(-1) ?? -1) + 1, Math.ceil(this.free / beat)));
     }
@@ -139,6 +141,14 @@ describe('Governor', () => {
       expect(even(gaps)).toBeGreaterThan(0.95);
       expect(rates + changes).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('holds 60 while other programs hold up some frames', () => {
+    const play = new Play({ cost: steady(3, 9), held: 0.08 });
+    play.run(20);
+    const { rates, changes, fps } = play.run(60);
+    expect(rates + changes).toBeLessThanOrEqual(1);
+    expect(fps).toBeGreaterThan(55);
   });
 
   it('shows 30 even pictures a second where 60 are out of reach', () => {
