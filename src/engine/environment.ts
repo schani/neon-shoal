@@ -31,8 +31,8 @@ const KEYS: readonly Key[] = [
   { hour: 12, zenith: 0x416a92, horizon: 0xa0b4c2, kelvin: 6400, tint: 0xfffcf6, power: 35, sky: 5.4, glow: 0xfff6ea, glowPower: 1.65, night: 0 },
   { hour: 15.5, zenith: 0x4a6c88, horizon: 0xb0b2aa, kelvin: 5700, tint: 0xfff9ee, power: 31, sky: 5.1, glow: 0xffeccc, glowPower: 2, night: 0.04 },
   { hour: 17.5, zenith: 0x416486, horizon: 0xa4988c, kelvin: 3700, tint: 0xfff3e4, power: 20, sky: 2.5, glow: 0xffd0a0, glowPower: 1.9, night: 0.3 },
-  { hour: 18.3, zenith: 0x375270, horizon: 0x90847e, kelvin: 3300, tint: 0xffece0, power: 5, sky: 1.05, glow: 0xffcca0, glowPower: 1.3, night: 0.46 },
-  { hour: 19, zenith: 0x30465c, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 2.2, sky: 0.85, glow: 0xffc8a0, glowPower: 0.8, night: 0.6 },
+  { hour: 18.3, zenith: 0x375270, horizon: 0x90847e, kelvin: 3300, tint: 0xffece0, power: 10, sky: 1.05, glow: 0xffcca0, glowPower: 1.3, night: 0.46 },
+  { hour: 19, zenith: 0x30465c, horizon: 0x7e7470, kelvin: 3000, tint: 0xffe8da, power: 4.4, sky: 0.85, glow: 0xffc8a0, glowPower: 0.8, night: 0.6 },
   { hour: 20, zenith: 0x1b2c44, horizon: 0x43536a, kelvin: 3000, tint: 0xffe4d4, power: 0.35, sky: 1, glow: 0xdca08c, glowPower: 0.18, night: 0.82 },
   { hour: 20.75, zenith: 0x121e2e, horizon: 0x2c3746, kelvin: 6500, tint: 0xe6e6f0, power: 0.08, sky: 1, glow: 0x8a7a7c, glowPower: 0.08, night: 0.95 },
   { hour: 22, zenith: 0x0d141d, horizon: 0x232b30, kelvin: 7600, tint: 0xdfeaf2, power: 0.34, sky: 1, glow: 0x2c343c, glowPower: 0, night: 1 },
@@ -43,6 +43,9 @@ const KEYS: readonly Key[] = [
 const DAY_AIR = 2;
 /** Haze that gathers between the blocks at dawn and dusk, extinction per metre. */
 const DUSK_MIST = 0.08;
+
+/** How far the sun hurries round before it sets, radians: dusk is seen against it. */
+const SETTING = 1.5;
 
 /** The key light changes from moon to sun and back here, while it is faint. */
 const SUN_UP = 5.35;
@@ -184,7 +187,7 @@ export class Environment {
     const day = MathUtils.clamp((h - 5.6) / (20.15 - 5.6), -0.3, 1.3);
     const sunEl = day < 0 || day > 1 ? -0.9 * (day < 0 ? -day : day - 1) : 0.84 * Math.sin(day * Math.PI);
     // It crosses the usual views from the side in the morning and stands behind the city by evening.
-    const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25;
+    const sunAz = 0.85 + 2.75 * Math.max(0, day) ** 1.25 + SETTING * MathUtils.smoothstep(day, 0.76, 0.88);
     aim(SKY.sunPos.value, sunEl, sunAz);
     const dark = ((h - 19.4 + 24) % 24) / 10.9;
     aim(SKY.moonPos.value, dark < 1.08 ? 0.76 * Math.sin(dark * Math.PI * 0.94) : -0.4, 3.25 + dark * 1.1);
