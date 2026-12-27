@@ -50,8 +50,8 @@ export interface Optics {
   movers: number;
 }
 
-/** See `V.turn`. */
-const TURNS = [[0, 0], [1, 1], [1, 0], [0, 1]] as const;
+/** See `V.turn`. All four come up in even frames as well as in odd ones. */
+const TURNS = [[0, 0], [1, 0], [1, 1], [0, 1], [1, 0], [0, 0], [0, 1], [1, 1]] as const;
 
 const NOTHING = new Scene();
 const ANYWHERE = new PerspectiveCamera();
@@ -231,11 +231,13 @@ export class Frame {
     let restore = this.opaque();
     renderer.render(scene, camera);
     restore();
-    renderer.compute([...this.occlusion.steps, ...this.reflections.steps(this.temporal.texture, reflect), this.lamps.gathered].map((s) => s.step));
+    const still = this.temporal.still.value === 1;
+    const whole = still || !V.continuous.value || !this.occluded;
+    renderer.compute([...this.occlusion.steps, ...this.reflections.steps(this.temporal.texture, reflect), ...this.lamps.steps(whole)].map((s) => s.step));
+    if (whole) renderer.compute(this.lamps.rest().step);
     this.occluded = true;
     this.airPass.render(renderer, this.fogged, camera);
     this.leaveBehind();
-    const still = this.temporal.still.value === 1;
     const drops = !still && G.rain.value > 0;
     restore = this.transparent(camera, still);
     renderer.render(scene, camera);
@@ -268,7 +270,7 @@ export class Frame {
   compileSteps(camera: PerspectiveCamera, target: RenderTarget | null): (() => Promise<unknown>)[] {
     const { renderer, scene } = this.ctx;
     const passes = [[this.airPass, this.fogged] as const, ...this.temporal.passes(), ...this.develop.passes(target)];
-    const steps = [...this.occlusion.steps, ...this.reflections.all, this.lamps.gathered, ...this.reach.steps, this.temporal.prepared, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
+    const steps = [...this.occlusion.steps, ...this.reflections.all, ...this.lamps.all, ...this.reach.steps, this.temporal.prepared, ...this.dof.steps, ...this.blur.steps, ...this.glare.steps(true), ...this.local.steps];
     return [
       () => compileWithDepth(renderer, scene, camera, () => this.opaque()),
       () => compileWithDepth(renderer, scene, camera, () => this.transparent(camera, true)),

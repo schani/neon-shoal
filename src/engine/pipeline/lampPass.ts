@@ -1,17 +1,20 @@
-import { FloatType, HalfFloatType } from 'three/webgpu';
+import { FloatType, HalfFloatType, Vector2 } from 'three/webgpu';
 import { ambient } from '../gi/ambient';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { G } from '../globals';
 import { ON_HEAD, SMOOTH, type Sort } from '../lights/deferred.wgsl';
 import { KIND } from '../lights/lamps.wgsl';
-import type { N } from '../nodes';
+import { type N, u } from '../nodes';
 import { Computed } from './computed';
 import type { Exposure } from './exposure';
 import { driftAt } from './motion';
 import { noiseAt } from './noise';
 import { input } from './screenPass';
 import { clipToUv, linearDepth, octDecode, V, worldAt } from './view';
-import { Break, float, Fn, If, int, ivec2, Loop, luminance, mix, vec2, vec3, vec4 } from './tsl';
+import { Break, float, floor, Fn, If, int, ivec2, ivec4, Loop, luminance, mix, uniform, vec2, vec3, vec4 } from './tsl';
+
+/** Steps of an octahedral coordinate, two of which fit a float. */
+const FINE = 1024;
 
 /** What the opaque pass left behind. For `paint` and `matter` see `defer`. */
 export interface Surfaces {
@@ -36,12 +39,21 @@ const HALO = [1.1, 0.5] as const;
 export const SORTS = ['dull', 'glossy', 'living'] as const satisfies readonly Sort[];
 
 /**
- * Everything but the sun on opaque surfaces. Lamps and reflections are looked up at one pixel in four, another one each frame, and every pixel takes
- * from its neighbours on the same surface what falls on it. Texture, relief, highlights and bounced light are its own.
+ * Everything but the sun on opaque surfaces. Lamps are looked up at one pixel in eight and reflections at one in four, others in each frame, and every pixel
+ * takes from its neighbours on the same surface what falls on it. Texture, relief, highlights and bounced light are its own.
  */
 export class LampPass {
-  /** Fill, flow and picks, see `gatherLamps`. */
-  readonly gathered: Computed;
+  /** Fill, flow and picks, see `gatherLamps`, for every other texel, and what the last frame gathered for the rest. */
+  private readonly gathered: Computed;
+  private readonly kept: Computed;
+  private readonly now: N[];
+  private readonly before: N[];
+  /** Which texels are gathered in this frame, see `Computed`. */
+  private readonly field: N = uniform(0, 'int');
+  /** Those of the last frame. */
+  private readonly turn: N = u(new Vector2(), 'ivec2');
+  private readonly jitter: N = u(new Vector2());
+  private readonly next = { turn: new Vector2(), jitter: new Vector2() };
 
   constructor(
     private readonly s: Surfaces,
@@ -52,11 +64,39 @@ export class LampPass {
     private readonly gi: RadianceVolume,
     private readonly exposure: Exposure,
   ) {
-    this.gathered = new Computed('Lamps', (_, texel) => this.gather(texel), { nearest: true, types: [HalfFloatType, HalfFloatType, FloatType] });
+    const like = { nearest: true, types: [HalfFloatType, HalfFloatType, FloatType] };
+    this.gathered = new Computed('Lamps', (_, texel) => this.gather(texel), { ...like, field: this.field });
+    this.kept = new Computed('Lamps kept', (_, texel) => this.keep(texel), { ...like, field: this.field.add(1) });
+    [this.now, this.before] = [this.gathered, this.kept].map((c) => c.textures.map(input)) as [N[], N[]];
   }
 
   resize(width: number, height: number): void {
-    this.gathered.resize(Math.ceil(width / 2), Math.ceil(height / 2));
+    for (const s of this.all) s.resize(Math.ceil(width / 2), Math.ceil(height / 2));
+  }
+
+  get all(): Computed[] {
+    return [this.gathered, this.kept];
+  }
+
+  /** Steps of the next frame. `whole`: the last one is of no use. Then `rest` is due after them. */
+  steps(whole: boolean): Computed[] {
+    this.field.value = 1 - this.field.value;
+    const { turn, jitter } = this.next;
+    this.turn.value.copy(whole ? V.turn.value : turn);
+    this.jitter.value.copy(jitter);
+    turn.copy(V.turn.value);
+    jitter.copy(V.jitter.value);
+    const [now, before] = this.field.value ? [this.kept, this.gathered] : [this.gathered, this.kept];
+    this.now.forEach((t, i) => (t.value = now.textures[i]));
+    this.before.forEach((t, i) => (t.value = before.textures[i]));
+    for (const s of this.all) s.fill(now.textures);
+    return whole ? [this.gathered] : this.all;
+  }
+
+  /** Gathers the other texels too. */
+  rest(): Computed {
+    this.field.value = 1 - this.field.value;
+    return this.gathered;
   }
 
   /** Shader: which of `SORTS` lies at `pixel`, as an index, or -1 for what no lamp shines on. */
@@ -74,7 +114,7 @@ export class LampPass {
   /** Shader: light from the surface at `pixel` towards the eye. */
   shine(sort: Sort, pixel: N, d: N, position: N): N {
     const { surface, paint, matter } = this.s;
-    const [fill, flow, picks] = this.gathered.textures.map(input);
+    const [fill, flow, picks] = this.now;
     return Fn(() => {
       const p: N = paint.load(pixel).toVar();
       const m: N = matter.load(pixel).toVar();
@@ -82,7 +122,7 @@ export class LampPass {
       const view: N = V.position.sub(position).normalize().toVar();
       const normal: N = octDecode(g).toVar();
       const staged: N = G.subject.w.mul(position.distance(G.subject.xyz).smoothstep(...HALO)).toVar();
-      const found: N = this.gi.lamps.shine(sort, { pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
+      const found: N = this.gi.lamps.shine(sort, { pixel, shift: ivec4(V.turn, this.turn), field: this.field, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
       const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
       const metal: N = m.r.mul(2).sub(1).max(0).toVar();
       const albedo: N = p.rgb.mul(p.rgb).toVar();
@@ -129,7 +169,54 @@ export class LampPass {
       const near: N = this.occlusion.load(texel).r.max(0.02).pow(mix(float(0.75), float(SHUT), G.street.mul(G.night.oneMinus())));
       fill.assign(vec4(r.element(int(0)).xyz.mul(left).min(6e4), z));
       flow.assign(vec4(r.element(int(1)).xyz.mul(left), near));
-      picks.assign(vec4(r.element(int(2)).xyz, left));
+      picks.assign(vec4(r.element(int(2)).xyz, floor(g.xy.mul(FINE - 1).add(0.5)).dot(vec2(1, FINE))));
+    });
+    return [fill, flow, picks];
+  }
+
+  /** What the last frame gathered closest to where the surface at `texel` was then. */
+  private keep(texel: N): N[] {
+    const { depth, surface, paint, matter, motion } = this.s;
+    const [fill, flow, picks] = [vec4(0).toVar(), vec4(0).toVar(), vec4(-1).toVar()] as [N, N, N];
+    const pixel: N = texel.mul(2).add(this.turn).min(ivec2(V.size).sub(1)).toVar();
+    const d: N = depth.load(pixel).r.toVar();
+    const p: N = paint.load(pixel);
+    If(p.r.add(p.g).add(p.b).add(matter.load(pixel).r).greaterThan(0).and(d.lessThan(1)), () => {
+      const here: N = vec2(pixel).add(0.5).toVar();
+      const z: N = linearDepth(d).toVar();
+      const clip: N = V.prevViewProj.mul(vec4(worldAt(here.div(V.size), d), 1)).toVar();
+      const mover: N = motion.load(pixel).toVar();
+      const moves: N = mover.w.greaterThan(0.5).toVar();
+      const then: N = moves.select(z.add(mover.z), clip.w).toVar();
+      const was: N = moves.select(here.sub(V.jitter).div(V.size).sub(mover.xy), clipToUv(clip));
+      const at: N = was.mul(V.size).add(this.jitter).sub(0.5).sub(vec2(this.turn)).div(2).toVar();
+      const corner: N = ivec2(floor(at)).toVar();
+      const odd: N = corner.x.add(corner.y).add(this.field).bitAnd(1).toVar();
+      const normal: N = octDecode(surface.load(pixel)).toVar();
+      const best: N = float(0).toVar();
+      const from: N = ivec2(0).toVar();
+      const far: N = float(0).toVar();
+      for (const k of [0, 1]) {
+        const one: N = corner.add(odd.equal(1).select(ivec2(k, k), ivec2(1 - k, k))).toVar();
+        const depthThen: N = this.before[0]!.load(one).a.toVar();
+        const code: N = this.before[2]!.load(one).w.toVar();
+        const row: N = floor(code.div(FINE)).toVar();
+        const turn: N = octDecode(vec2(code.sub(row.mul(FINE)), row).div(FINE - 1)).dot(normal).max(0).toVar();
+        const gap: N = depthThen.sub(then).div(then.mul(0.01).add(0.01)).toVar();
+        const near: N = at.sub(vec2(one)).abs().oneMinus().max(0).toVar();
+        const inside: N = one.greaterThanEqual(0).all().and(one.lessThan(ivec2(V.size).add(1).div(2)).all()).and(depthThen.greaterThan(0.01));
+        const weight: N = inside.select(near.x.mul(near.y).add(0.003).mul(turn.pow(4).add(0.02)).div(gap.mul(gap).add(0.02)), float(0)).toVar();
+        If(weight.greaterThan(best), () => {
+          best.assign(weight);
+          from.assign(one);
+          far.assign(depthThen);
+        });
+      }
+      If(best.greaterThan(0), () => {
+        fill.assign(vec4(this.before[0]!.load(from).rgb, far.add(z).sub(then).max(0)));
+        flow.assign(this.before[1]!.load(from));
+        picks.assign(this.before[2]!.load(from));
+      });
     });
     return [fill, flow, picks];
   }

@@ -102,19 +102,19 @@ fn gatherLamps(P: vec3f, drift: vec4f, N: vec3f, V: vec3f, rough: f32, matter: f
   [lampsWgsl],
 );
 
-/** For pictures at half the resolution, of which texel k was taken at pixel 2k + shift. */
+/** For pictures at half the resolution, of which texel k was taken at pixel 2k + shift.xy, or shift.zw where k.x + k.y + field is odd. */
 const halfWgsl = wgsl(/* wgsl */ `
 struct HalfTexel { at: vec2i, weight: f32, N: vec3f }
 /**
  * One of the four texels around a pixel (i = 0..3): its place, what it counts for a surface at view depth z with normal N, and its own normal.
  * Alpha of \`depths\` is the view depth of the half picture, 0 where it holds nothing.
  */
-fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: texture_2d<f32>, surface: texture_2d<f32>) -> HalfTexel {
-  let off = pixel - shift; let base = off >> vec2u(1u); let f = vec2f(off - base * 2) * 0.5; let o = vec2i(vec2u(i & 1u, i >> 1u));
-  let at = clamp(base + o, vec2i(0), vec2i(textureDimensions(depths)) - 1); let far = textureLoad(depths, at, 0).a;
-  let g = textureLoad(surface, min(at * 2 + shift, vec2i(textureDimensions(surface)) - 1), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0);
+fn halfTexel(i: u32, pixel: vec2i, shift: vec4i, field: i32, z: f32, N: vec3f, depths: texture_2d<f32>, surface: texture_2d<f32>) -> HalfTexel {
+  let at = clamp(((pixel - shift.xy) >> vec2u(1u)) + vec2i(vec2u(i & 1u, i >> 1u)), vec2i(0), vec2i(textureDimensions(depths)) - 1); let far = textureLoad(depths, at, 0).a;
+  let from = at * 2 + select(shift.xy, shift.zw, ((at.x + at.y + field) & 1) == 1);
+  let g = textureLoad(surface, min(from, vec2i(textureDimensions(surface)) - 1), 0).xy * 2.0 - 1.0; let gz = 1.0 - abs(g.x) - abs(g.y); let t = max(-gz, 0.0);
   let own = normalize(vec3f(g - select(vec2f(-t), vec2f(t), g >= vec2f(0)), gz)); let turn = max(dot(N, own), 0.0);
-  let gap = (far - z) / (z * 0.01 + 0.01); let side = mix(1.0 - f, f, vec2f(o));
+  let gap = (far - z) / (z * 0.01 + 0.01); let side = max(1.0 - 0.5 * vec2f(abs(pixel - from)), vec2f(0));
   return HalfTexel(at, step(0.01, far) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap), own);
 }
 `);
@@ -129,7 +129,7 @@ export type Sort = 'dull' | 'glossy' | 'living';
  */
 const shineLamps = (sort: Sort): N => wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32, staged: f32,
+fn shineLamps(pixel: vec2i, shift: vec4i, field: i32, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32, staged: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -140,7 +140,7 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
   var sum = vec4f(0); var way = vec4f(0); var seen = vec4f(0); var rest = 0.0; var chosen = vec2i(0);
   for (var i = 0u; i < 4u; i++) {
-    let h = halfTexel(i, pixel, shift, z, N, fill, surface); let w = h.weight; let e = textureLoad(fill, h.at, 0); let r = textureLoad(flow, h.at, 0);
+    let h = halfTexel(i, pixel, shift, field, z, N, fill, surface); let w = h.weight; let e = textureLoad(fill, h.at, 0); let r = textureLoad(flow, h.at, 0);
     sum += vec4f(e.rgb, 1) * w; way += r * w; seen += textureLoad(mirrors, h.at, 0) * w; rest += (dot(e.rgb, L) - dot(r.xyz, h.N)) * max(dot(N, h.N), 0.0) * w;
     if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = h.at; }
   }
