@@ -120,7 +120,9 @@ export class Boats {
   private packet: (Packet & { hull: Boat }) | null = null;
   private readonly sea: SeaChart;
   private readonly rounds: (Round | null)[] = [];
-  private readonly rng = new Rng(31);
+  private readonly rng = new Rng(33);
+  /** Of its own, so that foam never decides where ships go. */
+  private readonly spray = new Rng(34);
   private planning: Generator<void, void> | null = null;
   private readonly spot = new Vector3();
   private rocks: readonly StreetAnchor[] = [];
@@ -424,7 +426,7 @@ export class Boats {
       water.carry(ride, dt, pose.x, pose.z, pose.yaw, ship.ahead);
       rock.update(dt, ship);
       const y = ride.heave + rock.heave.value;
-      water.plough(build.line, pose.x, y, pose.z, pose.yaw, Math.max(0, ship.ahead), ship.run, craft.presence);
+      water.plough(build.line, pose.x, y, pose.z, pose.yaw, Math.max(0, ship.ahead), ship.aside, ship.turn, ship.run, craft.presence);
       attitude(craft.matrix, pose.x, y, pose.z, pose.yaw, ride.pitch + rock.pitch.value, ride.roll + rock.roll.value);
       this.wash(b, dt);
       if (b.helm) this.crew.push(Object.assign(b.helm, this.on(b, 0, HELM.y, HELM.z), { yaw: pose.yaw }));
@@ -537,26 +539,32 @@ export class Boats {
     }
   }
 
-  /** Bow wave to both sides, and what the screw leaves behind; engines astern drive theirs forward along the hull. */
+  /** What it does to the water: waves from its shoulders, foam behind it, and what the screw throws up as long as it has little way on; engines astern drive that forward along the hull. */
   private wash(b: Boat, dt: number): void {
     const { ship, build } = b;
     const { beam, thrust } = build.how;
+    const { spray } = this;
     const { water } = this.engine;
-    const [x, z] = [ship.x, ship.z];
     const [s, c] = [Math.sin(ship.yaw), Math.cos(ship.yaw)];
-    const stir = (ahead: number, port: number, power: number) => power > 0.015 && water.splash(x + s * ahead + c * port, z + c * ahead - s * port, power);
-    b.wake += Math.abs(ship.ahead) * dt;
-    if (b.wake > 1.4) {
-      b.wake = this.rng.next() * 0.5;
-      const power = build.wash * Math.min(1.3, Math.abs(ship.ahead) / build.cruise) ** 2;
-      for (const side of [-1, 1]) stir(half(build) * 0.75, beam * 0.43 * side, power * 0.45);
-      const rows = Math.ceil(beam / 3);
-      for (let i = 0; i < rows; i++) stir(-half(build) * 1.05, beam * 0.6 * ((i + 0.3 + this.rng.next() * 0.4) / rows - 0.5), power);
+    const wide = 1 + beam * 0.06;
+    const stir = (ahead: number, port: number, dip: number, froth: number) => (dip > 0.02 || froth > 0.05) && water.stir(ship.x + s * ahead + c * port, ship.z + c * ahead - s * port, wide, dip, froth);
+    const end = half(build) * (ship.ahead < 0 ? -1 : 1);
+    // In a turn the stern sweeps sideways as well.
+    const pace = Math.hypot(ship.ahead, ship.aside - ship.turn * end);
+    b.wake += pace * dt;
+    if (b.wake > 1) {
+      b.wake = 0;
+      const power = build.wash * Math.min(1.3, pace / build.cruise) ** 2;
+      for (const side of [-1, 1]) stir(end * 0.8, beam * 0.4 * side, power * wide * 1.9, power * 0.5);
+      const rows = Math.ceil(beam / 2.4);
+      for (let i = 0; i < rows; i++) stir(-end * 1.03, beam * 0.62 * ((i + spray.range(0.2, 0.8)) / rows - 0.5), power * wide * 0.4, power * spray.range(2.3, 3.8));
     }
     b.churn += dt;
-    const slow = 1 - Math.min(1, Math.abs(ship.ahead) / build.cruise);
     if (b.churn < 0.3 || b.berth !== null) return;
     b.churn = 0;
-    stir(half(build) * (ship.power < 0 ? -0.7 : -1.1), 0, Math.max(0, Math.abs(ship.power) - 0.12) * slow * build.wash * (0.4 + thrust * 0.2));
+    const boil = Math.max(0, Math.abs(ship.power) - 0.12) * (1 - Math.min(1, Math.abs(ship.ahead) / build.cruise)) * build.wash * (1 + thrust);
+    const far = spray.range(0, 0.35) * Math.abs(ship.power);
+    if (ship.power < 0) stir(half(build) * (far * 2 - 0.9), beam * spray.pick([-0.55, 0.55]), boil * 0.5, boil * 2.4);
+    else stir(half(build) * (-1.05 - far), beam * spray.range(-0.25, 0.25), boil * 0.5, boil * 2.6);
   }
 }

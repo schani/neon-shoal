@@ -95,7 +95,7 @@ export class Sim {
     const nothing = () => {};
     const engine = {
       renderer: mute, scene: mute, gi: mute, fog: mute, feature: nothing, lights: { set: nothing, floating: new Set(), brightest: () => null }, tally: nothing,
-      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, plough: nothing, board: () => ({ heave: 0, pitch: 0, roll: 0 }), carry: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
+      camera: this.camera, fleet: this.fleet, farShore: { roofAt: () => 0 }, water: { heightAt: () => 0, splash: nothing, stir: nothing, plough: nothing, board: () => ({ heave: 0, pitch: 0, roll: 0 }), carry: nothing }, weather: { burst: nothing }, props: { set: (group: string, refs: readonly PropRef[]) => void this.placed.set(group, refs) }, geometry: this.geometry,
       await: nothing, invalidateShadows: nothing, spare: { run: (work: (ms: number) => void) => work(1e6) },
     } as unknown as Engine;
     this.architecture = new Architecture(engine, this.town);

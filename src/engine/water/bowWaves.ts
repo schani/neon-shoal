@@ -1,5 +1,5 @@
 import { BufferAttribute, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, type Scene } from 'three/webgpu';
-import { attribute, exp, Fn, If, mix, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, exp, float, Fn, If, mix, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Fog } from '../fog/fog';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { skyIrradiance } from '../gi/skylight';
@@ -15,6 +15,8 @@ const MOST = 12;
 const FADE = [120, 160] as const;
 /** Metres per second at which a hull starts to break the water. */
 const SLOW = 0.8;
+/** How much more it breaks on the side to which it is pushed, for each time its own speed. */
+const SHOVED = 2.5;
 /** Vertices along a side and across the foam. */
 const ALONG = 28;
 const ACROSS = 6;
@@ -36,6 +38,7 @@ export class BowWaves {
   private readonly place = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly outline = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly run = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+  private readonly slew = new InstancedBufferAttribute(new Float32Array(MOST * 2), 2);
   private count = 0;
 
   /** `level`: height of the sea at a point. */
@@ -51,6 +54,7 @@ export class BowWaves {
     this.geometry.setAttribute('place', this.place);
     this.geometry.setAttribute('outline', this.outline);
     this.geometry.setAttribute('run', this.run);
+    this.geometry.setAttribute('slew', this.slew);
     const m = new NodeMaterial();
     m.name = 'bow waves';
     m.transparent = true;
@@ -64,7 +68,8 @@ export class BowWaves {
     m.blendDst = OneMinusSrcAlphaFactor;
 
     const run: N = attribute('run', 'vec4');
-    const speed: N = varying(run.x);
+    // Metres a second at which that part of the side meets the water.
+    const speed: N = varying(float(0));
     const share: N = varying(run.z);
     const world: N = varying(vec3(0));
     // Metres aft of the stem, metres off the hull, and the share of the way across.
@@ -76,6 +81,9 @@ export class BowWaves {
       const place: N = attribute('place', 'vec4');
       const hull: N = attribute('outline', 'vec4');
       const aft: N = u.mul(hull.x.add(hull.y)).toVar();
+      const slew: N = attribute('slew', 'vec2');
+      const pace: N = side.mul(slew.x.add(slew.y.mul(hull.x.sub(aft)))).div(run.x).mul(SHOVED).add(1).clamp(0.3, 1.8).mul(run.x).toVar();
+      speed.assign(pace);
       const rise: N = u.div(hull.w).min(1).toVar();
       const half: N = hull.z.mul(rise.pow(0.4)).mul(mix(1, run.w, smoothstep(0.7, 1, u)));
       // Away from the hull: ahead at the stem, sideways where the sides run straight.
@@ -85,7 +93,7 @@ export class BowWaves {
       // It climbs the stem, leans outwards and falls back within a length that grows with the speed.
       const x: N = aft.div(run.x.mul(0.14).add(0.25)).add(0.35);
       const gush: N = tile(sky.noise, vec2(run.y.sub(aft).div(5), side.mul(0.3)), 0).r;
-      const crest: N = run.x.mul(0.065).mul(gush.mul(1.6).add(0.2)).mul(x).mul(exp(x.oneMinus()));
+      const crest: N = pace.mul(0.065).mul(gush.mul(1.6).add(0.2)).mul(x).mul(exp(x.oneMinus()));
       const lift: N = crest.mul(v.mul(1.6).sub(v.mul(v).mul(2.3)).add(0.7));
       const off: N = v.mul(reach).sub(0.08).toVar();
       const across: N = side.mul(half.add(off.mul(away.x)));
@@ -149,13 +157,14 @@ export class BowWaves {
     this.geometry.instanceCount = 0;
   }
 
-  /** A hull under way this frame. `way`: metres it has run. `presence`: 0..1. */
-  add(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, way: number, presence: number): void {
+  /** A hull under way this frame. `aside`, `turn`: metres and radians a second to port. `way`: metres it has run. `presence`: 0..1. */
+  add(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, aside: number, turn: number, way: number, presence: number): void {
     const eye = this.camera.position;
     const near = Math.min(1, (FADE[1] - Math.hypot(x - eye.x, y - eye.y, z - eye.z)) / (FADE[1] - FADE[0]));
     if (speed < SLOW || near <= 0 || this.count >= MOST) return;
     this.place.setXYZW(this.count, x, z, Math.sin(yaw), Math.cos(yaw));
     this.outline.setXYZW(this.count, line.bow, line.stern, line.beam, line.entry);
+    this.slew.setXY(this.count, aside, turn);
     this.run.setXYZW(this.count++, speed, way, near * presence, line.tail);
   }
 
@@ -163,7 +172,7 @@ export class BowWaves {
   update(): void {
     this.mesh.visible = this.count > 0;
     this.geometry.instanceCount = this.count;
-    if (this.count) this.place.needsUpdate = this.outline.needsUpdate = this.run.needsUpdate = true;
+    if (this.count) this.place.needsUpdate = this.outline.needsUpdate = this.run.needsUpdate = this.slew.needsUpdate = true;
     this.count = 0;
   }
 }

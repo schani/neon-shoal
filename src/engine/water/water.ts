@@ -133,7 +133,7 @@ export class Water {
       const away: N = positionWorld.sub(cameraPosition).length().toVar();
       const pixel: N = away.mul(this.view).div(screenSize.y).toVar();
       const footprint: N = pixel.div(positionWorld.sub(cameraPosition).y.abs().div(away).max(0.05)).toVar();
-      const w: N = this.waves.surface(xz, pixel, footprint, this.ripples.wash(xz)).toVar();
+      const w: N = this.waves.surface(xz, pixel, footprint, smoothstep(0, 0.12, this.ripples.wash(xz))).toVar();
       const lee: N = mix(SKY.swell.mul(STORMY).add(1).reciprocal(), float(1), this.shore.open(xz)).toVar();
       const calm: N = smoothstep(-1, 14, this.shore.distance(xz, 2)).mul(0.45).add(0.55).mul(lee).toVar();
       const slope: N = w.xy.mul(calm).add(this.ripples.sample(xz).yz.mul(0.85)).toVar();
@@ -304,7 +304,7 @@ export class Water {
         const out: N = shore.outward(P.xz).toVar();
         return smoothstep(7, 15, shore.distance(P.xz.add(out.mul(18)), 1)).mul(dot(out, G.wind).div(G.wind.length().max(0.1)).mul(-0.5).add(0.6).clamp(0.1, 1)).mul(SKY.swell.mul(0.7).add(0.35));
       };
-      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripple, ripples.wash(P.xz), d, gap, hit, pixel).toVar();
+      const foam: N = foamOn(noise, P.xz, slope, surface.z, ripples.wash(P.xz), d, gap, hit, pixel).toVar();
       const foamLight: N = daylight.add(mix(skyFill, neon, 0.7)).mul(dot(slope, V.xz).mul(-0.9).add(0.8).clamp(0.4, 1.2)).mul(SKY.swell.mul(0.5).add(0.5));
 
       // The picture below already carries the air in front of it; everything the surface adds still needs its share.
@@ -343,14 +343,19 @@ export class Water {
     this.sky.setCity(Math.min(1, this.shore.bounds.share * 4));
   }
 
-  /** Expanding ring, e.g. when a platform rises or a boat passes. */
+  /** Expanding ring, e.g. when a platform rises. */
   splash(x: number, z: number, strength: number): void {
-    this.ripples.drop(x, z, strength, 1.4 + strength * 2.2);
+    this.stir(x, z, 1.4 + strength * 2.2, strength * 0.9, strength * 2.9);
   }
 
-  /** Foam round a hull under way, asked for every frame. `way`: metres it has run. `presence`: 0..1. */
-  plough(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, way: number, presence: number): void {
-    this.bows.add(line, x, y, z, yaw, speed, way, presence);
+  /** `dip`: metres a second at which something pushes the water down within `radius`. `froth`: foam it leaves, 1 for whole. */
+  stir(x: number, z: number, radius: number, dip: number, froth: number): void {
+    this.ripples.drop(x, z, radius, dip, froth);
+  }
+
+  /** Foam round a hull under way, asked for every frame. `aside`, `turn`: metres a second its middle and radians a second it all goes to port. `way`: metres it has run. `presence`: 0..1. */
+  plough(line: Waterline, x: number, y: number, z: number, yaw: number, speed: number, aside: number, turn: number, way: number, presence: number): void {
+    this.bows.add(line, x, y, z, yaw, speed, aside, turn, way, presence);
   }
 
   /** Height of the swell, for things that float. */

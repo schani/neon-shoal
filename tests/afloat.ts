@@ -17,14 +17,14 @@ export class Harbour {
   readonly boats: Boats;
   private readonly chart = new Chart(this.town);
   private clock = 0;
-  /** Told of every wake. */
-  stirred: (x: number, z: number, power: number) => void = () => {};
+  /** Told of whatever stirs the water. */
+  stirred: (x: number, z: number, dip: number, froth: number) => void = () => {};
 
   /** `swell`: slope of the waves, RMS. */
   constructor(demo: Parameters<typeof demoTown>[1], tier: number, private readonly swell = 0.018) {
     const camera = new PerspectiveCamera();
     const water = {
-      splash: (x: number, z: number, power: number) => this.stirred(x, z, power), plough: () => {}, board: (body: Body) => new Ride(body, WAVES),
+      stir: (x: number, z: number, _radius: number, dip: number, froth: number) => this.stirred(x, z, dip, froth), plough: () => {}, board: (body: Body) => new Ride(body, WAVES),
       carry: (ride: Ride, dt: number, x: number, z: number, yaw: number, speed: number) => ride.update(dt, x, z, Math.sin(yaw), Math.cos(yaw), speed, this.clock, this.swell),
     };
     this.boats = new Boats({ fleet: new Fleet(), water, camera } as unknown as Engine, this.town, this.chart);

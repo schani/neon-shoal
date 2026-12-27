@@ -80,7 +80,8 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
   const traces = new Map<Boat, Trace>();
   /** Those who came towards each other, by the side on which they passed. */
   const passed = { port: 0, starboard: 0 };
-  const wakes = { still: 0, moving: 0 };
+  /** Times that a hull stirred the water, and the most foam it left: at rest, adrift with its engines off, and under way. */
+  const wakes = { still: 0, adrift: 0, moving: 0, most: 0 };
   /** Metres a second sideways and ahead at which they came to rest at the steps. */
   const touches: number[] = [];
   let sails = 0;
@@ -89,10 +90,14 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
     const harbour = new Harbour(town, 4);
     const [f, l, p] = [new Vector3(), new Vector3(), new Vector3()];
     const met = new Map<string, number>();
-    harbour.stirred = (x, z, power) => {
+    harbour.stirred = (x, z, _, froth) => {
       const by = harbour.fleet.reduce((a, b) => (Math.hypot(a.pose.x - x, a.pose.z - z) < Math.hypot(b.pose.x - x, b.pose.z - z) ? a : b));
-      if (Math.hypot(by.ship.ahead, by.ship.aside) < 0.05 && Math.abs(by.ship.power) < 0.05 && power > 0.03) wakes.still++;
+      const { ship, build } = by;
+      const speed = Math.hypot(ship.ahead, ship.aside);
+      if (Math.abs(ship.power) < 0.05 && speed < build.cruise * 0.3) wakes.adrift = Math.max(wakes.adrift, froth);
+      if (Math.abs(ship.power) < 0.05 && speed < 0.05) wakes.still++;
       else wakes.moving++;
+      wakes.most = Math.max(wakes.most, froth);
     };
     const lay = new Map<Boat, boolean>();
     let frame = 0;
@@ -217,5 +222,9 @@ describe.each(TOWNS)('on the water at the %s', (town) => {
   it('leaves no wake where it lies still', () => {
     expect(wakes.moving).toBeGreaterThan(1000);
     expect(wakes.still).toBe(0);
+  });
+  it('leaves whole foam at full speed and next to none adrift', () => {
+    expect(wakes.most).toBeGreaterThan(1);
+    expect(wakes.adrift).toBeLessThan(0.2);
   });
 });
