@@ -41,7 +41,7 @@ const MATTER: Record<CoatName, Matter> = {
   paint2: { ...PAINTED, clear: 0.7 },
   trim: { set: 'plastic', color: [0.02, 0.02, 0.021], rough: [0.8, 0.14], porous: 0.2 },
   rubber: { set: 'plastic', size: 0.6, color: [0.013, 0.013, 0.013], rough: [0.6, 0.45], relief: 1.5, porous: 0.3 },
-  iron: { set: 'darkMetal', color: [0.052, 0.053, 0.055], rough: [0.9, 0.05], metal: 0.8, chips: 0.5 },
+  iron: { set: 'darkMetal', color: [0.052, 0.053, 0.055], rough: [0.5, 0.26], metal: 0.8, chips: 0.5 },
   steel: { set: 'galvanised', color: [0.3, 0.31, 0.31], rough: [0.9, 0.04], metal: 1 },
   chrome: { set: 'steel', size: 0.5, color: [0.55, 0.56, 0.58], rough: [0.3, 0.03], metal: 1, relief: 0.4 },
   glass: DARK,

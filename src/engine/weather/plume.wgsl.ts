@@ -48,7 +48,9 @@ fn plumeAt(m: Plume, p: vec3f, ${NODES}, ${VOLUMES}) -> Air {
   let h = p.y / ${f(TALL)}; if (h <= 0.0 || h >= 1.0) { return Air(); }
   let age = plumeAge(p.y); let bend = plumeBend(nodes, m.at, m.since, age * sqrt(m.size));
   let off = p.xz - bend.xy * (m.share / m.size);
-  let s = (off - m.laid.xy * (dot(off, m.laid.xy) * m.laid.z)) / ((${f(FOOT)} + ${f(FLARE)} * p.y) * (1.0 + ${f(TORN)} * bend.z));
+  // Out of its hole it is as wide as the hole, whatever the wind.
+  let laid = m.laid.z * min(p.y * 2.5, 1.0);
+  let s = (off - m.laid.xy * (dot(off, m.laid.xy) * laid)) / ((${f(FOOT)} + ${f(FLARE)} * p.y) * (1.0 + ${f(TORN)} * bend.z));
   if (dot(s, s) >= 1.0) { return Air(); }
   let x = vec2f((s.x * m.spin.x - s.y * m.spin.y) * m.flip, s.x * m.spin.y + s.y * m.spin.x);
   // Between two pictures it goes on rising: each is read where this air was, or will be, by its time.
@@ -59,7 +61,7 @@ fn plumeAt(m: Plume, p: vec3f, ${NODES}, ${VOLUMES}) -> Air {
   // The wind slants the plume but not its lumps, so they tear it.
   let lump = textureSampleLevel(lumps, lumpsS, vec3f((p.xz + m.flow) * 0.6 + m.own.x * 31.0, (age - m.now) * 1.1), 0.0).r;
   // Steam that thins out dries up, the sooner the older it is.
-  let steam = thick * thick * m.gust * (1.0 + (lump - 0.5) * (1.1 + bend.z * 1.4 + m.laid.z * 2.6)) * (1.0 - m.laid.z) / (1.0 + bend.z) - m.own.z * smoothstep(0.05, 0.3, h) * (0.6 + h);
+  let steam = thick * thick * m.gust * (1.0 + (lump - 0.5) * (1.1 + bend.z * 1.4 + laid * 2.6)) * (1.0 - laid) / (1.0 + bend.z) - m.own.z * smoothstep(0.05, 0.3, h) * (0.6 + h);
   return Air(last, next, max(steam, 0.0) * smoothstep(1.0, 0.7, h) * m.own.y * ${f(DENSE)});
 }
 `);

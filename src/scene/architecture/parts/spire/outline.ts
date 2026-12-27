@@ -180,10 +180,41 @@ export interface SweepOptions {
   /** Close the profile at an end that nothing joins. */
   left?: boolean;
   right?: boolean;
+  /** Fold the sheet round its inner corners, so many metres from each, instead of breaking it. */
+  fold?: number;
+}
+
+type Profile = readonly (readonly [number, number])[];
+
+/** Both ends of the fold at every inner corner of a profile. */
+const folded = (profile: Profile, by: number): Profile =>
+  profile.flatMap(([y, z], i) => {
+    if (!i || i === profile.length - 1) return [[y, z] as const];
+    return [profile[i - 1]!, profile[i + 1]!].map(([v, u]) => {
+      const t = by / Math.hypot(v - y, u - z);
+      return [y + (v - y) * t, z + (u - z) * t] as const;
+    });
+  });
+
+type Slope = readonly [up: number, out: number];
+
+/** Strip round a fold, turning from the sheet before it to the one after. */
+function fold(w: MeshWriter, [a, b, c, d]: readonly [Pt, Pt, Pt, Pt], [y0, y1]: readonly [number, number], from: Slope, to: Slope, [u0, v0, u1, v1]: readonly [number, number, number, number]): void {
+  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  // Out of the wall along this stretch of it.
+  const [ox, oz] = [(a.z - b.z) / l, (b.x - a.x) / l];
+  const facing = ([up, out]: Slope) => [ox * up, -out, oz * up] as const;
+  const i = w.vertex(a.x, y0, a.z, ...facing(from), u0, v0);
+  w.vertex(b.x, y0, b.z, ...facing(from), u1, v0);
+  w.vertex(c.x, y1, c.z, ...facing(to), u1, v1);
+  w.vertex(d.x, y1, d.z, ...facing(to), u0, v1);
+  w.tri(i, i + 1, i + 2);
+  w.tri(i, i + 2, i + 3);
 }
 
 /** Extrude a profile of [y, z] points along the panel, mitred at both ends. List points bottom → out → top. */
-export function sweep(w: MeshWriter, p: Panel, profile: readonly (readonly [number, number])[], o: SweepOptions = {}): void {
+export function sweep(w: MeshWriter, p: Panel, from: Profile, o: SweepOptions = {}): void {
+  const profile = o.fold ? folded(from, o.fold) : from;
   const line = (z: number): Pt[] => {
     let pts = rail(p, z);
     if (o.from !== undefined) pts = [{ x: o.from, z }, ...pts.slice(p.left.cut ? 2 : 1)];
@@ -191,6 +222,7 @@ export function sweep(w: MeshWriter, p: Panel, profile: readonly (readonly [numb
     return pts;
   };
   const rails = profile.map(([, z]) => line(z));
+  const slope = (k: number): Slope => [profile[k]![0] - profile[k - 1]![0], profile[k]![1] - profile[k - 1]![1]];
   let v = profile[0]![0];
   for (let i = 1; i < profile.length; i++) {
     const [y0, z0] = profile[i - 1]!;
@@ -200,7 +232,12 @@ export function sweep(w: MeshWriter, p: Panel, profile: readonly (readonly [numb
     const v1 = v + Math.hypot(y1 - y0, z1 - z0);
     for (let j = 0; j < lo.length - 1; j++) {
       const [a, b, c, d] = [lo[j]!, lo[j + 1]!, hi[j + 1]!, hi[j]!];
-      w.quad([a.x, y0, a.z], [b.x, y0, b.z], [c.x, y1, c.z], [d.x, y1, d.z], [a.x, v, a.x + Math.hypot(b.x - a.x, b.z - a.z), v1]);
+      const uv = [a.x, v, a.x + Math.hypot(b.x - a.x, b.z - a.z), v1] as const;
+      if (o.fold && i % 2 === 0) {
+        fold(w, [a, b, c, d], [y0, y1], slope(i - 1), slope(i + 1), uv);
+        continue;
+      }
+      w.quad([a.x, y0, a.z], [b.x, y0, b.z], [c.x, y1, c.z], [d.x, y1, d.z], uv);
     }
     v = v1;
   }

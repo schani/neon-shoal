@@ -24,9 +24,9 @@ interface Shaded {
   thin?: N;
 }
 
-/** How much of what mirrors at this roughness is a picture of its own rather than plain bounced light. */
-export const sharpness = (rough: N): N => {
-  const t: N = float(0.52).sub(rough).div(0.12).clamp();
+/** How much of what mirrors at this roughness is a picture of its own rather than plain bounced light. Metal has nothing else to show, so there it changes slowly. */
+export const sharpness = (rough: N, metal: N = float(0)): N => {
+  const t: N = float(0.52).sub(rough).div(metal.mul(0.14).add(0.12)).clamp();
   return t.mul(t).mul(t.mul(-2).add(3));
 };
 
@@ -52,9 +52,15 @@ export function ambient(gi: RadianceVolume, s: Shaded, mirror: (bounced: N) => N
   const past: N = (s.thin ?? float(0)).mul(0.7).toVar();
   const bounced: N = gi.probes.irradiance(s.position.add(v.mul(past.mul(1.4))), n.mul(past.oneMinus().div(past.add(1)))).mul(past.add(1)).toVar();
   const glossy: N = bounced.toVar();
-  const sharp: N = sharpness(s.rough).toVar();
+  const sharp: N = sharpness(s.rough, s.metal).toVar();
+  If(s.metal.greaterThan(0.3).and(sharp.lessThan(0.99)), () => {
+    // Where a dull mirror looks on the whole.
+    const a: N = s.rough.mul(s.rough).toVar();
+    const lean: N = a.oneMinus().mul(a.oneMinus().sqrt().add(a));
+    glossy.assign(gi.probes.irradiance(s.position, mix(n, v.negate().reflect(n), lean)));
+  });
   If(sharp.greaterThan(0.01).and(max(spec.x, spec.y, spec.z).greaterThan(0.012)), () => {
-    glossy.assign(mix(bounced, mirror(bounced), sharp));
+    glossy.assign(mix(glossy, mirror(glossy), sharp));
   });
   const specAo: N = nv.add(ao).pow(exp2(s.rough.mul(-16).sub(1))).sub(1).add(ao).clamp();
   // Light bouncing inside a bright crevice keeps it brighter than its occlusion alone.

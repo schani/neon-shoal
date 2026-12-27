@@ -240,7 +240,7 @@ export class Plumes {
 const tint = new Color();
 /** Diesel, and how thick it is against a wet chimney. */
 const SOOT = 0x8c857c;
-const HAZE = 0.55;
+const HAZE = 0.8;
 
 /** Corners on the unit circle in xz and 0..1 in y, one in the middle of either end, and a square below for the shade. */
 function hull(): InstancedBufferGeometry {

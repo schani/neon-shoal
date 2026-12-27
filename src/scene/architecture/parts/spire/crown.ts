@@ -114,7 +114,7 @@ export function cap(w: MeshWriter, f: Front): void {
   sweep(w, p, [[h, out - 0.03], [h + wall - 0.12, out - 0.03], [h + wall - 0.12, -0.24], [h - 0.02, -0.24], [h, out - 0.03]], shut);
   // Coping: a folded metal cap with a drip on both sides.
   metal(w, k);
-  sweep(w, p, [[h + wall - 0.16, out + 0.02], [h + wall, out], [h + wall + 0.02, -0.25], [h + wall - 0.1, -0.3]], shut);
+  sweep(w, p, [[h + wall - 0.16, out + 0.02], [h + wall, out], [h + wall + 0.02, -0.25], [h + wall - 0.1, -0.3]], { ...shut, fold: 0.012 });
   if (high && d.crown === 'frame') openFrame(w, f, out, tall + 0.7, shut);
   else if (high) screen(w, f, out - 0.03, tall);
   const s = c.frnd(c.wall.edge, 470);

@@ -44,7 +44,7 @@ fn ${name}(P: vec3f, N: vec3f, V: vec3f, dist: f32, px: vec3f, py: vec3f, uv: ve
     if (a.y > a.x && a.y > a.z) { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 0, 1); } else if (a.x > a.z) { f.T = vec3f(0, 0, 1); f.B = vec3f(0, 1, 0); } else { f.T = vec3f(1, 0, 0); f.B = vec3f(0, 1, 0); }
     f.uv = vec2f(dot(P, f.T), dot(P, f.B)); f.dx = vec2f(dot(px, f.T), dot(px, f.B)); f.dy = vec2f(dot(py, f.T), dot(py, f.B));
   }
-  f.curved = step(2e-3, (length(turnX) + length(turnY)) / max(length(px) + length(py), 1e-6)); f.open = open;
+  f.bend = (length(turnX) + length(turnY)) / max(length(px) + length(py), 1e-6); f.curved = step(2e-3, f.bend); f.open = open;
   f.tint = pow(max(tint.rgb, vec3f(0)), vec3f(2.2)); f.glow = tint.a; f.id = i32(round(data.x * 255.0)); f.seed = data.y; f.wear = data.z; f.ao = data.w; f.part = part; f.restless = restless;
   let e = Env(sky.x, sky.y, sky.z, sky.w, clock.x, clock.y);
   var o: Surf;

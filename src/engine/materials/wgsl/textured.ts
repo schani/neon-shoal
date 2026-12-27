@@ -108,8 +108,13 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   var alb = mix(a.c * shift, coat, paint); let dust = cLum(alb);
   // Years of sun: whole stretches of wall and roof have paled more than others.
   alb = mix(vec3f(cLum(alb)), alb, mix(0.8, 1.2, smoothstep(0.36, 0.64, vast.g))) * mix(0.86, 1.1, smoothstep(0.36, 0.64, vast.b));
-  alb *= 0.82 + 0.36 * patchy; rough += (mid.a - 0.5) * 0.1;
+  alb *= 0.82 + 0.36 * patchy; rough += (mid.a - 0.5) * 0.1 * (1.0 - 0.5 * metal);
 
+  if (f.id == ${Mat.darkMetal} && f.bend > 40.0) {
+    // Folds are where paint is rubbed off first, here and there down to the steel.
+    let fine = cloud(noise, samp, w / 0.7, px / 0.7); let bare = smoothstep(40.0, 70.0, f.bend) * smoothstep(0.47, 0.6, fine.b * 0.5 + fine.a * 0.2 + mid.r * 0.3) * (0.4 + 0.6 * f.wear);
+    alb = mix(alb, vec3f(0.3, 0.285, 0.265), bare * 0.8); rough = mix(rough, 0.42, bare);
+  }
   if (ribbed) {
     // Sheets of different batches, lapped over each other.
     alb *= (0.88 + 0.24 * plate.x) * (1.0 - 0.5 * cBar(low - 0.012, 0.024, px)) * (1.0 - 0.3 * cBar(fract(along / 0.754) * 0.754 - 0.01, 0.012, px));
@@ -179,7 +184,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   // Water: soaked pores, a film over the grain, puddles in the lows, rivulets on tight walls.
   // Under a roof the ground is only as wet as the feet that cross it, and the rain blows in unevenly; walls are splashed at the foot.
   let reached = smoothstep(0.1, 0.9, f.open + (mid.b - 0.5) * 0.6); let sky = select(clamp(0.5 + 0.35 * streak + 0.3 * e.rain + e.rain * exp(-max(rise, 0.0) / 0.3), 0.0, 1.0), 1.0, up > 0.6) * smoothstep(-0.5, 0.1, up) * mix(select(0.0, 0.1 + 0.4 * mid.r, up > 0.75), 1.0, reached); let wet = e.wet * sky; let soak = wet * k.porous; var f0 = mix(vec3f(0.04), alb, metal);
-  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); alb *= select(mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.24)) * 0.88, soak), vec3f(1.0 - (0.6 + 0.25 * smoothstep(0.1, 0.35, alb.g)) * film), up > 0.75); if (k.deep > 0.0 && up > 0.75) { alb *= 1.0 - 0.5 * film; } var level_ = 0.0; var shore = 0.0;
+  var film = select(wet * mix(0.72, 0.62, k.porous), 1.0 - exp(-wet * 4.0), up > 0.75); alb *= select(mix(vec3f(1), pow(clamp(alb, vec3f(0.0), vec3f(1.0)), vec3f(0.24)) * 0.88, soak), vec3f(1.0 - (0.6 + 0.25 * smoothstep(0.1, 0.35, alb.g)) * film * (1.0 - metal)), up > 0.75); if (k.deep > 0.0 && up > 0.75) { alb *= 1.0 - 0.5 * film; } var level_ = 0.0; var shore = 0.0;
   if (up > 0.75 && k.soft == 0.0) {
     let basin = cloud(noise, samp, f.P.xz / 9.7 + 0.21, px / 9.7); let drift = (basin.r - 0.5) * 1.1 + (mid.r - 0.5) * 0.8 + (basin.a - 0.5) * 0.12;
     // Modelled ground says through its seed where water gathers: gutters and hollows.
@@ -196,7 +201,7 @@ fn textured(f: Frag, e: Env, ${LOOKS_PARAM}, ${SCANS}) -> Surf {
   if (level_ > 0.0) {
     var ripple = puddleSlope(f.P.xz, f.dist, e.time, e.rain);
     ripple = vec2f(dot(vec3f(ripple.x, 0.0, ripple.y), f.T), dot(vec3f(ripple.x, 0.0, ripple.y), f.B));
-    n = mix(n, ripple, level_); alb *= 1.0 - 0.35 * level_ * k.porous; rough = mix(rough, 0.05, level_); metal *= 1.0 - level_; ao = mix(ao, f.ao, level_);
+    n = mix(n, ripple, level_); alb *= 1.0 - 0.35 * level_ * k.porous; rough = mix(rough, 0.05, level_); ao = mix(ao, f.ao, level_);
     if (f.id == ${Mat.asphalt} || f.id == ${Mat.crackedAsphalt}) { let oil = smoothstep(0.7, 0.85, big.b + (mid.a - 0.5) * 0.2) * level_; f0 = mix(f0, oilFilm(big.r + mid.a * 0.35, nv) * 0.09, oil * 0.6); }
   } else if (k.porous < 0.3 && abs(up) < 0.5 && wet > 0.05 && k.soft == 0.0 && f.dist < 12.0) {
     // Trickles that wander down with a heavy head and a thinning tail, and the beads they leave between them.
