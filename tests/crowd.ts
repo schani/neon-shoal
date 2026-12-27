@@ -13,7 +13,7 @@ import { World } from '../src/scene/life/world';
 
 type Place = readonly [number, number, number];
 /** Eye, heading: one street in each of the six districts. */
-const VIEWS = {
+export const VIEWS = {
   stacks: [-50.6, -6.7, -2.214], spire: [49, -17, 2.498], foundry: [29, 53, 0.928],
   canopy: [-12.2, 64.6, 5.64], vapor: [-33.4, 6.2, 2.498], yokocho: [7.4, -48.2, -2.214],
 } as const satisfies Record<string, Place>;
@@ -30,7 +30,7 @@ export const { avatars } = JSON.parse(readFileSync('public/assets/people/cast/bo
 const { clips } = JSON.parse(readFileSync('public/assets/people/acts.json', 'utf8')) as { clips: Clip[] };
 
 /** The crowd as drawn, on paper. */
-function city(rain: number) {
+export function city(rain: number) {
   G.rain.value = rain;
   const grid = createGrid();
   const town = new Town(grid);

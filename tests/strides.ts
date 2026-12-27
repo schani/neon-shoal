@@ -14,6 +14,8 @@ interface Stand {
   knees: number[];
   head: V3;
   chest: V3;
+  pelvis: V3;
+  ankles: V3[];
 }
 
 /** What one frame of somebody looks like. */
@@ -36,6 +38,8 @@ export function standOf(channels: Float32Array, time: number): Stand {
     }),
     head: joint(HEAD),
     chest: joint(CHEST),
+    pelvis: joint(0),
+    ankles: FEET.map(([foot]) => joint(foot)),
   };
 }
 

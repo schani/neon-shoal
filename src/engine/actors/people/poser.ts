@@ -243,10 +243,11 @@ fn rise(thigh: u32, to: vec3f) -> f32 {
   let l = 0.99 * (distance(P[thigh], P[thigh + 1u]) + distance(P[thigh + 1u], P[thigh + 2u])); let way = P[thigh] - to;
   return sqrt(max(l * l - dot(way.xz, way.xz), 0.0)) - way.y;
 }
-/** Bends a leg to a pinned foot; the knee goes on pointing as recorded. */
+/** Bends a leg to a pinned foot, or as near to it as it gets on the ground; the knee goes on pointing as recorded. */
 fn pin(thigh: u32, at: vec4f, way: vec4f) {
-  let f = thigh + 2u; let toe = qrot(way, P[f + 1u] - P[f]);
-  limb(thigh, at.xyz - toe, qrot(qmul(turn(vec3f(0, 1, 0), at.w * 0.5), Q[thigh]), vec3f(0, 1, 0)));
+  let f = thigh + 2u; let toe = qrot(way, P[f + 1u] - P[f]); let l = 0.9975 * (distance(P[thigh], P[thigh + 1u]) + distance(P[thigh + 1u], P[f]));
+  var to = at.xyz - toe - P[thigh]; to = vec3f(to.xz * min(1.0, sqrt(max(l * l - to.y * to.y, 0.01)) / max(length(to.xz), 0.01)), to.y).xzy;
+  limb(thigh, P[thigh] + to, qrot(qmul(turn(vec3f(0, 1, 0), at.w * 0.5), Q[thigh]), vec3f(0, 1, 0)));
   Q[f] = normalize(qmul(way, Q[f])); Q[f + 1u] = normalize(qmul(way, Q[f + 1u])); P[f + 1u] = P[f] + toe;
 }
 /** Toes bend where they would go into the ground. */
@@ -338,7 +339,8 @@ fn tread(thigh: u32, body: u32, ground: f32) {
   if (pinned) {
     let undo = qmul(upright, qinv(Q[0])); let l = held(14u, m8, m11.x, undo); let r = held(18u, m9, m11.y, undo);
     let to = m8.xyz - qrot(l, P[17] - P[16]); let other = m9.xyz - qrot(r, P[21] - P[20]);
-    let down = max(max(short(14u, to), short(18u, other)), 0.0) - still * clamp(min(rise(14u, to), rise(18u, other)), 0.0, 0.05);
+    // Kerbs take the hips down, long steps hardly.
+    let down = clamp(max(short(14u, to), short(18u, other)), 0.0, 0.03 - min(min(m10.x, m10.w), 0.0)) - still * clamp(min(rise(14u, to), rise(18u, other)), 0.0, 0.05);
     for (var i = 0u; i < F.moved; i++) { P[i] = P[i] - vec3f(0, down, 0); }
     pin(14u, m8, l); pin(18u, m9, r); tread(14u, body, m10.x); tread(18u, body, m10.w);
   } else if (still > 0.001) {
