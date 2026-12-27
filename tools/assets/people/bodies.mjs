@@ -25,6 +25,8 @@ const INSIDE = 0.5;
 const LINING = 0.5;
 /** Triangles per level, solid and cut-out hair, and how much normals, charts and colours count (see settle). */
 const LEVELS = [[1e9, 1e9], [3000, 600, [0.15, 0.4, 0.2]], [1600, 280, [0.1, 0.2, 0.15]], [800, 90, [0.05, 0.1, 0.1]], [400, 50, [0.05, 0.1, 0.1]], [190, 0, [0.03, 0.05, 0.05]]];
+/** Triangles per level of lamps sewn on, which would be the first to go, and of what holds them. */
+const LAMPS = [[1e9, 1e9], [600, 500], [320, 140], [150, 0], [70, 0], [36, 0]];
 /** How many times more a machine gets, whose parts would fall to splinters. */
 const MACHINE = 2.4;
 /** How many times more detail heads get than the rest, per level. */
@@ -161,10 +163,13 @@ export async function bakeBody(dir, name) {
   });
   // Lashes of a doll go, the fringe of the scarf stays.
   if (veiled) tris[1] = tris[1].filter((_, i, all) => ![0, 1, 2].every((k) => eyes.some((e) => Math.hypot(...e.map((c, a) => c - pos[all[i - (i % 3) + k] * 3 + a])) < 0.04)));
+  const lamp = (v) => (V.part[v] !== 2 || region.of[v] < Region.coat ? 2 : region.of[v] === Region.glow ? 0 : 1);
+  const [glows, holders, others] = [0, 1, 2].map((k) => tris[0].filter((_, i, all) => lamp(all[i - (i % 3)]) === k));
   const lods = LEVELS.map(([solid, hair, weights], l) => {
     const cards = simplify(tris[1], hair, pos, nrm, uv);
     if (!weights) return [Uint32Array.from(tris[0]), cards];
-    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows, eyes }, tris[0], solid * (kit?.bare ? MACHINE : 1), weights, HEADS[l]);
+    const lights = [glows, holders].flatMap((list, k) => Array.from(simplify(list, LAMPS[l][k], pos, nrm, uv)));
+    const s = settle({ pos, nrm, uv, part: V.part, kind: region.of, open: ao, shows: region.shows, eyes }, others, solid * (kit?.bare ? MACHINE : 1), weights, HEADS[l]);
     const base = mesh.part.length;
     for (const k of ['pos', 'nrm', 'uv']) for (const v of s[k]) mesh[k].push(v);
     for (const v of s.from) {
@@ -172,7 +177,7 @@ export async function bakeBody(dir, name) {
       for (const [k, from] of [['part', V.part], ['ao', ao]]) mesh[k].push(from[v]);
     }
     mesh.region.push(...s.kind);
-    return [Uint32Array.from(s.tris, (v) => v + base), cards];
+    return [Uint32Array.from([...s.tris.map((v) => v + base), ...lights]), cards];
   });
   mesh.shell = new Array(mesh.part.length).fill(0);
   air(mesh, lods);

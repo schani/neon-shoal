@@ -447,8 +447,9 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const smooth: N = n.toVar();
     const sleeve: N = flags.bitAnd(uint(SLEEVE)).notEqual(uint(0)).toVar();
     const cut: N = flags.shiftRight(28).toVar();
-    /** A number for each: parka, trench coat, anorak, slicker, cagoule, belted. */
-    const by = (...v: number[]): N => v.slice(0, -1).reduceRight((rest: N, x, k) => cut.equal(uint(k)).select(float(x), rest), float(v.at(-1)!));
+    /** A number for each: parka, trench coat, anorak, slicker, cagoule, belted; a poncho has nothing sewn on. */
+    const by = (...v: number[]): N => v.reduceRight((rest: N, x, k) => cut.equal(uint(k)).select(float(x), rest), float(0));
+    const poncho: N = cut.greaterThan(uint(5)).toVar();
     const lies: N = sleeve.select(vec2(q.x.div(0.48).add(16 / 15), height.sub(0.16).div(0.88)), vec2(q.x.div(0.96), height.sub(0.3).div(1.55))).mul(vec2(15 / 32, 1)).add(vec2(1 / 64, 0));
     const folds: N = shared('folds', lies).toVar();
     // Where a sleeve is sewn in and on top of the shoulders the charts do not meet.
@@ -458,7 +459,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     const bell = (off: N, wide: number): N => off.div(wide).pow2().negate().exp();
     const belted: N = by(0, 1, 0, 0, 0, 1).toVar();
     const pulled: N = shared('cloth', sleeve.select(vec2(flat.x.mul(0.9), height.mul(6)), vec2(flat.x.mul(5), height.mul(0.8))).add(seed)).xy.mul(2).sub(1).mul(sleeve.select(vec2(0, bell(height.sub(ELBOW), 0.08).add(bell(height.sub(CUFF), 0.06).mul(0.7))), vec2(bell(height.sub(BELT), 0.1).mul(belted), 0)));
-    const slope: N = folds.xy.mul(2).sub(1).mul(1.2).mul(even).add(crumpled.xy.mul(2).sub(1).mul(0.2)).add(pulled).toVar();
+    const slope: N = folds.xy.mul(2).sub(1).mul(1.2).mul(poncho.select(float(0), even)).add(crumpled.xy.mul(2).sub(1).mul(0.2)).add(pulled).toVar();
     // Rain lies on hood and shoulders and runs down in streaks; the rest stays dry.
     const over: N = sleeve.select(smoothstep(0.62, 0.3, height), smoothstep(1.12, 1.42, height));
     const streak: N = clouds(vec2(flat.x.mul(34), height.mul(2.2).add(seed.mul(9)))).smoothstep(0.62, 0.8).mul(sleeve.select(float(0), smoothstep(0.8, 1.35, height))).mul(0.42);
@@ -469,7 +470,7 @@ export function personMaterial(gi: RadianceVolume, fog: Fog, b: PeopleBuffers, t
     // Finer than a pixel they would only flicker.
     const pixel: N = (flat.dFdx() as N).abs().add((flat.dFdy() as N).abs()).length().mul(G.fine).toVar();
     const fine: N = smoothstep(0.007, 0.0026, pixel).toVar();
-    const trunk: N = sleeve.select(float(0), float(1)).toVar();
+    const trunk: N = sleeve.or(poncho).select(float(0), float(1)).toVar();
     const shaded: N = float(0).toVar();
     const seam = (off: N, dir: N, on: N = trunk): N => {
       const at: N = off.div(0.0026);

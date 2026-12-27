@@ -67,13 +67,13 @@ const HEAD = 0.6;
 const PARTS = 20;
 
 /** Something worn or carried. */
-export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy' | 'clearCoat';
-const CLEAR = new Set<Piece>(['clearCoat', 'clearCanopy']);
+export type Piece = (typeof FITTED)[number] | (typeof GEAR)[number] | 'clearCanopy' | 'clearCoat' | 'clearPoncho';
+const CLEAR = new Set<Piece>(['clearCoat', 'clearPoncho', 'clearCanopy']);
 /** Those that differ from body to body. */
-const FIT = new Set<Piece>([...FITTED, 'clearCoat']);
+const FIT = new Set<Piece>([...FITTED, 'clearCoat', 'clearPoncho']);
 
 /** Too small to matter from the fourth mesh on. */
-const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera', 'monocle', 'wrist']);
+const SMALL = new Set<Piece>(['mask', 'phones', 'phone', 'glasses', 'cup', 'smoke', 'bowl', 'camera', 'monocle', 'wrist', 'temple', 'jaw', 'throat', 'nape', 'optic']);
 /** So thin or so full of detail that little is left of them in simpler meshes. */
 const FINE = new Set<Piece>([...SMALL, 'sling', 'pack', 'rucksack', 'daypack', 'gymsack', 'slab', 'plans', 'headset', 'spine', 'frame']);
 /** Things too small to throw a shadow of their own, and sheets, whose shadows would fall on themselves. */
@@ -307,11 +307,11 @@ export class Crowd {
     add('solid', `${avatar}`, { small: false, coarse: false, shade: true });
     add('cards', pieces.some((p) => HATS.has(p)) ? `under${avatar}` : `${avatar}`, { small: false, coarse: false, shade: true });
     for (const p of pieces) {
-      if (p === 'raincoat' && pieces.includes('clearCoat')) continue;
+      if ((p === 'raincoat' && pieces.includes('clearCoat')) || (p === 'poncho' && pieces.includes('clearPoncho'))) continue;
       add(CLEAR.has(p) ? 'vinyl' : 'solid', FIT.has(p) ? `${p}${avatar}` : p, { small: SMALL.has(p), coarse: !FINE.has(p), shade: !SHADELESS.has(p) });
     }
     const guise = pieces.includes('umbrella') ? Guise.umbrella : Guise.plain;
-    const tint = (pieces.includes('raincoat') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
+    const tint = (pieces.includes('raincoat') || pieces.includes('poncho') ? Tint.coated : 0) + (pieces.includes('clearCanopy') ? Tint.clear : 0);
     const unveiled = pieces.includes('clearCanopy') ? parts.filter((p) => !(p.layer === 'vinyl' ? [ranges.vinyl.of('clearCanopy')] : [ranges.solid.of('umbrella'), ranges.solid.of('beam')]).includes(p.bucket)) : parts;
     this.outfits[person] = { avatar, parts, unveiled, guise, tint };
     const bits = (of: readonly Piece[]): number => of.reduce((sum, p, i) => sum + (pieces.includes(p) ? 1 << i : 0), 0);
@@ -383,6 +383,7 @@ export class Crowd {
       ranges.cards.put(`under${i}`, a.under);
       for (const f of FITTED) ranges.solid.put(`${f}${i}`, a.wear[f]);
       ranges.vinyl.put(`clearCoat${i}`, a.wear.raincoat);
+      ranges.vinyl.put(`clearPoncho${i}`, a.wear.poncho);
     });
     for (const k of GEAR) ranges.solid.put(k, gear[k]);
     ranges.vinyl.put('clearCanopy', gear.canopy);

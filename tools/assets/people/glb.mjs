@@ -13,7 +13,7 @@ const open = (file) => {
   return { doc: JSON.parse(data.toString('utf8', 20, 20 + size)), bin: data.subarray(28 + size) };
 };
 
-/** A list of { mesh, material, tris, nrm, uv } with nine, nine and six numbers for each triangle. */
+/** A list of { mesh, material, tris, nrm, uv, bones } with nine, nine and six numbers for each triangle, and [bone, weight] for each corner if it has some. */
 export function glb(file) {
   const { doc, bin } = open(file);
   const read = (i, n) => {
@@ -30,8 +30,9 @@ export function glb(file) {
       const at = read(attributes.POSITION, 3).map(([x, y, z]) => [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]));
       const list = indices === undefined ? at.map((_, i) => i) : read(indices, 1).flat();
       const [nrm, uv] = [['NORMAL', 3], ['TEXCOORD_0', 2]].map(([k, n]) => (attributes[k] === undefined ? at.map(() => Array(n).fill(0)) : read(attributes[k], n)));
+      const [joints, shares] = ['JOINTS_0', 'WEIGHTS_0'].map((k) => attributes[k] !== undefined && read(attributes[k], 4));
       const turned = nrm.map(([x, y, z]) => [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z));
-      out.push({ mesh: doc.meshes[node.mesh].name ?? node.name, material: doc.materials?.[material]?.name ?? '', tris: Float64Array.from(list.flatMap((v) => at[v])), nrm: Float64Array.from(list.flatMap((v) => turned[v])), uv: Float64Array.from(list.flatMap((v) => uv[v])) });
+      out.push({ mesh: doc.meshes[node.mesh].name ?? node.name, material: doc.materials?.[material]?.name ?? '', tris: Float64Array.from(list.flatMap((v) => at[v])), nrm: Float64Array.from(list.flatMap((v) => turned[v])), uv: Float64Array.from(list.flatMap((v) => uv[v])), bones: joints && list.map((v) => joints[v].map((b, k) => [b, shares[v][k]])) });
     }
     for (const c of node.children ?? []) visit(c, m);
   };

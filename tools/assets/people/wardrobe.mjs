@@ -2,6 +2,7 @@
 import { Region } from './bodies.mjs';
 import { Bvh } from './bvh.mjs';
 import { crease, fallen, NECK, three } from './folds.mjs';
+import { glb } from './glb.mjs';
 import { smooth } from './pix.mjs';
 import { BONES, INDEX } from './rig.mjs';
 import { cross, dress, grid, join, levels, normalsOf, relax, settle, tidy, trim, unit } from './shell.mjs';
@@ -167,13 +168,7 @@ export function raincoat(body, layer, cut) {
         w.set(0, (w.get(0) ?? 0) + w.get(b));
         w.delete(b);
       }
-    const low = smooth(pelvis[1] + 0.03, pelvis[1] - 0.17, y) * (Math.abs(x) < 0.45 ? 1 : 0);
-    if (low <= 0) return;
-    for (const [b, v] of w) w.set(b, v * (1 - low));
-    const r = Math.hypot(x, z - pelvis[2]) || 1;
-    const [nx, nz] = [x / r, (z - pelvis[2]) / r];
-    w.set(INDEX.get(nz > 0 ? 'HemF' : 'HemB'), low * nz * nz);
-    w.set(INDEX.get(nx > 0 ? 'HemL' : 'HemR'), low * nx * nx);
+    swung(w, [x, y, z], pelvis, 0.45);
   });
 
   const out = piece(layer);
@@ -234,6 +229,46 @@ export function raincoat(body, layer, cut) {
   // The picture goes on a little beyond the seam; what is stored are fractions, which start again at 1.
   for (let v = 0; v < out.count; v++) out.uv[v * 2] = Math.min(out.flag[v * 4 + 3] & 2 ? 0.495 : 0.99, Math.max(0, out.uv[v * 2]));
   return out;
+}
+
+/** Hem bones take over from the hips down; `reach`: how far from the middle that goes. */
+function swung(w, [x, y, z], pelvis, reach) {
+  const low = smooth(pelvis[1] + 0.03, pelvis[1] - 0.17, y) * (Math.abs(x) < reach ? 1 : 0);
+  if (low <= 0) return;
+  for (const [b, v] of w) w.set(b, v * (1 - low));
+  const r = Math.hypot(x, z - pelvis[2]) || 1;
+  const [nx, nz] = [x / r, (z - pelvis[2]) / r];
+  w.set(INDEX.get(nz > 0 ? 'HemF' : 'HemB'), low * nz * nz);
+  w.set(INDEX.get(nx > 0 ? 'HemL' : 'HemR'), low * nx * nx);
+}
+/** The number of a cut without seams and pockets, for material.ts. */
+const PLAIN = 6;
+/** What somebody draped over one body of each sex. It stands off so far that it fits the others, whose clothes are drawn in under it. */
+export function draped(file, bind, layer) {
+  const out = piece(layer);
+  const known = new Map();
+  const tris = [];
+  for (const g of glb(file))
+    g.bones.forEach((bones, i) => {
+      const [p, n, uv] = [three(g.tris, i), three(g.nrm, i), [g.uv[i * 2], g.uv[i * 2 + 1]]].map((v) => Array.from(v));
+      const key = [...p.map((v) => Math.round(v * 1e4)), ...uv.map((v) => Math.round(v * 1e4))].join();
+      if (!known.has(key)) {
+        const w = new Map(bones.filter(([, v]) => v > 0));
+        swung(w, p, bind[INDEX.get('Pelvis')], 0.3);
+        known.set(key, push(out, p, unit(n), uv, w, Region.coat, 0.9, PLAIN * 16));
+      }
+      tris.push(known.get(key));
+    });
+  const lining = new Map();
+  out.lods = coarser(out, tris, [5000, 1300, 480, 200]).map((list, l) => {
+    if (l === 3) return list;
+    const inside = (v) => {
+      if (!lining.has(v)) lining.set(v, push(out, three(out.pos, v), three(out.nrm, v).map((c) => -c), out.uv.slice(v * 2, v * 2 + 2), [0, 1, 2, 3].map((k) => [out.bone[v * 4 + k], out.weight[v * 4 + k]]), Region.coat, 0.45, PLAIN * 16));
+      return lining.get(v);
+    };
+    return [...list, ...Array.from({ length: list.length / 3 }, (_, i) => [list[i * 3], list[i * 3 + 2], list[i * 3 + 1]]).filter((t) => t.some((v) => out.pos[v * 3 + 1] < 1.3)).flatMap((t) => t.map(inside))];
+  });
+  return [out];
 }
 
 /** A piece at several triangle counts, with so many times more detail round the head; simpler ones get corners of their own. */

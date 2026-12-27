@@ -8,13 +8,15 @@ import { glb, materials } from './glb.mjs';
 import { pixels, toLinear } from './pix.mjs';
 import { BONES, INDEX, THREE } from './rig.mjs';
 
-const [UPPER, LOWER, SHOE] = [1, 2, 3];
+const [UPPER, LOWER, SHOE, GLOW, SHELL, RUBBER] = [1, 2, 3, 13, 24, 26];
 /** A garment: which meshes of <raw>/scout/<file>.glb, what they count as (jacket, trousers, or leather, which nobody dyes; by place if a function), and how many triangles it keeps. */
 const part = (file, mesh, as, count, more = {}) => ({ file, mesh, as: typeof as === 'function' ? as : () => as, count, ...more });
 /** What does not bend, but is moved and grown a little to fit the head. */
 const worn = (by, size = 1, turn = 0) => ({ bone: 'Head', by, size, turn });
 /** What only hangs from hips and legs, though arms are near. */
 const low = { on: /Pelvis|Spine$|Thigh|Calf|Foot/ };
+/** Tubes of light sewn on a jacket, and what holds them: they have no picture and hang where the jacket hangs. */
+const lamps = (file) => [part(file, file, GLOW, 1600, { made: /glow/ }), part(file, file, SHELL, 700, { made: /shell|dead/ }), part(file, file, RUBBER, 1200, { made: /tape|rubber|wire/ })];
 /** What was made in one is jacket above the belt, trousers below, and boots below `shin`; sleeves hang lower than belts. */
 const waist = (h, shin = 0) => ([x, y]) => (y > h || Math.abs(x) > 0.3 ? UPPER : y > shin ? LOWER : SHOE);
 /** Trousers several wear. */
@@ -28,14 +30,14 @@ const techChart = { 'techtrousers_m.cloth': [0.5, 0, 0.375], 'techtrousers_m.clo
  */
 export const OUTFITS = {
   Male_Adult_01: {
-    parts: [part('jacket_tech_m', 'jacket', UPPER, 4600), part('jacket_tech_m', 'epaulettes', UPPER, 300), part('jacket_tech_m', 'trousers', LOWER, 3000), part('jacket_tech_m', 'straps', SHOE, 1000, low), part('jacket_tech_m', 'shoes', SHOE, 1700, { foot: true }), part('jacket_tech_m', 'mask', SHOE, 1900, worn([0, -0.055, 0]))],
+    parts: [part('jacket_tech_m', 'jacket', UPPER, 4600), part('jacket_tech_m', 'epaulettes', UPPER, 300), part('jacket_tech_m', 'trousers', LOWER, 3000), part('jacket_tech_m', 'straps', SHOE, 1000, low), part('jacket_tech_m', 'shoes', SHOE, 1700, { foot: true }), part('jacket_tech_m', 'mask', SHOE, 1900, worn([0, -0.055, 0])), ...lamps('jacket_tech_m_lights')],
     chart: { 'jacket_tech_m.Chest2': [0, 0, 0.5], 'jacket_tech_m.Legs2': [0.5, 0, 0.5], 'jacket_tech_m.Mask1': [0, 0.5, 0.4] },
     own: [0.5, 0.5, 0.5],
     arms: -30,
-    without: ['respirator', 'rebreather', 'mask', 'headset', 'phones'],
+    without: ['respirator', 'rebreather', 'mask', 'headset', 'phones', 'glasses'],
   },
   Male_Adult_14: {
-    parts: [part('longcoat_m', 'longcoat_m', UPPER, 6200)],
+    parts: [part('longcoat_m', 'longcoat_m', UPPER, 6200), ...lamps('longcoat_m_lights')],
     chart: { 'longcoat_m.wool': [0, 0, 0.5] },
     own: [0.5, 0, 0.5],
     keep: [UPPER, LOWER, SHOE],
@@ -91,7 +93,7 @@ export const OUTFITS = {
     dark: [LOWER],
   },
   Business_Female_02: {
-    parts: [part('leatherhood_f', 'leatherhood_f', UPPER, 5200)],
+    parts: [part('leatherhood_f', 'leatherhood_f', UPPER, 5200), ...lamps('leatherhood_f_lights')],
     chart: { 'leatherhood_f.leather': [0, 0, 0.5] },
     own: [0.5, 0, 0.5],
     keep: [UPPER, LOWER, SHOE],
@@ -104,7 +106,7 @@ export const OUTFITS = {
     bare: true,
   },
   Delivery_Male_01: {
-    parts: [part('puffer_m', 'puffer_m', UPPER, 4400), ...tech],
+    parts: [part('puffer_m', 'puffer_m', UPPER, 4400), ...lamps('puffer_m_lights'), ...tech],
     chart: { 'puffer_m.nylon': [0, 0, 0.5], 'puffer_m.metal': [0, 0.5, 0.125], ...techChart },
     own: [0.5, 0.625, 0.375],
     keep: [SHOE],
@@ -124,11 +126,60 @@ export const OUTFITS = {
     dark: [UPPER],
   },
   Male_Adult_03: {
-    parts: [part('bomber_m', 'bomber_m', UPPER, 4400)],
+    parts: [part('bomber_m', 'bomber_m', UPPER, 4400), ...lamps('bomber_m_lights')],
     chart: { 'bomber_m.nylon': [0, 0, 0.5] },
     own: [0.5, 0, 0.5],
     keep: [UPPER, LOWER, SHOE],
     dark: [UPPER, LOWER],
+  },
+  Male_Adult_12: {
+    parts: [part('suedebomber_m', 'suedebomber_m', UPPER, 4200)],
+    chart: { 'suedebomber_m.cloth': [0, 0, 0.5] },
+    own: [0.5, 0, 0.5],
+    keep: [LOWER, SHOE],
+    dark: [LOWER, SHOE],
+  },
+  Male_Adult_20: {
+    parts: [part('empire_gear', 'jacket', UPPER, 4600, { aside: -0.028 }), part('empire_gear', 'trousers', LOWER, 3400), part('empire_gear', 'backpack', SHOE, 2600, { made: /Backpack/, bone: 'Spine2', by: [0, 0, 0], size: 1, turn: 0 }), part('empire_gear', 'shoes', SHOE, 1700, { foot: true }), part('empire_gear', 'respirator', SHOE, 3000, worn([-0.02, 0.05, 0.01]))],
+    chart: { 'empire_gear.material': [0, 0, 0.5], 'empire_gear.Bottom': [0.5, 0, 0.5], 'empire_gear.Helmet': [0, 0.5, 0.3125], 'empire_gear.Backpack': [0.3125, 0.5, 0.3125], 'empire_gear.Shoes': [0.625, 0.5, 0.1875] },
+    own: [0.8125, 0.5, 0.1875],
+    keep: [LOWER],
+    inner: ([, y]) => y < 0.4 || y > 1.4,
+    dark: [LOWER],
+    arms: -41,
+    sleeve: ([x, y]) => (y > 1.25 ? 0 : x < -0.206 || x > 0.137 + (1.15 - y) * 0.2 ? 2 : 1),
+    gloved: true,
+    without: ['respirator', 'rebreather', 'mask', 'headset', 'phones', 'visor', 'monocle', 'goggles', 'nightvision', 'glasses'],
+  },
+  Female_Adult_07: {
+    parts: [part('parka_f', 'parka_f', UPPER, 5000), ...lamps('parka_f_lights')],
+    chart: { 'parka_f.cloth': [0, 0, 0.5] },
+    own: [0.5, 0, 0.5],
+    keep: [UPPER, LOWER, SHOE],
+    dark: [UPPER, LOWER, SHOE],
+  },
+  Business_Female_04: {
+    parts: [part('opencoat_f', 'opencoat_f', UPPER, 4800)],
+    chart: { 'opencoat_f.wool': [0, 0, 0.5], 'opencoat_f.plastic_dark': [0, 0.5, 0.0625] },
+    own: [0.5, 0, 0.5],
+    keep: [UPPER, LOWER, SHOE],
+    inner: ([x, y, z]) => y < 0.8 || y > 1.35 || (Math.abs(x) < 0.08 && z > 0),
+    sunk: 0.012,
+    dark: [UPPER, LOWER, SHOE],
+  },
+  Construction_Male_04: {
+    parts: [part('coverall_m', 'coverall_m', waist(0.98), 6800), part('exoskeleton', 'legs', SHOE, 3000, { stiff: true, arms: 45 }), part('exoskeleton', 'upper', SHOE, 3600, { bone: 'Spine2', by: [0, -0.1, 0], size: 0.94, turn: 0, where: ([x]) => Math.abs(x) < 0.34 })],
+    chart: { 'coverall_m.cloth': [0, 0, 0.5], 'exoskeleton.Foot_brace1_1': [0.5, 0, 0.5], 'exoskeleton.Belt2_4': [0.5, 0.5, 0.25] },
+    own: [0, 0.5, 0.5],
+    keep: [SHOE],
+  },
+  Male_Adult_17: {
+    parts: [part('platevest_b', 'platevest_b', SHOE, 2310, { on: /Spine|Clav/ }), ...tech],
+    chart: { 'platevest_b.01_-_Default': [0, 0, 0.375], ...techChart },
+    own: [0, 0.5, 0.5],
+    keep: [UPPER, SHOE],
+    inner: ([, y]) => y < 0.3 || y > 0.97,
+    dark: [UPPER, SHOE],
   },
   Business_Female_03: {
     parts: [part('leathercoat_f', 'leathercoat_f', UPPER, 5000), part('ninja_f', 'ninja_f', waist(9, 0.32), 4200, { where: ([, y]) => y < 0.56, arms: 0 })],
@@ -361,17 +412,21 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
   }
   const files = [...new Set(parts.map((q) => q.file))].map((file) => [file, join(raw, 'scout', `${file}.glb`)]);
   const meshes = files.flatMap(([file, at]) => glb(at).map((g) => ({ ...g, file })));
+  const cloths = new Map();
   const pieces = parts.flatMap((q) => {
     const own = meshes.filter((g) => g.file === q.file && (!q.mesh || g.mesh === q.mesh) && (!q.made || q.made.test(g.material))).map((g) => ({ ...q, ...welded(g), material: `${q.file}.${g.material}` }));
     for (const p of own) {
+      if (!chart[p.material]) continue;
       const fine = p.nrm;
       const soft = !q.stiff && !q.bone && !q.foot;
       if (soft) p.nrm = calmed(p);
-      p.cloth = relief(p, fine, Math.round(chart[p.material][2] * SIZE));
+      const size = Math.round(chart[p.material][2] * SIZE);
+      if (!cloths.has(p.material)) cloths.set(p.material, { size, slopes: new Float32Array(size * size * 2), crease: new Float32Array(size * size), near: new Int32Array(size * size).fill(-1) });
+      relief(p, fine, cloths.get(p.material));
       const flat = (list, n) => p.tris.flatMap((v) => list.slice(v * n, v * n + n));
       if (soft) Object.assign(p, welded({ tris: flat(p.pos, 3), nrm: flat(p.nrm, 3), uv: flat(p.uv, 2) }));
-      p.uncut = p.tris;
     }
+    for (const p of own) p.uncut = p.tris;
     for (const { pos } of own) if (q.aside) for (let i = 0; i < pos.length; i += 3) pos[i] += q.aside;
     for (const p of own) if (q.where) p.tris = p.tris.filter((_, i, all) => { const t = i - (i % 3); return q.where([0, 1, 2].map((k) => (p.pos[all[t] * 3 + k] + p.pos[all[t + 1] * 3 + k] + p.pos[all[t + 2] * 3 + k]) / 3)); });
     for (const p of own) if (q.top) {
@@ -401,6 +456,8 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
     stances.set(lower, { moves, body, cloth: body.filter((b) => bare || V.part[b.i] === 0 || /Neck|Spine/.test(main(b))) });
   }
 
+  // Corners of jackets, for what is sewn on them.
+  const sewn = [];
   for (const piece of pieces) {
     const { as, bone, foot, by, size, turn, on } = piece;
     const { moves, body, cloth } = stances.get(piece.arms ?? arms) ?? {};
@@ -427,12 +484,16 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
       }
       weights = hung(piece, body.map((b) => ({ ...b, at: b.rest, n: V.nrm.slice(b.i * 3, b.i * 3 + 3) })), (b) => V.part[b.i] === 0 && /Foot|Toe|Calf/.test(main(b)));
       back = () => new THREE.Matrix4();
+    } else if (!chart[piece.material]) {
+      weights = hung({ ...piece, as: () => UPPER }, sewn, () => true);
+      back = (w) => blend(moves, w).invert();
     } else {
       weights = hung(piece, cloth, (b, as) => (bare ? true : on ? on.test(main(b)) : as === LOWER ? !/Arm|arm|Clav|Hand|Finger|Toe/.test(main(b)) : !/Hand|Finger|Toe/.test(main(b))), as([0, 9, 0]) === UPPER ? sleeve : undefined);
       back = (w) => blend(moves, w).invert();
     }
+    if (as([0, 9, 0]) === UPPER) for (const v of used) sewn.push({ at: piece.pos.slice(v * 3, v * 3 + 3), n: piece.nrm.slice(v * 3, v * 3 + 3), bones: weights[v] });
     const at = new Map();
-    const [x, y, wide] = chart[piece.material];
+    const [x, y, wide] = chart[piece.material] ?? [];
     const edge = 1 / (SIZE * wide);
     // Every triangle counts as one thing.
     piece.made = piece.tris.map((v, i) => {
@@ -443,9 +504,9 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
       at.set(id, V.part.length);
       V.pos.push(...p.fromArray(piece.pos, v * 3).applyMatrix4(m).toArray());
       V.nrm.push(...nrm);
-      V.uv.push(...[0, 1].map((k) => [x, y][k] + Math.min(1 - edge, Math.max(edge, piece.uv[v * 2 + k])) * wide));
+      V.uv.push(...[0, 1].map((k) => (wide ? [x, y][k] + Math.min(1 - edge, Math.max(edge, piece.uv[v * 2 + k])) * wide : piece.uv[v * 2 + k])));
       for (let k = 0; k < 4; k++) V.bone.push(weights[v][k]?.[0] ?? 0), V.weight.push(weights[v][k]?.[1] ?? 0);
-      V.part.push(0);
+      V.part.push(wide ? 0 : 2);
       of.push(counts[i]);
       return at.get(id);
     });
@@ -489,10 +550,10 @@ export function redress({ name, raw, V, tris, of, joint, skin, picture }) {
   const { scale, places } = packed(isles, own[2]);
   isles.forEach(({ ids, lo }, k) => { for (const v of ids) for (const a of [0, 1]) V.uv[v * 2 + a] = own[a] + places[k][a] + (V.uv[v * 2 + a] - lo[a]) * scale; });
   console.log(`  ${tris[0].length / 3} triangles, ${dressed.length / 3} of them clothes; skin at ${scale.toFixed(2)} of its size`);
-  const patches = isles.map(({ ids, lo, hi }, k) => ({ black: ids.filter((v) => (of[v] === skin ? gloved || /Foot|Toe/.test(BONES[V.bone[v * 4]][0]) : dark.includes(of[v]))).length > ids.length / 2, from: lo, size: [0, 1].map((a) => hi[a] - lo[a]), to: [0, 1].map((a) => own[a] + places[k][a]) }));
+  const patches = isles.map(({ ids, lo, hi }, k) => ({ black: ids.filter((v) => (of[v] === skin ? gloved || /Foot|Toe/.test(BONES[V.bone[v * 4]][0]) : dark.includes(of[v]) || !keep.includes(of[v]))).length > ids.length / 2, from: lo, size: [0, 1].map((a) => hi[a] - lo[a]), to: [0, 1].map((a) => own[a] + places[k][a]) }));
   // Black is not dyed.
   isles.forEach(({ ids }, k) => { if (patches[k].black) for (const v of ids) of[v] = SHOE; });
-  const made = paint({ dir, files, chart, patches, scale, picture, cloth: Object.fromEntries(pieces.map((q) => [q.material, q.cloth])) });
+  const made = paint({ dir, files, chart, patches, scale, picture, cloths });
   writeFileSync(kept, JSON.stringify({ files: made, of, V, tris }));
   return { files: made, of };
 }
@@ -575,12 +636,9 @@ function calmed({ pos, nrm, tris }) {
   }
   return out;
 }
-/** What simpler shapes lose, for every texel of a material's picture: the slope of the fine cloth against `piece.nrm`, the shade in its creases, and the nearest texel that anything wears. */
-function relief(piece, fine, size) {
+/** What simpler shapes lose, drawn into the picture of a material: the slope of the fine cloth against `piece.nrm`, the shade in its creases, and in `near` which texels are worn. */
+function relief(piece, fine, { size, slopes, crease, near }) {
   const { pos, nrm, uv, tris } = piece;
-  const slopes = new Float32Array(size * size * 2);
-  const crease = new Float32Array(size * size);
-  const near = new Int32Array(size * size).fill(-1);
   const bvh = new Bvh(pos, tris);
   const rays = Array.from({ length: 14 }, (_, i) => { const z = 1 - (i + 0.5) / 14; const a = i * 2.39996; return [Math.cos(a) * Math.sqrt(1 - z * z), Math.sin(a) * Math.sqrt(1 - z * z), z]; });
   const shade = new Map();
@@ -627,6 +685,9 @@ function relief(piece, fine, size) {
         crease[o] = Math.min(1, t.reduce((s, _, j) => s + shades[j] * mix[j], 0));
       }
   }
+}
+/** The nearest worn texel to each. */
+function spread({ near, size }) {
   let edge = [];
   near.forEach((v, k) => { if (v >= 0) edge.push(k); });
   while (edge.length) {
@@ -634,11 +695,10 @@ function relief(piece, fine, size) {
     for (const k of edge) for (const n of [k % size ? k - 1 : k, (k + 1) % size ? k + 1 : k, k - size, k + size]) if (near[n] === -1) (near[n] = near[k]), next.push(n);
     edge = next;
   }
-  if (near[0] < 0) near.forEach((_, k) => (near[k] = k));
-  return { slopes, crease, near };
+  return near;
 }
 /** Lays the pictures of all materials into one, for colour, slopes and gloss. */
-function paint({ dir, files, chart, patches, scale, picture, cloth }) {
+function paint({ dir, files, chart, patches, scale, picture, cloths }) {
   const made = Object.fromEntries(['color', 'normal', 'gloss'].map((k) => [k, join(dir, `body_${k}.png`)]));
   const look = Object.assign({}, ...files.map(([file, at]) => {
     const own = join(dir, file);
@@ -658,7 +718,8 @@ function paint({ dir, files, chart, patches, scale, picture, cloth }) {
   const byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
   for (const [material, [x, y, size, most = 255]] of Object.entries(chart)) {
     const m = look[material];
-    const { near, slopes, crease } = cloth[material];
+    const { slopes, crease } = cloths.get(material);
+    const near = spread(cloths.get(material));
     const [color, normal, rough] = ['color', 'normal', 'rough'].map((k) => (m[k] ? pixels(m[k], Math.round(size * SIZE)).data : null));
     const tint = m.tint.map((v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
     fill([x, y, size, size], (at) => {

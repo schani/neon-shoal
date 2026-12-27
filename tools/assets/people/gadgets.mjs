@@ -255,9 +255,25 @@ function barred(put, head, raw, level, whole) {
 /** Shades that are one lit slit. */
 const slits = (put, head, raw, level, whole) => model(put, whole, head, raw, 'glasses_slit', { aiStandardSurface1: shell, aiStandardSurface2: glow });
 
-export const HEADGEAR = { visor, monocle, respirator, rebreather, goggles, nightvision, headset, lightbar, dome, racer, barred, slits };
+/** A machine let into the skin, which it follows; made for a head of each sex. */
+const implant = (name) => (put, { sex, eyes }, raw, level, whole) => {
+  const list = glb(join(raw, 'scout', `implant_${name}_${sex}.glb`));
+  const corners = list.flatMap(({ tris, bones }) => bones.map((b, i) => ({ at: tris.slice(i * 3, i * 3 + 3), bones: b })));
+  const known = new Map();
+  const weigh = (p) => {
+    const key = p.map((v) => v.toFixed(4)).join();
+    if (!known.has(key)) known.set(key, corners.reduce((best, c) => { const d = Math.hypot(...c.at.map((v, k) => v - p[k])); return d < best[0] ? [d, c.bones] : best; }, [1]).at(-1));
+    return known.get(key);
+  };
+  whole('Head', list.map(({ material, tris }) => ({ region: { shell, alloy, lens, glow }[material] ?? rubber, tris: tris.map((v, i) => v - eyes[i % 3]) })), weigh);
+};
+
+export const HEADGEAR = {
+  visor, monocle, respirator, rebreather, goggles, nightvision, headset, lightbar, dome, racer, barred, slits,
+  temple: implant('temple'), jaw: implant('jaw'), throat: implant('throat'), nape: implant('nape'), optic: implant('monocle'),
+};
 /** How many triangles these keep of models, by level. */
-const COUNTS = { respirator: [3600, 1100, 260, 80], rebreather: [3000, 900, 220, 70], goggles: [2200, 700, 180, 60], nightvision: [4200, 1300, 300, 90], headset: [3400, 1100, 280, 80], lightbar: [3200, 2200, 500, 120], dome: [2200, 1000, 320, 110], racer: [3200, 1300, 600, 240], barred: [5200, 1700, 420, 130], slits: [332, 200, 90, 40] };
+const COUNTS = { respirator: [3600, 1100, 260, 80], rebreather: [3000, 900, 220, 70], goggles: [2200, 700, 180, 60], nightvision: [4200, 1300, 300, 90], headset: [3400, 1100, 280, 80], lightbar: [3200, 2200, 500, 120], dome: [2200, 1000, 320, 110], racer: [3200, 1300, 600, 240], barred: [5200, 1700, 420, 130], slits: [332, 200, 90, 40], temple: [1700, 500, 110, 24], jaw: [2400, 700, 160, 36], throat: [1700, 500, 110, 24], nape: [1700, 500, 110, 24], optic: [3200, 1000, 240, 60] };
 /** Helmets as they look from afar: `n` faces round and half as many up, laid over what lies outermost, seen from a point inside. */
 function netted(parts, n, at) {
   const met = (turn, rise) => {
@@ -290,7 +306,7 @@ const NETS = { racer: [22, 12], barred: [20, 12] };
 export const headgear = (name, sex, raw, eyes) =>
   range(4, (level) => {
     const { parts, put, whole } = solids();
-    HEADGEAR[name]((bone, region, tris, firm = !COUNTS[name]) => put(bone, region, tris, firm), HEADS[sex], raw, level, whole);
+    HEADGEAR[name]((bone, region, tris, firm = !COUNTS[name]) => put(bone, region, tris, firm), { ...HEADS[sex], sex, eyes }, raw, level, whole);
     const n = NETS[name]?.[level - 2];
     const all = n ? [...parts.filter((p) => p.firm), ...netted(parts.filter((p) => !p.firm), n, [0, 0.03, -0.09])] : parts;
     for (const p of all) p.tris = p.tris.map((v, i) => v + eyes[i % 3]);

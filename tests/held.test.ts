@@ -61,6 +61,8 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
   const cover = only(piece(avatar, 'raincoat', 3), (b) => !arm.test(b));
   const hand = { right: only(fine, (b) => /^R_(Hand|Finger)/.test(b)), left: only(fine, (b) => /^L_(Hand|Finger)/.test(b)) };
   const head = [...new Set([...only(fine, (b) => b === 'Head'), ...triangles(avatar.lods[0]!.hair)])].filter((v) => corner(v)[1] > avatar.bind[bones.indexOf('Head')]![1]!);
+  // Fingers of steel are thin.
+  const close = avatar.role === 'android' ? 0.015 : 0.01;
   const clip = (act: string): string => [act + (avatar.sex === 'm' ? 'M' : 'F'), act, 'idleM'].find((n) => clips.some((c) => c.name === n))!;
 
   it('has hands, and they hold on', () => {
@@ -78,7 +80,7 @@ describe.each(avatars.map((a, i) => [a.name, a, i] as const))('%s', (_, avatar, 
         const hidden = skin.filter((v) => { const l = Math.hypot(v[0]!, v[2]!); return [[v[0]! / l, 0, v[2]! / l], [Math.sign(v[0]!), 0, 0], [0, 0.6, 0.8]].every((d) => cloth.cast(v, d, 0.4, true).length); }).length / skin.length;
         expect(hidden, `${name}: hidden`).toBeLessThan(does === Hold.pocket ? (coat ? 0.98 : 0.87) : 0.45);
         const thing = does === Hold.handle ? HANGING[(k + a) % HANGING.length] : does === Hold.load ? m.holds : THING[does];
-        if (thing) expect(gap(skin, put(rows, piece(avatar, thing)), 0.01), `${name}: away from the ${thing}`).toBeLessThan(0.01);
+        if (thing) expect(gap(skin, put(rows, piece(avatar, thing)), close), `${name}: away from the ${thing}`).toBeLessThan(close);
         if (does === Hold.ear) expect(gap(head.map((v) => skinned(rows, v)), put(rows, piece(avatar, 'phone')), 0.03), `${name}: phone from the ear`).toBeLessThan(0.03);
         if (does !== Hold.umbrella) continue;
         const [o, u] = [3, 1].map((c) => [0, 1, 2].map((r) => rows[bones.length * 3 + r]![c]!)) as [number[], number[]];

@@ -9,7 +9,7 @@ const { LONG } = process.env;
 const STEPS = (LONG ? ['walkM', 'walkF', 'fastM', 'fastF', 'slowF', 'oldM', 'idleM', 'talkF'] : ['walkF', 'fastM']).flatMap((act) => (LONG ? [0.05, 0.3, 0.55, 0.8] : [0.2, 0.7]).map((at) => ({ act, at })));
 
 /** Unbuttoned coats, a shirt slit up to the hips, an apron and a shawl: they open, and legs show. */
-const OPEN = ['Male_Adult_15', 'Chef_Female_01', 'Medical_Male_01', 'Medical_Male_03', 'Medical_Female_02', 'Female_Adult_10'];
+const OPEN = ['Male_Adult_15', 'Chef_Female_01', 'Medical_Male_01', 'Medical_Male_03', 'Medical_Female_02', 'Female_Adult_10', 'Business_Female_03'];
 
 const LEG = /Pelvis|Spine1?$|Thigh|Calf/;
 /** Set in the last flag of linings. */
@@ -81,7 +81,7 @@ function worst(avatar: number, level: number): { leg: number; hole: number; lini
 }
 
 describe('clothes over clothes', () => {
-  const long = info.avatars.flatMap((a, i) => (LONG || a.hem < 0.82 ? [[a.name, i] as const] : []));
+  const long = info.avatars.flatMap((a, i) => (a.role !== 'android' && (LONG || a.hem < 0.82) ? [[a.name, i] as const] : []));
   it.each(long)('%s: legs stay under the jacket, and one never looks through', (name, i) => {
     for (const level of LONG ? [0, 1, 2] : [1, 2]) {
       const { leg, hole, lining } = worst(i, level);

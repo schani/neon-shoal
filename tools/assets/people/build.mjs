@@ -84,7 +84,7 @@ if (what === 'motion') {
     const loose = wardrobe.loose(b);
     const coated = !hat && !loose && !COATLESS.includes(role) && !COATLESS.includes(name);
     const cut = avatars.length % wardrobe.CUTS.length;
-    const hidden = coated ? wardrobe.covered({ ...b, ...m }, cut) : new Uint8Array(m.count);
+    const hidden = wardrobe.covered({ ...b, ...m }, cut);
     const flag = new Float32Array(m.count * 4);
     for (let i = 0; i < m.count; i++) flag.set([m.part[i] === 2 ? avatars.length : layer + m.part[i], m.region[i], Math.round(m.ao[i] * 255), hidden[i] + m.shell[i] * 4], i * 4);
     const { order, lists } = optimize(m.count, [...b.lods.flat(), ...b.lods.map(([, hair]) => wardrobe.under({ ...b, ...m }, hair))]);
@@ -131,6 +131,7 @@ if (what === 'motion') {
         const b = await body(sex);
         return machine(arms.map((count, level) => ({ parts: arm(raw, b.bind, reach(b), level), count })), plain);
       }],
+      ['poncho', sex, async () => wardrobe.draped(join(raw, 'scout', `poncho_${sex}_down.glb`), (await body(sex)).bind, plain)],
       ['leg', sex, async () => {
         const { bind } = await body(sex);
         return machine(legs.map((count, level) => ({ parts: leg(raw, bind, level), count })), plain);
