@@ -332,7 +332,7 @@ export class Throng implements Troupe {
     for (const p of postsAt[s]!) {
       if (rest <= 0 || n <= 0) break;
       const { mates } = posts[p]!;
-      if (this.taken[p] || !this.reachable(p) || (mates.length && mates[0] !== p) || !rng.chance(0.55)) continue;
+      if (this.taken[p] || !this.reachable(p) || (mates.length && (mates[0] !== p || mates.length > n)) || !rng.chance(0.55)) continue;
       for (const q of mates.length ? mates : [p]) {
         if (this.taken[q]) continue;
         const i = this.spawn(s, posts[q]!.x, posts[q]!.z);
@@ -385,7 +385,7 @@ export class Throng implements Troupe {
         [right, back] = [0.58 * Math.sign(right), 0.12];
       }
       pace[i] = pace[first]!;
-      strides.join(i, first, right, back);
+      strides.join(i, first, right, back, k);
       strides.launch(i);
       if (k === 0) strides.beside[right > 0 ? 1 : 0][first] = Math.abs(right);
       // Never in step.

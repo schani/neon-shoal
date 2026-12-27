@@ -243,6 +243,7 @@ export class People implements Streets {
       for (let k = this.goal(tier) - this.tally.roam; k > 0 && this.spawn(null); k--);
       for (let k = hands(this.docks.length, world.houses) - this.tally.work; k > 0; k--) this.hire(null);
       for (const s of world.spots) if (this.rng.next() < this.full(tier) * world.lived[s.node]!) this.seat(s);
+      this.count();
     }
     yield;
     const street = new Pavement(world, this.solids());

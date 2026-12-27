@@ -1,10 +1,8 @@
 import type { Walkers } from '../src/engine/actors/people/walkers';
 import { DECK_Y } from '../src/model';
 import type { Pavement } from '../src/scene/life/pavement';
-import { prepare, Walkmesh } from '../src/scene/life/walkmesh';
+import { Walkmesh } from '../src/scene/life/walkmesh';
 import { G, Sim } from './sim';
-
-await prepare();
 
 /** Seconds between two looks, and metres from the camera within which walkers are judged. */
 const LOOK = 0.1;

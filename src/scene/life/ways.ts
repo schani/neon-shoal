@@ -1,5 +1,5 @@
 import type { Pavement } from './pavement';
-import { KEPT, STATION, type Strides } from './strides';
+import { BEHIND, KEPT, STATION, type Strides } from './strides';
 import type { Walkmesh } from './walkmesh';
 
 const MASK = KEPT - 1;
@@ -7,6 +7,8 @@ const MASK = KEPT - 1;
 const FIRM = 4;
 const ROUNDED = 7;
 const PASSES = 7;
+/** Of the stations that are kept, those for what lies behind somebody. */
+const SPARE = BEHIND + 2;
 /** Share by which a lane gives way to the straight line. */
 const CUTS = 0.35;
 /** Metres kept at the end of a side: from what closes the street beside it, and from an open corner. */
@@ -35,8 +37,9 @@ export class Ways {
   begin(i: number): void {
     const { strides } = this;
     strides.clear(i);
-    this.endX[i] = strides.x[i]!;
-    this.endZ[i] = strides.z[i]!;
+    const p = i * KEPT + strides.last[i]!;
+    this.endX[i] = strides.bx[p]!;
+    this.endZ[i] = strides.bz[p]!;
   }
 
   /** On through side `e` of a street, and from there through `then`, or -1; `lane`: from the right of it, -1, to the left, 1. `fine`: round what stands there. False if there is no way. */
@@ -109,6 +112,7 @@ export class Ways {
       const [x, z] = from(bx[p]!, bz[p]!);
       [bx[p], bz[p]] = [bx[p]! + x, bz[p]! + z];
     }
+    for (let k = Math.floor(done[i]!) + 2; k <= last[i]!; k++) this.strides.settle(i, k);
   }
 
   /** Lays out what is left of a way once more, for somebody who comes into view or whose street has changed. False if there is no way. */
@@ -160,7 +164,7 @@ export class Ways {
         // So much is kept at most: whatever is further is laid out later.
         const f = (STATION - gone) / l;
         [ax, az] = [ax + (x - ax) * f, az + (z - az) * f];
-        if (last[i]! - Math.floor(done[i]!) < KEPT - 6) strides.station(i, ++last[i]!, ax, az);
+        if (last[i]! - Math.floor(done[i]!) < KEPT - SPARE) strides.station(i, ++last[i]!, ax, az);
         l = Math.hypot(x - ax, z - az);
         gone = 0;
       }
@@ -170,7 +174,7 @@ export class Ways {
     [this.endX[i], this.endZ[i]] = [line.at(-2)!, line.at(-1)!];
     if (last[i] === before) return;
     // The way begins at their feet, and is firm just before them.
-    const from = Math.max(Math.floor(done[i]!) + (before ? FIRM : 1), before - ROUNDED, 1);
+    const from = Math.max(before > 1 ? Math.floor(done[i]!) + FIRM : before + 1, before - ROUNDED);
     for (let pass = 0; pass < PASSES; pass++)
       for (let k = from; k < last[i]!; k++) {
         p = i * KEPT + (k & MASK);
@@ -183,5 +187,6 @@ export class Ways {
       strides.low[p] = strides.high[p] = NaN;
       if (fine && this.mesh.near(bx[p]!, bz[p]!, REACH)) [bx[p], bz[p]] = [this.mesh.at.x, this.mesh.at.z];
     }
+    for (let k = from; k <= last[i]!; k++) strides.settle(i, k);
   }
 }

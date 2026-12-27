@@ -51,6 +51,8 @@ const { FormationView } = await import('../src/scene/formations/formationView');
 const { Stage } = await import('../src/scene/formations/stage');
 const { survey } = await import('../src/scene/architecture/underfoot');
 const { Life } = await import('../src/scene/life/life');
+const { prepare } = await import('../src/scene/life/walkmesh');
+await prepare();
 export const { G } = await import('../src/engine');
 vi.doUnmock('../src/engine');
 vi.resetModules();

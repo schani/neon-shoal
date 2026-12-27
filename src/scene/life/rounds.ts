@@ -96,8 +96,7 @@ export class Rounds {
     if (x === p.aimX && z === p.aimZ) return;
     if (!on && dist(x - strides.x[i]!, z - strides.z[i]!) < THERE) this.stop(p);
     else {
-      const m = strides.mode[i];
-      const walks = m === Step.walk || m === Step.wait;
+      const walks = strides.mode[i] === Step.walk;
       if (!walks || strides.ends[i]) ways.begin(i);
       const lay = (fine: boolean): boolean => (on ? ways.to(i, x, z, fine) : ways.finish(i, x, z, face, fine));
       if (!lay(!skirts)) lay(false);
@@ -119,8 +118,7 @@ export class Rounds {
 
   /** Somebody built where they walk. */
   mend(p: Mover): void {
-    const m = this.strides.mode[p.row];
-    if ((m === Step.walk || m === Step.wait) && !this.ways.mend(p.row)) this.stop(p);
+    if (this.strides.mode[p.row] === Step.walk && !this.ways.mend(p.row)) this.stop(p);
   }
 
   /** Stays where they are. */
