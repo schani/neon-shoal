@@ -24,6 +24,8 @@ const FULL = 5;
 const EACH = 48;
 const VISITS = 5;
 const KNOWN = 9000;
+/** At home in all districts. */
+const EVERYWHERE = (1 << STYLE_COUNT) - 1;
 /** What takes both arms. */
 const LADEN: ReadonlySet<number> = new Set([Hold.load, Hold.bar, Hold.broom]);
 /** What hides or shades a face. */
@@ -83,14 +85,15 @@ export class Wardrobe implements Tailor {
   ) {}
 
   meet(i: number, who: number, quarter: number): number {
-    const from = who % VISITS ? quarter : Math.floor(who / VISITS) % STYLE_COUNT;
+    const visits = !(who % VISITS);
+    const from = visits ? Math.floor(who / VISITS) % STYLE_COUNT : quarter;
     const k = ((i % (HABITS * FULL)) * EACH + (who % EACH)) * STYLE_COUNT + from;
     const strangers = this.strangers[raining() ? 1 : 0];
     if (strangers.size > KNOWN) strangers.clear();
     this.guest = strangers.get(k) ?? this.create(k);
     strangers.set(k, this.guest);
     this.throng.alike.know(i, this.guest.keys);
-    return 1 << from;
+    return visits ? EVERYWHERE : 1 << from;
   }
 
   stay(i: number): void {
