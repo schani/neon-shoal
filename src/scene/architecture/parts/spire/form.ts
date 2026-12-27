@@ -57,9 +57,9 @@ export function isCore(cell: number, t: Tower, edge: number): boolean {
   return [0, 1, 2, 3].every((k) => k === edge || wish(k) < wish(edge));
 }
 
-/** Edge of this cell with the entrance hall, −1 for none. The upper half of a hall two storeys high asks the same question. */
+/** Edge of this cell with the entrance hall, −1 for none: some cells of a tall tower have none. The upper half of a hall two storeys high asks the same question. */
 export function entrance(town: Town, cell: number, tall: boolean): number {
-  if (hash(cell, 401) > 0.72) return -1;
+  if (tall && hash(cell, 401) > 0.72) return -1;
   let best = -1;
   let most = -1;
   for (let k = 0; k < 4; k++) {

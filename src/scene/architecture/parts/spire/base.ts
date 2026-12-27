@@ -19,6 +19,8 @@ type Kind = 'hall' | 'foyer' | 'dock' | 'ramp' | 'service' | 'vitrine' | 'glass'
 const KINDS: readonly (readonly [Kind, number])[] = [['foyer', 0.24], ['service', 0.16], ['vitrine', 0.14], ['glass', 0.1], ['blank', 0.12], ['name', 0.14], ['show', 0.1]];
 /** Towards a street a tower shows its lobby. */
 const FRONTS: readonly (readonly [Kind, number])[] = [['foyer', 0.44], ['vitrine', 0.18], ['service', 0.08], ['glass', 0.08], ['name', 0.12], ['show', 0.1]];
+/** Below a tower's height it is somebody's house: windows, or the back door. */
+const HOUSE: readonly (readonly [Kind, number])[] = [['glass', 0.6], ['vitrine', 0.2], ['service', 0.2]];
 /** Kinds that go on through the upper half of a base two storeys high. */
 const FULL: readonly Kind[] = ['hall', 'foyer', 'glass', 'show'];
 /** What the upper half of a base two storeys high shows above anything but a hall. */
@@ -31,9 +33,11 @@ function onStreet({ c }: Front): boolean {
 }
 
 function kindOf(f: Front): Kind {
-  const { c, t } = f;
+  const { c } = f;
   const e = c.wall.edge;
-  if (entrance(c.town, c.cell, t.floors >= 5) === e) return 'hall';
+  const way = entrance(c.town, c.cell, isTall(f));
+  if (way === e) return 'hall';
+  if (!isTall(f)) return way < 0 ? 'glass' : choose(HOUSE, c.frnd(e, 420));
   const street = onStreet(f);
   const r = c.frnd(e, 419);
   if (street && c.w > 3.6 && r < 0.16) return r < 0.08 ? 'dock' : 'ramp';

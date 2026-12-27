@@ -58,8 +58,8 @@ function vesselOf(c: RoomCtx): Vessel {
   return { lying, from, n, high: n * FLOOR_H, r: lying ? Math.min(1.12, reach * 0.42) : Math.min(1.9, reach - 1.05, reach * (0.5 + 0.12 * c.crnd(79))), reach, finish: FINISHES[Math.floor(c.crnd(80) * FINISHES.length)]! };
 }
 
-/** What stiffens a side of the frame, floor by floor: rods, one or two, knees, sheets against the wind. */
-const TIES = ['cross', 'knees', 'rise', 'louvre', 'knees', 'panel', 'bare'] as const;
+/** What stiffens a side of the frame, floor by floor, three or five places on at a time: rods, one or two, knees, sheets against the wind. */
+const TIES = ['cross', 'knees', 'knees', 'rise', 'louvre', 'panel', 'bare'] as const;
 
 export function frame(c: WallCtx): readonly Part[] {
   const e = c.wall.edge;
