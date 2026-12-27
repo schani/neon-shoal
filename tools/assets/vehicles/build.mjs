@@ -13,7 +13,7 @@ import { bind, describe, open, pack, TIERS } from './pack.mjs';
 import { rest } from './pool.mjs';
 
 const OUT = resolve(import.meta.dirname, '../../../public/assets/vehicles');
-export const FILES = { sedan: 'car', taxi: 'car', police: 'car', van: 'van', bus: 'bus', shuttle: 'bus', tram: 'bus', lifter: 'lifter', sampan: 'sampan', tourSampan: 'sampan', freightSampan: 'sampan', kitchenSampan: 'sampan', tug: 'tug', waterTaxi: 'waterTaxi', ferry: 'ferry', barge: 'barge', courier: 'drone', watcher: 'drone', airship: 'airship', scooter: 'scooter' };
+export const FILES = { sedan: 'car', taxi: 'car', police: 'car', van: 'van', bus: 'bus', shuttle: 'bus', tram: 'bus', lifter: 'lifter', sampan: 'sampan', tourSampan: 'sampan', freightSampan: 'sampan', kitchenSampan: 'sampan', tug: 'tug', waterTaxi: 'waterTaxi', ferry: 'ferry', barge: 'barge', rowboat: 'rowboat', courier: 'drone', watcher: 'drone', airship: 'airship', scooter: 'scooter' };
 
 const args = process.argv.slice(2);
 const flag = (name) => {
