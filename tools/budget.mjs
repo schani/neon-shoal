@@ -6,6 +6,7 @@
  * With a base both worktrees are measured in turn, so that a busy machine slows down both.
  */
 import { join } from 'node:path';
+import { footprint } from './bench/footprint.mjs';
 import { launch, visit } from './bench/visit.mjs';
 
 const o = { quality: 'high', views: 'street,orbit46,aerial130,aerial190', rounds: '2' };
@@ -31,6 +32,8 @@ const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
 const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
+/** Megabytes of the machine's memory that the two processes take in a city. */
+const PROCESSES = { high: { graphics: 2900, page: 1100 }, performance: { graphics: 2000, page: 1000 } }[o.quality];
 
 /** Frames for a day and night of every weather. */
 const DAYS = 1200;
@@ -57,9 +60,10 @@ async function measure(root, play = false) {
     views[v] = { parts, rest, triangles: r.triangles, draws: r.draws, 'KB sent': r.uploaded / 1024 };
   }
   const { textures, buffers } = await run('memory');
+  const { graphics, page } = await footprint(browser);
   const late = play ? await run('play', DAYS) : null;
   await close();
-  return { views, 'MB held': (textures + buffers) / 1e6, late };
+  return { views, 'MB held': (textures + buffers) / 1e6, processes: { graphics: graphics.total, page: page.total }, late };
 }
 
 const faults = [];
@@ -97,6 +101,11 @@ try {
   const held = middle(rounds.own.map((r) => r['MB held']));
   if (held > LIMITS['MB held']) faults.push(`${Math.round(held)} MB held, the limit is ${LIMITS['MB held']}`);
   console.log(`\n${Math.round(held)} MB held`);
+  for (const [k, limit] of Object.entries(PROCESSES)) {
+    const n = middle(rounds.own.map((r) => r.processes[k]));
+    if (n > limit) faults.push(`${Math.round(n)} MB in the ${k} process, the limit is ${limit}`);
+    console.log(`${Math.round(n)} MB in the ${k} process`);
+  }
   for (const [k, list] of Object.entries(rounds.own[0].late)) if (list.length) faults.push(`${list.length} ${k} made in play: ${[...new Set(list)].join(', ')}`);
 } catch (e) {
   faults.push(e.message);

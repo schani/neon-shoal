@@ -61,7 +61,19 @@ interface Inside {
   _bindings: { get(t: Texture): Smaller; updateForRender(o: RenderObject): void; _update(group: BindGroup, all: BindGroup[]): void };
   _pipelines: { isReady(o: RenderObject): boolean };
   _textures: { needsMipmaps(t: Texture): boolean };
-  backend: { draw(o: RenderObject, info: unknown): void; updateBinding(b: UniformBuffer): void };
+  backend: {
+    device: GPUDevice;
+    createProgram(program: Shader): void;
+    draw(o: RenderObject, info: unknown): void;
+    get(program: Shader): { module: GPUProgrammableStage };
+    updateBinding(b: UniformBuffer): void;
+  };
+}
+
+interface Shader {
+  code: string;
+  stage: string;
+  name: string;
 }
 
 /** Whether the smaller sizes of a texture have yet to be made from what a shader wrote. */
@@ -165,6 +177,20 @@ export class Renderer extends WebGPURenderer {
   constructor(...options: ConstructorParameters<typeof WebGPURenderer>) {
     super(...options);
     this.drawingPipeline = new Order();
+    const { backend } = this as unknown as Inside;
+    // A pipeline does not need its modules any more, but each one that the page holds keeps its syntax tree in memory.
+    backend.createProgram = (program) => {
+      const { code, stage, name } = program;
+      let last: WeakRef<GPUShaderModule> | undefined;
+      backend.get(program).module = {
+        entryPoint: 'main',
+        get module() {
+          const module = last?.deref() ?? backend.device.createShaderModule({ label: name ? `${stage}_${name}` : stage, code });
+          last = new WeakRef(module);
+          return module;
+        },
+      };
+    };
   }
 
   /** Takes the place of three's own. */

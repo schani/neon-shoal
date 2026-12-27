@@ -1,4 +1,4 @@
-import { HalfFloatType, type Texture } from 'three/webgpu';
+import { HalfFloatType, type Texture, type WebGPURenderer } from 'three/webgpu';
 import type { RadianceVolume } from '../gi/radianceVolume';
 import { sharpness } from '../gi/ambient';
 import { G } from '../globals';
@@ -31,6 +31,7 @@ export class ReflectionPass {
   private readonly current: Computed;
   /** The picture, and what is accumulated for the next frame. */
   private readonly target: Computed;
+  private readonly history: N;
   /** Last frame's resolved image. */
   private readonly lit: N;
   private readonly fresh: N = uniform(1);
@@ -48,21 +49,31 @@ export class ReflectionPass {
   ) {
     this.lit = input(lit);
     this.raw = new Computed('Reflection trace', (_, pixel) => this.trace(pixel), { nearest: true });
-    this.current = new Computed('Reflection accumulate', (_, pixel) => this.accumulate(pixel, texture(this.target.textures[1])));
+    this.current = new Computed('Reflection accumulate', (_, pixel) => this.accumulate(pixel, this.history));
     this.target = new Computed('Reflection filter', (_, pixel) => this.filter(pixel), { types: [HalfFloatType, HalfFloatType] });
+    this.history = input(this.target.textures[1]!);
     this.output = input(this.target.texture);
   }
 
   resize(width: number, height: number): void {
     const w = Math.ceil(width / 2);
     const h = Math.ceil(height / 2);
-    this.lost = true;
     for (const s of this.all) s.resize(w, h);
+  }
+
+  /** Carries what is accumulated over a change of size. */
+  keep(renderer: WebGPURenderer): void {
+    this.target.keep(renderer, 1);
+  }
+
+  release(): void {
+    this.target.release();
   }
 
   /** Steps of one frame. `lit` is last frame's resolved image. Without `seek` all of the reflection comes from the voxel city. */
   steps(lit: Texture, seek: boolean): Computed[] {
     this.lit.value = lit;
+    this.history.value = this.target.last(1);
     this.march.value = seek && V.continuous.value ? this.reach : 0;
     this.output.value = (seek ? this.target : this.raw).texture;
     this.fresh.value = this.lost || !V.continuous.value ? 1 : 0;

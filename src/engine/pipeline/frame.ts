@@ -149,13 +149,17 @@ export class Frame {
     const w = Math.max(8, Math.round(outWidth * scale));
     const h = Math.max(8, Math.round(outHeight * scale));
     if (w !== this.scene.width || h !== this.scene.height) {
+      const { renderer } = this.ctx;
+      if (this.occluded) {
+        this.occlusion.target.keep(renderer);
+        this.reflections.keep(renderer);
+      }
       this.scene.setSize(w, h);
       this.fogged.setSize(w, h);
       this.air.setSize(w, h);
       this.fleeting.setSize(w, h);
       Object.assign(this.depthBehind.image, { width: w, height: h });
       this.depthBehind.needsUpdate = true;
-      const { renderer } = this.ctx;
       for (const t of [this.scene, this.fogged, this.air, this.fleeting]) renderer.initRenderTarget(t);
       // three.js clears the depth of a new target on its first use, which would be after the opaque pass filled it.
       for (const t of [this.air, this.fleeting]) {
@@ -167,7 +171,6 @@ export class Frame {
       this.lamps.resize(w, h);
       this.reflections.resize(w, h);
       this.reach.resize(w, h);
-      this.occluded = false;
     }
     if (outWidth !== this.outWidth || outHeight !== this.outHeight) {
       this.outWidth = outWidth;
@@ -220,7 +223,7 @@ export class Frame {
     const { renderer, scene } = this.ctx;
     noiseFrame.value = this.index++ % 1024;
     this.tracker.begin(camera, this.scene.width, this.scene.height, this.outWidth, this.outHeight);
-    screenInputs.occlusion.value = this.occluded ? this.occlusion.target.texture : NO_OCCLUSION;
+    screenInputs.occlusion.value = this.occluded ? this.occlusion.target.last() : NO_OCCLUSION;
     V.turn.value.set(...TURNS[this.index % TURNS.length]!);
 
     let restore = this.opaque();
@@ -244,6 +247,8 @@ export class Frame {
     this.reach.render(renderer);
     this.temporal.render(renderer, camera);
     this.tracker.end(camera);
+    this.occlusion.target.release();
+    this.reflections.release();
     return !V.continuous.value;
   }
 
