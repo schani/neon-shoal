@@ -67,6 +67,7 @@ First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'm
 - Opaque materials write what they are, not how they are lit: `pipeline/lampPass.ts` lights every pixel once, afterwards.
 - Geometry is thrown away on the GPU, by cluster and triangle (`scene-gpu/`) and by prop (`props/cull.ts`), clusters and props also when they stood behind something in the last frame (`scene-gpu/depthGrid.ts`). Whoever takes away something large calls `DepthGrid.forget`.
 - Under a drawn pixel lie small triangles, so every surface shader runs more than once per pixel: what cannot be seen from afar belongs into a branch on the distance.
+- A shader holds the registers of its widest path in every pixel, also behind a branch that is not taken. So the city is drawn by kind and distance (`DRAWS` in `scene-gpu/clusters.ts`), each with its own shader, and its colours are `half` numbers (`materials/wgsl/half.ts`): together 0.6 to 1 ms of the opaque pass at High. Two variants of a material in an experiment need two `customProgramCacheKey`s, or they share one program.
 - Buffers that only the GPU reads are handed over (`lend.ts`) and leave no copy in JavaScript.
 - Of buffers written every frame only the used part is sent (`addUpdateRange`). `DynamicDrawUsage` sends all of it, every frame.
 - Every object that three.js draws costs script, some 10 µs a pass: what shares a material shares its buffers too, and one object draws it all (`vehicles/hangar.ts`, `scene-gpu/cityGeometry.ts`).
