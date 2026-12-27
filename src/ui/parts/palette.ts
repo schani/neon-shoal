@@ -5,7 +5,7 @@ import { hoverSound, iconKey, onlyIn, type Ui } from '../core/context';
 import { attr, fragment, h, hex, ja, roving } from '../core/dom';
 
 const TOOLS: readonly { id: Tool; name: string; key: string; text: string }[] = [
-  { id: 'build', name: 'Build', key: 'B', text: 'Click water or a wall to add a room' },
+  { id: 'build', name: 'Build', key: 'B', text: 'Click water, a wall or a roof to build' },
   { id: 'erase', name: 'Erase', key: 'X', text: 'Take rooms away. Right click does too' },
   { id: 'paint', name: 'Paint', key: 'C', text: 'Change district and colour of what stands' },
 ];

@@ -42,7 +42,7 @@ export function mountCoach(ui: Ui): void {
   const who = h('span.probe-who');
   const el = h('p.coach.plate.dock', { role: 'status' }, key, text, who);
   ui.root.append(el);
-  ui.store.watch((v) => (v.mode !== 'build' || v.uiHidden || v.lens ? null : v.lesson ? LINES[v.device][v.lesson] : v.probe), (now) => {
+  ui.store.watch((v) => (v.mode !== 'build' || v.uiHidden || v.lens ? null : v.lesson ? LINES[v.device][v.lesson] : v.hint?.refused ? null : v.probe), (now) => {
     el.hidden = !now;
     if (!now) return;
     const probe = 'room' in now ? now : null;

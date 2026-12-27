@@ -93,7 +93,7 @@ function ticket(ui: Ui, first: Resident): Ticket {
   } }, 'Someone else');
   const show = h('button.text-key.strong', { type: 'button', onclick: go }, icon('locate'), 'Show me');
   const detail = h('div.detail', {}, h('div.detail-in', {}, words, rows, note, h('div.detail-keys', {}, show, skip)));
-  const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'At home'), ja(JA.settled))));
+  const el = h('li.ticket', { style: `--c:${hex(first.color)}` }, h('div.paper', {}, tag, stub, detail, h('span.stamp', { 'aria-hidden': 'true' }, h('b', {}, 'Moving in'), ja(JA.settled))));
   hoverSound(ui, stub);
 
   // A new card shows what it asks for a moment and folds up to a portrait.

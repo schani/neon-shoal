@@ -1040,7 +1040,7 @@ export class Game implements GameApi {
   private describeWanted({ cell, level, text }: NonNullable<Game['wanted']>, old: GameView['hint']): GameView['hint'] {
     const { centers } = this.town.grid;
     const p = this.scene.project(centers[cell * 2]!, levelTop(level) + 1, centers[cell * 2 + 1]!);
-    if (!p) return null;
+    if (!p || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
     const { x, y } = this.pixel(p);
     return old?.x === x && old.y === y && old.text === text ? old : { x, y, kind: null, text, refused: false, people: [] };
   }

@@ -1130,6 +1130,8 @@ export class People implements Streets {
     const [x, z] = this.vacant(last.x, last.y, last.z) ?? [last.x, last.z];
     const from = world.nodeAt(x, last.y, z);
     Object.assign(p, { ride: null, helm: null, way: [...[...ashore.slice(0, -1), { x, y: last.y, z }].map((s) => ({ ...s, node: -1 })), ...(p.actor ? this.homeward(p, from) : [])], node: from < 0 ? p.home : from, doing: 'walk', settled: false });
+    // No way leads from this quay to their door.
+    if (p.actor && !p.keys && this.due.delete(p.actor.id)) this.light();
   }
 
   /** One point after the other. */

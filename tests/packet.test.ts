@@ -41,6 +41,28 @@ describe('the first boat', () => {
     expect(ashore.every((p) => sim.town.has(grid.cellAt(p.x, p.z), 0))).toBe(true);
   });
 
+  it('brings every newcomer while it lies there, one after the other, on foot to their door', () => {
+    const sim = harbour();
+    raise(sim, stage);
+    sim.run(3);
+    raise(sim, stage, 1);
+    raise(sim, [stage[1]!], 2);
+    const newcomer = (id: string, cell: number) => ({ id, name: id, cell, level: 1, color: 0, happy: true });
+    sim.run(50);
+    const { people } = inside(sim).people;
+    const cast = [newcomer('a', stage[0]!)];
+    for (const next of [stage[1]!, stage[2]!]) {
+      sim.life.setActors([...cast]);
+      const who = people.find((p) => p.actor && !sim.life.atHome.some((a) => a === p.actor))!;
+      expect(who.helm).not.toBe(null);
+      let seconds = 0;
+      for (; !sim.life.atHome.some((a) => a === who.actor) && seconds < 60; seconds++) sim.run(1);
+      expect(seconds).toBeGreaterThan(3);
+      expect(seconds).toBeLessThan(30);
+      cast.push(newcomer(`b${next}`, next));
+    }
+  });
+
   it('gives way to whoever builds where it lies', () => {
     const sim = harbour();
     raise(sim, stage);

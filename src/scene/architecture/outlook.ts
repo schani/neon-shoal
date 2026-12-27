@@ -188,21 +188,29 @@ export function* floors(drawing: Pick<Drawing, 'chunks' | 'props'>, part: number
 }
 
 /** Glass that somebody may live behind. */
-const GLASS: readonly number[] = [Mat.window, Mat.glass, Mat.shopWindow, Mat.glassFrosted, Mat.glassBlock, Mat.glassDyed];
+const GLASS: readonly number[] = [Mat.window, Mat.glass, Mat.shopWindow, Mat.glassFrosted, Mat.glassBlock, Mat.glassDyed, Mat.glasshouse];
 /** Square metres of a pane that count as a window. */
 const PANE = 0.3;
 /** Glass that faces the sky more than this (cosine of its slope) is no window one is seen at. */
 const SKYLIGHT = 0.6;
+/** Panes of the holo stream lower than this in metres are railings. */
+const RAILING = 1.35;
 
 /** The widest window on every side of a room, the best side first. `size` is the glass of that side in square metres. */
-export function panes({ core }: Drawing['chunks'], part: number): Anchor[] {
-  if (!core) return [];
-  const { position: p, normal, data, index } = core;
+export function panes({ core, holo }: Drawing['chunks'], part: number): Anchor[] {
   const sides: (Anchor & { most: number })[] = [];
+  if (core) glaze(core, part, 0, sides);
+  if (holo) glaze(holo, part, RAILING, sides);
+  return sides.filter((s) => s.most > PANE / 2).sort((a, b) => b.size - a.size);
+}
+
+/** Add the panes of a mesh that are no lower than `lowest` to the sides they are on. */
+function glaze({ position: p, normal, data, index }: MeshChunk, part: number, lowest: number, sides: (Anchor & { most: number })[]): void {
   for (let t = 0; t < index.length; t += 3) {
     const i = index[t]!;
     if (!GLASS.includes(data[i]! & 255)) continue;
     const [a, b, c] = [i * 3, index[t + 1]! * 3, index[t + 2]! * 3];
+    if (Math.max(p[a + 1]!, p[b + 1]!, p[c + 1]!) - Math.min(p[a + 1]!, p[b + 1]!, p[c + 1]!) < lowest) continue;
     const [ux, uy, uz, vx, vy, vz] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!, p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
     const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
     const [nx, nz] = [((normal[i]! << 24) >> 24) / 127, ((normal[i]! << 8) >> 24) / 127];
@@ -219,7 +227,6 @@ export function panes({ core }: Drawing['chunks'], part: number): Anchor[] {
     const [m, n] = ends.reduce((best, e) => (length(e) > length(best) ? e : best));
     Object.assign(side, { most: area, x: (p[m]! + p[n]!) / 2, y: (p[m + 1]! + p[n + 1]!) / 2, z: (p[m + 2]! + p[n + 2]!) / 2 });
   }
-  return sides.filter((s) => s.most > PANE / 2).sort((a, b) => b.size - a.size);
 }
 
 /** Windows that somebody could lean out of, on the floor behind the glass. `size` is how far the wall below stands out before it. */

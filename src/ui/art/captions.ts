@@ -45,7 +45,7 @@ export const JA = {
   hide: '隠す',
   leave: '出口',
   wish: '入居希望',
-  settled: '入居済',
+  settled: '入居',
   tier: '次の駅',
   unknown: '未発見',
 } as const;

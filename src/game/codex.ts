@@ -47,7 +47,7 @@ export const CODEX: Record<FormationKind, Lore> = {
   relay: {
     name: 'Relay',
     hint: 'A tall house on a very small island, away from everyone.',
-    text: 'Too lonely to be a home, so it became a lighthouse. The beam sweeps the whole city and lands on no one for long.',
+    text: 'Nobody else out here, so it keeps a light on for everyone. The beam sweeps the whole city and lands on no one for long.',
   },
   nightmarket: {
     name: 'Night Market',

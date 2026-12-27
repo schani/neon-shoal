@@ -26,8 +26,9 @@ const STANDS: readonly (readonly [number, number, number, Doing])[] = [
   [0.1, 11.9, 0.1, 'idle'], [-1.15, 11.3, -0.3, 'phone'], [1.2, 11.2, 0.5, 'idle'], [2.1, 10.4, 0.9, 'idle'], [0.35, 10.7, 0.2, 'smoke'],
   [-2.1, 10.3, -0.7, 'idle'], [-0.75, 10.1, -0.1, 'idle'], [1.25, 9.9, 0.6, 'phone'], [2.75, 9.4, 1.2, 'idle'], [-2.7, 9.3, -1, 'idle'],
 ];
-/** For a resident who comes along. */
+/** For a resident who comes along, before the saloon, and how many seconds they stand there at least. */
 const SPARE = [0.1, 9.2, 0.1] as const;
+const PAUSE = 1;
 /** Metres from the first platform to the foredeck while everybody waits. */
 const OFFING = 13;
 /** Metres a second at most sideways on the way in, metres off the quay when she leaves, seconds between two who go ashore, and between two looks at the chart. */
@@ -49,7 +50,6 @@ export class Packet {
   private berth: (Pose & { cell: number; gate: Point; quay: Point }) | null = null;
   private since = 0;
   private look = 0;
-  private full = false;
 
   /** `mark`: where the first platform is asked for, seen from `yaw`. */
   constructor(
@@ -70,10 +70,10 @@ export class Packet {
     }
   }
 
-  /** One more, if nobody has gone ashore yet. */
+  /** One resident at a time, for as long as she stays. */
   join(): Passage | null {
-    if (this.full || this.stage === 'leaves' || this.aboard.length < STANDS.length) return null;
-    this.full = true;
+    if (this.stage === 'leaves' || this.aboard.some(({ seat }) => !seat.passage)) return null;
+    this.since = -PAUSE;
     return this.board(...SPARE, 'idle');
   }
 
@@ -189,13 +189,13 @@ export class Packet {
     this.stage = 'leaves';
   }
 
-  /** One after the other over the side, the nearest first. */
+  /** One after the other over the side: the resident, then the nearest. */
   private land(dt: number): void {
     this.since += dt;
     if (!this.aboard.length || this.since < FILE) return;
     this.since = 0;
     const { gate, quay } = this.berth!;
-    const far = ({ seat }: Passage) => Math.hypot(seat.x - gate.x, seat.z - gate.z);
+    const far = ({ seat }: Passage) => (seat.passage ? Math.hypot(seat.x - gate.x, seat.z - gate.z) : 0);
     const next = this.aboard.reduce((a, b) => (far(b) < far(a) ? b : a));
     this.aboard.splice(this.aboard.indexOf(next), 1);
     next.ashore = [gate, quay];
