@@ -33,11 +33,11 @@ const SHADED = 0.75;
  * Lamps at one point of the picture. Columns:
  * diffuse irradiance / π, the strongest unmapped lamp's share of it · its flow: the sum of all directions it comes from, by luminance ·
  * the three lamps with the strongest highlights, as id + how much of them arrives (-1 none), of which people show all and walls two · direction to that strongest lamp.
- * `drift`: metres that P has moved since the last frame, and the number of this one. `back`: colour of light that passes through the surface. `gloss`: its F0 over the light it scatters; highlights that make no difference beside that are left out.
+ * `drift`: metres that P has moved since the last frame, and the number of this one. `face`: normal without the relief of the material. `back`: colour of light that passes through the surface. `gloss`: its F0 over the light it scatters; highlights that make no difference beside that are left out.
  */
 export const gatherLamps = wgslFn(
   /* wgsl */ `
-fn gatherLamps(P: vec3f, drift: vec4f, N: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
+fn gatherLamps(P: vec3f, drift: vec4f, N: vec3f, face: vec3f, V: vec3f, rough: f32, matter: f32, gloss: f32, back: vec3f, clock: vec3f, noise: vec2f, taps: u32, ${BUFFERS}, ${SHADOWS}) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   var s: LampSurface; s.N = N; s.V = V; let kind = lampKind(matter); let body = kind.x > 0u; let hair = kind.x == ${KIND.hair}u;
   // The edge of the light on a body is drawn with the flow. Only an umbrella or a bag is thin enough to let light through.
@@ -78,7 +78,7 @@ fn gatherLamps(P: vec3f, drift: vec4f, N: vec3f, V: vec3f, rough: f32, matter: f
       let Q = lampThen(lamps, u32(slot), P, drift);
       // One lamp among many needs no soft edge.
       if (bright * select(here, full, body) < ${FAINT} * total && shine <= best.x) { let m = lampSeen(map, mapS, lamps, u32(slot), Q + N * 0.04); lit = max(m, 0.0); mapped = select(0.0, fade, m >= 0.0); }
-      else { let m = lampShadow(map, mapS, lamps, u32(slot), Q, N, nl, clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
+      else { let m = lampShadow(map, mapS, lamps, u32(slot), Q, face, dot(face, l), clamp(size * 2.0, 0.12, 0.9), noise, taps); lit = m.x; mapped = fade * m.y; }
     }
     if (mapped < 1.0) { lit = mix(max(lampVeil(veil, id, a.w, c.xyz, front, e.xyz, P + N * 0.9, 1.3), 1.0 - smoothstep(${(INDOORS - 0.6).toFixed(1)}, ${INDOORS.toFixed(1)}, d)), lit, mapped); }
     if (lit <= 0.0) { continue; }
@@ -116,6 +116,25 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
   let gap = (far - z) / (z * 0.01 + 0.01); let side = mix(1.0 - f, f, vec2f(o));
   return HalfTexel(at, step(0.01, far) * (side.x * side.y + 0.003) * (turn * turn * turn * turn + 0.02) / (0.02 + gap * gap), own);
 }
+/**
+ * The lamps that shine in the texels at \`at\`, each as id + how much of it arrives (-1 none). All four count, because on a ribbed wall
+ * a single one often lies on the other side of a groove. \`most\`: how many a texel names.
+ */
+fn halfPicks(picks: texture_2d<f32>, at: array<vec2i, 4>, weight: vec4f, most: u32) -> vec4f {
+  var ids = vec4f(-1); var sent = vec4f(0); var sum = vec4f(1e-9);
+  for (var i = 0u; i < 4u; i++) {
+    if (weight[i] <= 0.0) { continue; }
+    let found = textureLoad(picks, at[i], 0);
+    for (var j = 0u; j < most && found[j] >= 0.0; j++) {
+      let id = floor(found[j]);
+      for (var k = 0u; k < 4u; k++) {
+        if (ids[k] >= 0.0 && ids[k] != id) { continue; }
+        ids[k] = id; sent[k] += fract(found[j]) * weight[i]; sum[k] += weight[i]; break;
+      }
+    }
+  }
+  return select(vec4f(-1), ids + sent / sum, ids >= vec4f(0));
+}
 `);
 
 /**
@@ -125,7 +144,7 @@ fn halfTexel(i: u32, pixel: vec2i, shift: vec2i, z: f32, N: vec3f, depths: textu
  */
 export const shineLamps = wgslFn(
   /* wgsl */ `
-fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, noise: f32, staged: f32,
+fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3f, N: vec3f, V: vec3f, rough: f32, paint: vec3f, tilt: f32, matter: vec4f, clock: vec2f, staged: f32,
   fill: texture_2d<f32>, flow: texture_2d<f32>, picks: texture_2d<f32>, mirrors: texture_2d<f32>, surface: texture_2d<f32>, lamps: ptr<storage, array<vec4f>, read>) -> mat4x4f {
   const L = vec3f(0.3, 0.6, 0.1);
   let metal = max(matter.x * 2.0 - 1.0, 0.0); let albedo = paint * paint; let f0 = mix(vec3f(select(matter.x * 0.32, 0.04, metal > 0.0)), albedo, metal);
@@ -133,11 +152,11 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   // Skin without any flesh is an eye.
   let eye = skin && kind.y < 0.1;
   // rest: light that is not in the flow, because lamps on all sides cancel out there or the surface is lit past its edge.
-  var sum = vec4f(0); var way = vec4f(0); var seen = vec4f(0); var rest = 0.0; var chosen = vec2i(0);
+  var sum = vec4f(0); var way = vec4f(0); var seen = vec4f(0); var rest = 0.0; var at: array<vec2i, 4>; var weight = vec4f(0); var far = vec4f(0);
   for (var i = 0u; i < 4u; i++) {
     let h = halfTexel(i, pixel, shift, z, N, fill, surface); let w = h.weight; let e = textureLoad(fill, h.at, 0); let r = textureLoad(flow, h.at, 0);
     sum += vec4f(e.rgb, 1) * w; way += r * w; seen += textureLoad(mirrors, h.at, 0) * w; rest += (dot(e.rgb, L) - dot(r.xyz, h.N)) * max(dot(N, h.N), 0.0) * w;
-    if (fract(noise + f32(i) * 0.618034) * sum.a <= w) { chosen = h.at; }
+    at[i] = h.at; weight[i] = w; far[i] = abs(e.a - z);
   }
   if (sum.a <= 0.0) { return mat4x4f(vec4f(0, 0, 0, 1), vec4f(0, 0, 0, -1), vec4f(0), vec4f(0)); }
   let near = way.w / sum.a; seen /= sum.a;
@@ -160,11 +179,15 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
   }
   // What is seen on screen has the lamps in it.
   let mirror = select(1.0 - seen.a * (1.0 - smoothstep(0.4, 0.52, rough)), 1.0, hair > 0.0);
+  var shining = vec4f(-1);
+  if ((blunt < 1.0 && mirror > 0.004 && !eye) || hair > 0.0) {
+    // Lamps that shine on what is behind only count for things too thin to have a texel of their own.
+    let same = far < vec4f(z * 0.02 + 0.02); shining = halfPicks(picks, at, select(weight, select(vec4f(0), weight, same), any(same)), select(2u, 3u, body));
+  }
   if (blunt < 1.0 && mirror > 0.004 && !eye) {
-    let three = textureLoad(picks, chosen, 0).xyz; var sharp = vec3f(0);
-    for (var i = 0u; i < select(2u, 3u, body); i++) {
-      if (three[i] < 0.0) { break; }
-      let l = lampPick(lamps, three[i], P, clock); var k = vec2f(0);
+    var sharp = vec3f(0);
+    for (var i = 0u; i < 4u && shining[i] >= 0.0; i++) {
+      let l = lampPick(lamps, shining[i], P, clock); var k = vec2f(0);
       if (body) { if (skin) { k = lampSheen(s, l.v, l.d, l.size); } else { k = lampLobe(s, l.v, l.d, l.size); } k *= l.fall * lampMicro(s, dot(N, l.v) / l.d); }
       else if (l.kind > 1.5) { k = lampPanel(s, l.v, l.dir, l.along, l.half, l.kind > 2.5) * max(lampMicro(s, max(dot(N, l.v) / l.d, 0.0)), 0.3); }
       else { k = lampPoint(s, l.v, l.d, l.half.x).spec; }
@@ -176,10 +199,9 @@ fn shineLamps(pixel: vec2i, shift: vec2i, z: f32, grain: f32, gain: f32, P: vec3
     let to = R / pure; let edge = pow(1.0 - clamp(dot(N, V), 1e-3, 1.0), 2.5);
     if (hair > 0.0) {
       let turn = matter.w * 2.0 * LAMP_PI; let lift = tilt * 2.0 - 1.0;
-      let along = lampFrame(N) * vec3f(vec2f(cos(turn), sin(turn)) * sqrt(max(1.0 - lift * lift, 0.0)), lift); let three = textureLoad(picks, chosen, 0).xyz; var locks = vec3f(0);
-      for (var i = 0u; i < 3u; i++) {
-        if (three[i] < 0.0) { break; }
-        let l = lampPick(lamps, three[i], P, clock); let nl = dot(N, l.v) / l.d;
+      let along = lampFrame(N) * vec3f(vec2f(cos(turn), sin(turn)) * sqrt(max(1.0 - lift * lift, 0.0)), lift); var locks = vec3f(0);
+      for (var i = 0u; i < 4u && shining[i] >= 0.0; i++) {
+        let l = lampPick(lamps, shining[i], P, clock); let nl = dot(N, l.v) / l.d;
         locks += l.color * (l.fall * clamp(nl * 0.6 + 0.4, 0.0, 1.0)) * bodyHair(l.v / l.d, V, along, albedo, f0.y * 50.0, edge);
       }
       spec = spec * (1.0 - hair) + locks * (clamp(open * 0.5 + 0.5, 0.0, 1.0) * hair * (1.0 + 0.5 * face));

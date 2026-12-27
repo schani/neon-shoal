@@ -67,6 +67,7 @@ try {
       engine.setQuality(quality);
       engine.pipeline.governor.relief = Number(relief);
       engine.pipeline.pin(Number(scale));
+      engine.pipeline.pace.every = 1;
       engine.pipeline.lens.grain = 0;
       // Falling drops (LAYER_FLEETING) flash by; what they wet is looked at.
       engine.scene.traverse((o) => o.isMesh && o.layers.mask === 1 << 3 && o.layers.disableAll());

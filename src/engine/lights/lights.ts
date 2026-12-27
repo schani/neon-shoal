@@ -262,17 +262,17 @@ export class Lights {
   }
 
   /** Shader: the lamps at one point of the picture, `away` metres from the eye, which moves by `drift` a frame, see `gatherLamps`. */
-  gather(s: { position: N; drift: N; away: N; normal: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
+  gather(s: { position: N; drift: N; away: N; normal: N; face: N; view: N; rough: N; matter: N; gloss: N; noise: N }, back: N): N {
     return (gatherLamps as N)(
-      s.position, vec4(s.drift, float(G.frame)), s.normal, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
+      s.position, vec4(s.drift, float(G.frame)), s.normal, s.face, s.view, s.rough, s.matter, s.gloss, back, vec3(clock, this.count(s.away, this.most).add(s.noise.x)), s.noise, this.taps,
       this.lamps, this.cells, texture(this.veils.atlas), texture(this.shadows.map), texture(this.shadows.map),
     );
   }
 
   /** Shader: light of the gathered lamps from a pixel of the full picture towards the eye, see `shineLamps`. */
-  shine(at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; noise: N; staged: N; surface: N }, g: Gathered): N {
+  shine(at: { pixel: N; shift: N; depth: N; grain: N; gain: N; position: N; normal: N; view: N; rough: N; paint: N; tilt: N; matter: N; staged: N; surface: N }, g: Gathered): N {
     return (shineLamps as N)(
-      at.pixel, at.shift, at.depth, at.grain, at.gain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.noise, at.staged,
+      at.pixel, at.shift, at.depth, at.grain, at.gain, at.position, at.normal, at.view, at.rough, at.paint, at.tilt, at.matter, clock, at.staged,
       g.fill, g.flow, g.picks, g.mirrors, at.surface, this.lamps,
     );
   }

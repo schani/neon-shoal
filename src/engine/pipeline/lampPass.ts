@@ -70,7 +70,7 @@ export class LampPass {
         const view: N = V.position.sub(position).normalize().toVar();
         const normal: N = octDecode(g).toVar();
         const staged: N = G.subject.w.mul(position.distance(G.subject.xyz).smoothstep(...HALO)).toVar();
-        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, noise: noiseAt(pixel).w, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
+        const found: N = this.gi.lamps.shine({ pixel, shift: V.turn, depth: linearDepth(d), grain: V.proj.element(int(1)).y.mul(V.size.y).reciprocal().mul(2), gain: this.exposure.metered, position, normal, view, rough: g.b, paint: p.rgb, tilt: p.a, matter: m, staged, surface }, { fill, flow, picks, mirrors: this.mirrors }).toVar();
         const [lamps, seen] = [0, 1].map((i) => found.element(int(i)).toVar()) as [N, N];
         const metal: N = m.r.mul(2).sub(1).max(0).toVar();
         const albedo: N = p.rgb.mul(p.rgb).toVar();
@@ -91,6 +91,17 @@ export class LampPass {
     })();
   }
 
+  /** Normal of what is built at `pixel`, without the relief of its material: along the nearer neighbour in the picture on either axis. */
+  private face(pixel: N, position: N): N {
+    const along = (step: N): N => {
+      const [back, on] = [pixel.sub(step), pixel.add(step)].map((p) =>
+        worldAt(vec2(p).add(0.5).div(V.size), this.s.depth.load(p.clamp(ivec2(0), ivec2(V.size).sub(1))).r.min(0.99999)).sub(position).toVar(),
+      ) as [N, N];
+      return back.dot(back).lessThan(on.dot(on)).select(back.negate(), on);
+    };
+    return along(ivec2(0, 1)).cross(along(ivec2(1, 0))).normalize();
+  }
+
   private gather(texel: N): N[] {
     const { depth, surface, paint, matter, motion } = this.s;
     const fill: N = vec4(0).toVar();
@@ -104,12 +115,13 @@ export class LampPass {
       const position: N = worldAt(vec2(pixel).add(0.5).div(V.size), d).toVar();
       const g: N = surface.load(pixel).toVar();
       const normal: N = octDecode(g).toVar();
+      const face: N = m.b.greaterThanEqual(KIND.cloth / 4).select(normal, this.face(pixel, position)).toVar();
       const noise: N = noiseAt(texel).toVar();
       const eye: N = V.position.sub(position).toVar();
       const away: N = eye.length().toVar();
       const pigment: N = luminance(p.rgb.mul(p.rgb)).toVar();
       const gloss: N = m.r.greaterThan(0.5).select(pigment, m.r.mul(0.32)).mul(Math.PI).div(pigment.mul(m.r.mul(2).sub(1).max(0).oneMinus()).max(0.002)).max(0.01).toVar();
-      const r: N = this.gi.lamps.gather({ position, drift: driftAt(position, motion.load(pixel)), away, normal, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
+      const r: N = this.gi.lamps.gather({ position, drift: driftAt(position, motion.load(pixel)), away, normal, face, view: eye.div(away), rough: g.b, matter: m.b, gloss, noise: noise.xy }, p.rgb).toVar();
       const z: N = linearDepth(d).toVar();
       const left: N = this.contact(position, normal, z, r.element(int(3)).xyz, r.element(int(0)).w, noise.z).toVar();
       const near: N = this.occlusion.load(texel).r.max(0.02).pow(mix(float(0.75), float(SHUT), G.street.mul(G.night.oneMinus())));

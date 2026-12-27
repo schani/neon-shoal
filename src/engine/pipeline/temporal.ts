@@ -68,7 +68,7 @@ export class TemporalPass {
   /** 1 while accumulating a still: history is trusted without clipping. */
   readonly still: N = uniform(0);
 
-  /** `stir`: z holds how many pixels things move nearby. */
+  /** `stir`: w holds how many pixels things move nearby, by themselves. */
   constructor(color: N, depth: N, motion: N, stir: N, exposure: Exposure) {
     this.history = input(this.b.texture);
     this.samples = input(this.b.textures[1]!);
@@ -211,7 +211,7 @@ export class TemporalPass {
       const bad: N = broken(old).any().toVar();
       old.assign(bad.select(vec4(0), old.max(0)));
       // Where someone just walked, even a shoe's depth above the ground counts.
-      const trodden: N = step(0.5, tap(stir, here).z).mul(moves.oneMinus()).mul(this.still.oneMinus()).toVar();
+      const trodden: N = step(0.5, tap(stir, here).w).mul(moves.oneMinus()).mul(this.still.oneMinus()).toVar();
       const revealed: N = smoothstep(expected.mul(1.02), expected.mul(mix(float(1.25), float(1.08), trodden)).add(5e-4), old.a);
       const inside: N = step(0, past.x).mul(step(past.x, 1)).mul(step(0, past.y)).mul(step(past.y, 1)).mul(bad.select(float(0), float(1)));
       const lost: N = max(inside.oneMinus(), this.fresh, revealed.mul(max(step(0.05, speed), moves, trodden)).mul(this.still.oneMinus())).toVar();

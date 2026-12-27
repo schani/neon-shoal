@@ -50,7 +50,7 @@ export class MotionReach {
     for (const s of this.steps) s.resize(Math.max(2, Math.ceil(width / 16)), Math.max(2, Math.ceil(height / 16)));
   }
 
-  /** Uv per frame, then output pixels. */
+  /** Uv per frame and the same in output pixels; and the pixels that the fastest thing moves by itself, whatever the camera does. */
   get texture(): Texture {
     return this.around.texture;
   }
@@ -65,32 +65,34 @@ export class MotionReach {
 
   private tile(here: N): N {
     const px: N = vec2(1).div(V.size).toVar();
-    const best: N = vec3(0).toVar();
+    const best: N = vec4(0).toVar();
     for (let y = -1.5; y <= 1.5; y++) {
       for (let x = -1.5; x <= 1.5; x++) {
-        const v: N = moved(this.depth, this.motion, here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999)).all.toVar();
-        const size: N = v.mul(V.outSize).length().toVar();
+        const { all, camera } = moved(this.depth, this.motion, here.add(vec2(x * 4, y * 4).mul(px)).clamp(0, 0.9999));
+        const size: N = all.mul(V.outSize).length().toVar();
         If(size.greaterThan(best.z), () => {
-          best.assign(vec3(v, size));
+          best.xyz.assign(vec3(all, size));
         });
+        best.w.assign(best.w.max(all.sub(camera).mul(V.outSize).length()));
       }
     }
-    return vec4(best, 1);
+    return best;
   }
 
   private dilate(here: N): N {
     const tiles: N = texture(this.tiles.texture);
     const px: N = vec2(1).div(vec2(tiles.size(int(0)))).toVar();
-    const best: N = vec3(0).toVar();
+    const best: N = vec4(0).toVar();
     for (let y = -2; y <= 2; y++) {
       for (let x = -2; x <= 2; x++) {
-        const v: N = tap(tiles, here.add(vec2(x, y).mul(px))).xyz.toVar();
+        const v: N = tap(tiles, here.add(vec2(x, y).mul(px))).toVar();
         If(v.z.greaterThan(best.z), () => {
-          best.assign(v);
+          best.xyz.assign(v.xyz);
         });
+        best.w.assign(best.w.max(v.w));
       }
     }
-    return vec4(best, 1);
+    return best;
   }
 }
 
