@@ -30,7 +30,7 @@ const SMALL = 0.5;
 const WORSE = 1.12;
 const NOISE = 0.2;
 /** What does not depend on the machine: per frame in any view, and all graphics memory. */
-const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, writes: 330, 'MB garbage': 3.5, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
+const LIMITS = { triangles: 5e6, draws: 3600, 'KB sent': 600, writes: 300, 'MB garbage': 3.5, 'MB held': { high: 1950, performance: 1100 }[o.quality] };
 
 /** Frames for a day and night of every weather. */
 const DAYS = 1200;

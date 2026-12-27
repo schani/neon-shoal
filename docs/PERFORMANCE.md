@@ -52,7 +52,7 @@ What a smaller town does not make cheaper: fog, upscaling, lens and film (by pix
 
 Two walks of 60 seconds through all districts at High: none of 7 202 frames over 25 ms, the longest 16.7. In play nothing is compiled.
 
-CPU: 5.1 to 6.2 ms a frame at High in the bench, 4.7 to 6.1 at Performance (commit b839f353), where 4 are the aim, while other programs kept 2 to 8 of the 12 cores busy: too high by an unknown amount. three.js takes 2.2 to 2.5 (1 400 to 2 000 draws in about 45 passes), people 1.3 to 2.0, everything else about 1.5, no part of it more than 0.2. Going on would mean fewer objects in the scene, or people in a worker.
+CPU: 5.1 to 6.2 ms a frame at High in the bench, 4.7 to 6.1 at Performance (commit b839f353), where 4 are the aim, while other programs kept 2 to 8 of the 12 cores busy: too high by an unknown amount. three.js takes 2.2 to 2.5, people 1.3 to 2.0, everything else about 1.5, no part of it more than 0.2. Since then `pipeline/renderer.ts` saves 0.2 to 0.3, and culling the giant 0.15 to 0.2 wherever it is out of sight (both compared within one run). What does not depend on the machine: 65 to 75 objects drawn, some 60 compute steps and 190 to 250 writes to the GPU a frame, and 2.1 MB of garbage without anybody near, each 36 MB of which cost a millisecond.
 
 Edits, 120 of them, one every fourth frame: the call takes 4 ms (p95 9), and 3 of 480 frames take more than 25 ms of script. The first edit after loading takes 13, 22 with the rest of its frame: `Game.rehearse` runs most of its code behind the loading screen.
 
@@ -72,6 +72,8 @@ First picture at 1440p High, commit b839f353, other programs on 2 to 8 cores: 'm
 - Buffers that only the GPU reads are handed over (`lend.ts`) and leave no copy in JavaScript.
 - Of buffers written every frame only the used part is sent (`addUpdateRange`). `DynamicDrawUsage` sends all of it, every frame.
 - three.js compares everything about an object each time it draws it. `pipeline/renderer.ts` compares versions instead, which saves 0.2 ms a frame: raise `needsUpdate` or `version` for whatever changes. Nodes with `updateBefore` or `updateAfter` take the long way, and the `matrix` of a texture does nothing.
+- What nobody sees is not worked out either: the giant takes its pose in `onBeforeRender` (`holo/figure.ts`), which needs true bounds instead of `frustumCulled = false`. `revealed` still compiles whatever is out of sight.
+- One submission a frame instead of 38 would save 0.3 ms at most, and buffers written between two passes forbid it. Comparing versions of compute steps saves less than 0.05 ms.
 - Every object that three.js draws costs script, some 10 µs a pass, also with nothing in it: what shares a material shares its buffers too, and one object draws it all (`vehicles/hangar.ts`, `scene-gpu/cityGeometry.ts`).
 - Of people further off than 30 m half are looked at in each frame, for level, parts and arms; everybody's place and step are up to date in every frame (`actors/people/crowd.ts`).
 - `Math.hypot` takes ten times as long as a square root, and `[a, b] = [c, d]` makes arrays: neither in anything done per person, lamp or cell and frame.
